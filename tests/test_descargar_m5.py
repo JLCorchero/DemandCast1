@@ -7,7 +7,15 @@ import pandas as pd
 import pytest
 from pandas.testing import assert_frame_equal
 
-from data.descargar_m5 import SOURCE_FILES, download_files, filter_files, filter_subset
+from data.descargar_m5 import (
+    DEFAULT_INTERIM_DIR,
+    SOURCE_FILES,
+    SUBSET_PRICES_FILE,
+    SUBSET_SALES_FILE,
+    download_files,
+    filter_files,
+    filter_subset,
+)
 
 
 def build_sales() -> pd.DataFrame:
@@ -36,15 +44,23 @@ def build_prices() -> pd.DataFrame:
     )
 
 
-def build_calendar() -> pd.DataFrame:
-    """Crea un calendario mínimo con y sin eventos."""
-    return pd.DataFrame(
-        {
-            "date": ["2011-01-29", "2011-01-30"],
-            "d": ["d_1", "d_2"],
-            "event_name_1": [None, "SuperBowl"],
-        }
-    )
+class FakeKaggleApi:
+    """Sustituye al cliente de Kaggle y apunta qué archivos se piden."""
+
+    def __init__(self) -> None:
+        self.calls: list[dict] = []
+
+    def competition_download_file(self, **kwargs) -> None:
+        self.calls.append(kwargs)
+        (Path(kwargs["path"]) / kwargs["file_name"]).touch()
+
+
+@pytest.fixture
+def fake_api(monkeypatch: pytest.MonkeyPatch) -> FakeKaggleApi:
+    """Inyecta el cliente falso para probar la descarga sin red ni token."""
+    api = FakeKaggleApi()
+    monkeypatch.setattr("data.descargar_m5.create_kaggle_api", lambda: api)
+    return api
 
 
 def test_filter_subset_keeps_only_ca1_sales_from_target_categories() -> None:
@@ -52,11 +68,9 @@ def test_filter_subset_keeps_only_ca1_sales_from_target_categories() -> None:
     sales = build_sales()
     original_sales = sales.copy(deep=True)
 
-    filtered_sales, _, _ = filter_subset(sales, build_prices(), build_calendar())
+    filtered_sales, _ = filter_subset(sales, build_prices())
 
     assert filtered_sales["id"].tolist() == ["FOODS_CA1", "HOUSEHOLD_CA1", "HOBBIES_CA1"]
-    assert filtered_sales["store_id"].unique().tolist() == ["CA_1"]
-    assert set(filtered_sales["cat_id"]) == {"FOODS", "HOUSEHOLD", "HOBBIES"}
     assert_frame_equal(sales, original_sales)
 
 
@@ -65,25 +79,11 @@ def test_filter_subset_filters_prices_by_store_and_selected_items() -> None:
     prices = build_prices()
     original_prices = prices.copy(deep=True)
 
-    _, filtered_prices, _ = filter_subset(build_sales(), prices, build_calendar())
+    _, filtered_prices = filter_subset(build_sales(), prices)
 
     assert filtered_prices["store_id"].unique().tolist() == ["CA_1"]
     assert filtered_prices["item_id"].tolist() == ["FOODS_001", "HOUSEHOLD_001"]
-    assert "OTHER_001" not in filtered_prices["item_id"].tolist()
-    assert len(filtered_prices) == 2
     assert_frame_equal(prices, original_prices)
-
-
-def test_filter_subset_preserves_complete_calendar() -> None:
-    """El calendario conserva todas sus filas y se devuelve como copia independiente."""
-    calendar = build_calendar()
-    original_calendar = calendar.copy(deep=True)
-
-    _, _, filtered_calendar = filter_subset(build_sales(), build_prices(), calendar)
-
-    assert_frame_equal(filtered_calendar, calendar)
-    filtered_calendar.loc[0, "event_name_1"] = "Evento de prueba"
-    assert_frame_equal(calendar, original_calendar)
 
 
 def test_download_files_skips_authentication_when_all_files_exist(
@@ -91,20 +91,64 @@ def test_download_files_skips_authentication_when_all_files_exist(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Una repetición completa registra las omisiones sin inicializar Kaggle."""
+    """Una repetición completa registra las omisiones sin crear el cliente de Kaggle."""
     for filename in SOURCE_FILES:
         (tmp_path / filename).touch()
 
-    def fail_if_kaggle_is_initialized() -> None:
-        raise AssertionError("No se debe inicializar Kaggle cuando no hay descargas pendientes.")
+    def fail_if_kaggle_is_created() -> None:
+        raise AssertionError("No se debe crear el cliente de Kaggle sin descargas pendientes.")
 
-    monkeypatch.setattr("data.descargar_m5.KaggleApi", fail_if_kaggle_is_initialized)
+    monkeypatch.setattr("data.descargar_m5.create_kaggle_api", fail_if_kaggle_is_created)
 
     with caplog.at_level(logging.INFO):
         download_files(tmp_path)
 
     for filename in SOURCE_FILES:
         assert f"Se omite {filename}: el archivo original ya existe." in caplog.text
+
+
+def test_download_files_only_requests_missing_files(
+    tmp_path: Path, fake_api: FakeKaggleApi
+) -> None:
+    """Si falta un único original, solo se descarga ese archivo."""
+    sales_file, prices_file, calendar_file = SOURCE_FILES
+    (tmp_path / sales_file).touch()
+    (tmp_path / calendar_file).touch()
+
+    download_files(tmp_path)
+
+    assert [call["file_name"] for call in fake_api.calls] == [prices_file]
+
+
+def test_download_files_with_force_requests_every_file(
+    tmp_path: Path, fake_api: FakeKaggleApi
+) -> None:
+    """Con force=True se vuelven a descargar todos aunque ya existan."""
+    for filename in SOURCE_FILES:
+        (tmp_path / filename).touch()
+
+    download_files(tmp_path, force=True)
+
+    assert [call["file_name"] for call in fake_api.calls] == list(SOURCE_FILES)
+    assert all(call["force"] for call in fake_api.calls)
+
+
+def test_filter_files_writes_subset_to_interim(tmp_path: Path) -> None:
+    """El subconjunto se escribe en interim/ y raw/ queda solo con los originales."""
+    raw_dir, interim_dir = tmp_path / "raw", tmp_path / "interim"
+    raw_dir.mkdir()
+    sales_file, prices_file, calendar_file = SOURCE_FILES
+    build_sales().to_csv(raw_dir / sales_file, index=False)
+    build_prices().to_csv(raw_dir / prices_file, index=False)
+    pd.DataFrame({"d": ["d_1", "d_2"]}).to_csv(raw_dir / calendar_file, index=False)
+
+    filter_files(raw_dir, interim_dir)
+
+    assert sorted(path.name for path in interim_dir.iterdir()) == sorted(
+        [SUBSET_SALES_FILE, SUBSET_PRICES_FILE]
+    )
+    assert sorted(path.name for path in raw_dir.iterdir()) == sorted(SOURCE_FILES)
+    assert len(pd.read_csv(interim_dir / SUBSET_SALES_FILE)) == 3
 
 
 def test_filter_files_reports_missing_source_files(tmp_path: Path) -> None:
@@ -114,9 +158,34 @@ def test_filter_files_reports_missing_source_files(tmp_path: Path) -> None:
             (tmp_path / filename).touch()
 
     with pytest.raises(FileNotFoundError) as exc_info:
-        filter_files(tmp_path)
+        filter_files(tmp_path, tmp_path / "interim")
 
     assert str(exc_info.value) == (
-        "Faltan los archivos originales: sell_prices.csv. "
-        "Ejecuta primero el paso de descarga."
+        "Faltan los archivos originales: sell_prices.csv. Ejecuta primero el paso de descarga."
     )
+
+
+SUBSET_SALES_PATH = DEFAULT_INTERIM_DIR / SUBSET_SALES_FILE
+SUBSET_PRICES_PATH = DEFAULT_INTERIM_DIR / SUBSET_PRICES_FILE
+
+
+@pytest.mark.datos_reales
+@pytest.mark.skipif(
+    not (SUBSET_SALES_PATH.is_file() and SUBSET_PRICES_PATH.is_file()),
+    reason="Subconjunto real no generado: ejecuta data/descargar_m5.py.",
+)
+def test_real_subset_has_expected_shape() -> None:
+    """Blinda las cifras del subconjunto real frente a cambios accidentales del filtro."""
+    sales = pd.read_csv(SUBSET_SALES_PATH)
+    prices = pd.read_csv(SUBSET_PRICES_PATH, usecols=["store_id", "item_id"])
+    day_columns = [column for column in sales.columns if column.startswith("d_")]
+
+    assert len(sales) == 3049
+    assert sales["cat_id"].value_counts().to_dict() == {
+        "FOODS": 1437,
+        "HOUSEHOLD": 1047,
+        "HOBBIES": 565,
+    }
+    assert (day_columns[0], day_columns[-1], len(day_columns)) == ("d_1", "d_1941", 1941)
+    assert set(prices["store_id"]) == {"CA_1"}
+    assert set(prices["item_id"]) == set(sales["item_id"])
