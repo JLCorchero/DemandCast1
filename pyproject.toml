@@ -12,6 +12,7 @@ dependencies = [
     "duckdb",
     "kaggle",
     "pandas",
+    "six",
 ]
 
 [project.optional-dependencies]
@@ -33,3 +34,4 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
