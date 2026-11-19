@@ -29,8 +29,13 @@ portfolio y el primero que hago: quiero aprender bien pandas, SQL y validación.
 6. Docker, despliegue, README en Español con tabla de resultados, vídeo y post
 
 ## Estructura prevista
-data/ (script de descarga, sin datos en Git) · sql/ · src/{features,models,evaluation,api}/
+data/ (script de descarga; raw/ originales intactos, interim/ derivados; sin datos en Git) · sql/
+· src/demandcast/{features,models,evaluation,api}/
 · notebooks/ (solo exploración) · app/ · tests/ · docs/
+
+## Entorno
+- Python 3.12 (`.python-version`) y dependencias bloqueadas con `uv` (`uv.lock`).
+- Ventas: `sales_train_evaluation.csv` (d_1..d_1941).
 
 ## Idioma
 - Conversación, código, comentarios, docstrings, logs, commits, README y diario: en español.
@@ -39,7 +44,8 @@ data/ (script de descarga, sin datos en Git) · sql/ · src/{features,models,eva
 ## Equipo de agentes
 Definidos en `.opencode/agents/`. Flujo por bloque:
 Organizador define → usuario aprueba decisiones → Implementador construye (código + tests + commit)
-→ Revisor revisa → correcciones si las hay → ficha de entrevista + mini-reto → docs/DIARIO_TECNICO.md.
+→ Revisor revisa → correcciones si las hay → ficha de entrevista → docs/DIARIO_TECNICO.md.
+Sin mini-retos (decisión del usuario, 2026-11-19).
 - **organizador** (opencode-go/qwen4-max): director. Divide fases en bloques, consulta decisiones
   importantes, mantiene el diario. No escribe código de producción.
 - **implementador** (opencode-go/kimi-k3.1-pro#high): un bloque cada vez, código + tests, commit en español.

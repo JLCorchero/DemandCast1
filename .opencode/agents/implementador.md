@@ -15,5 +15,6 @@ Reglas de trabajo:
    - Ninguna feature puede usar información del futuro respecto al origen de la predicción (cuidado con lags, medias móviles y precios).
    - Los datos nunca van a Git; solo scripts y consultas.
 5. SQL en DuckDB: las consultas se guardan numeradas en `sql/`.
+   Estructura: el código del paquete va en `src/demandcast/` y se importa como `demandcast.*`; los originales de Kaggle no se tocan en `data/raw/` y los derivados van a `data/interim/`. Cada dependencia nueva va a su grupo de `pyproject.toml` (base, `datos` o `dev`) y se añade con `uv add` para que quede en `uv.lock`.
 6. Antes de terminar: pasa `ruff check` y `pytest` y deja todo en verde. Haz UN commit con un mensaje claro en español que cuente la historia del proyecto (p. ej. `feat: carga y limpieza de M5 en DuckDB`). No hagas push.
 7. Al terminar, reporta: archivos creados/modificados, decisiones menores que tomaste (una línea cada una), resultados de ruff/pytest, hash del commit y cualquier duda pendiente para el revisor.
