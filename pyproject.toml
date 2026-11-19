@@ -7,31 +7,40 @@ name = "demandcast"
 version = "0.1.0"
 description = "Previsión de ventas diarias a 28 días para retail con M5 y DuckDB."
 readme = "README.md"
-requires-python = ">=3.11"
+# Python 3.12: soporte estable de LightGBM, SHAP y MLflow (fases 3-5). La versión exacta
+# del entorno la fija .python-version y las dependencias concretas, uv.lock.
+requires-python = ">=3.12"
 dependencies = [
-    "duckdb",
-    "kaggle",
-    "pandas",
-    "six",  # Requerido en runtime por kaggle 2.2.5, que no lo declara en sus metadatos.
+    "duckdb>=1.1",
+    "pandas>=2.2",
 ]
 
 [project.optional-dependencies]
+# Solo para descargar M5 una vez; la API, la demo y Docker no lo necesitan.
+datos = [
+    "kaggle>=1.6",
+    "six",  # Requerido en runtime por kaggle 2.2.5, que no lo declara en sus metadatos.
+]
 dev = [
-    "pytest",
-    "ruff",
+    "pytest>=8",
+    "ruff>=0.6",
 ]
 
 [tool.setuptools.packages.find]
-where = ["."]
-include = ["src*"]
+where = ["src"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py312"
+src = ["src", "."]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# La raíz se añade para importar los scripts de data/ (no forman parte del paquete).
 pythonpath = ["."]
+markers = [
+    "datos_reales: comprueba los CSV reales de M5; se omite si no se han descargado.",
+]
