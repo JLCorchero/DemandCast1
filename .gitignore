@@ -1,0 +1,32 @@
+# Entornos virtuales y artefactos de Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Datos locales: se versionan los scripts, pero no los datos
+data/*
+!data/*.py
+!data/.gitkeep
+*.duckdb
+*.duckdb.wal
+
+# Credenciales y configuración local
+.env
+kaggle.json
+
+# Notebooks y herramientas de desarrollo
+.ipynb_checkpoints/
+.ruff_cache/
+.pytest_cache/
+.DS_Store
+
+# Salidas de experimentos y modelos
+mlruns/
+mlartifacts/
+artifacts/
+outputs/
+*.pkl
+*.joblib
