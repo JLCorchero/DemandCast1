@@ -89,5 +89,14 @@ Lo que falta de la fase 1, según `AGENTS.md`: exploración y 10 consultas de an
 - Después, la **fase 2**: baselines (naive, naive estacional de 7 días, media móvil) y el
   esqueleto del backtesting con origen móvil (3-4 ventanas de 28 días).
 
-Antes de empezar el bloque 1.4, decide con el usuario qué preguntas de negocio guían la
-exploración y las 10 consultas.
+**Decisiones pendientes del usuario** (se le plantearon el 2026-11-19 y responde el 2026-11-20):
+1. Qué 10 de las 12 preguntas candidatas. Recomendadas: ventas por categoría y departamento
+   (unidades y €), Pareto 80 % de ingresos, tendencia mensual e interanual, día de la semana,
+   eventos y días de tienda cerrada, SNAP por categoría, clasificación ADI/CV², rachas sin
+   ventas, cambios de precio, lanzamientos e historia antes del backtesting. Fuera por defecto:
+   elasticidad (mejor con SHAP en la fase 5) y variabilidad semanal (se solapa con ADI/CV²).
+2. Periodo de la exploración: recomendado hasta 2016-02-28 (d_1829), sin mirar las 4 ventanas
+   de backtesting; la alternativa es todo el periodo.
+3. Reparto: recomendado 1.4 = consultas `sql/10_*`–`19_*` con tests; 1.5 = notebook que las
+   ejecuta y grafica.
+4. Además: comprobar que `import lightgbm` funciona cuando el usuario instale `libomp`.
