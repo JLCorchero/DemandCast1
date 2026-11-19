@@ -2,19 +2,22 @@
 
 DemandCast es un proyecto de previsión de ventas diarias a 28 días para retail. Utiliza el
 subconjunto de M5 Forecasting correspondiente a la tienda **CA_1** y a las categorías **FOODS**,
-**HOUSEHOLD** y **HOBBIES**. DuckDB, SQL y pandas forman el núcleo del tratamiento de datos.
+**HOUSEHOLD** y **HOBBIES**: 3.049 series diarias de 1.941 días (2011-01-29 a 2016-05-22).
+DuckDB, SQL y pandas forman el núcleo del tratamiento de datos.
 
 ## Estado
 
-**Fase 1: datos y SQL.** Este bloque contiene únicamente el esqueleto del repositorio; la descarga
-y el tratamiento de datos se implementarán en bloques posteriores.
+**Fase 1: datos y SQL.** Ya se pueden descargar M5 y generar el subconjunto. El siguiente paso
+es cargarlo en DuckDB.
 
 ## Estructura
 
 ```text
-data/                 Scripts y datos locales (los datos no se incluyen en Git)
+data/                 Script de descarga (los datos no se incluyen en Git)
+  raw/                Originales de Kaggle, sin modificar
+  interim/            Subconjunto CA_1 derivado de raw/
 sql/                  Consultas numeradas de DuckDB
-src/
+src/demandcast/
   features/           Creación de variables
   models/             Modelos de previsión
   evaluation/         Backtesting y evaluación
@@ -22,22 +25,42 @@ src/
 notebooks/            Exploración
 app/                  Demo
 tests/                Pruebas automatizadas
-docs/                 Documentación técnica
+docs/                 Documentación técnica y diario
 ```
 
 ## Instalación
 
-Se requiere **Python 3.11 o superior**.
+Requiere **Python 3.12** y [uv](https://docs.astral.sh/uv/), que instala las versiones exactas
+de `uv.lock`:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
+uv sync --all-extras
 ```
 
-Comprobaciones de desarrollo:
+Extras: `datos` (cliente de Kaggle, solo para descargar) y `dev` (ruff y pytest).
+
+## Datos
+
+1. Crea un token en Kaggle (*Settings → API → Create New Token*) y guárdalo en
+   `~/.kaggle/kaggle.json` con permisos `chmod 600`.
+2. Acepta las reglas de la competición
+   [M5 Forecasting - Accuracy](https://www.kaggle.com/competitions/m5-forecasting-accuracy).
+3. Descarga y filtra:
 
 ```bash
-ruff check .
-pytest
+uv run python data/descargar_m5.py                  # descarga y filtra
+uv run python data/descargar_m5.py --paso filtrar   # solo regenera el subconjunto
+uv run python data/descargar_m5.py --forzar         # vuelve a descargar los originales
 ```
+
+El script es idempotente: si los originales ya están en `data/raw/`, no se conecta a Kaggle.
+
+## Comprobaciones de desarrollo
+
+```bash
+uv run ruff check .
+uv run pytest
+```
+
+El test marcado `datos_reales` verifica las cifras del subconjunto real y se omite si no se ha
+descargado.
