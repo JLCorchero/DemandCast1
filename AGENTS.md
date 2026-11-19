@@ -41,10 +41,22 @@ data/ (script de descarga; raw/ originales intactos, interim/ derivados; sin dat
 - Conversación, código, comentarios, docstrings, logs, commits, README y diario: en español.
 - Identificadores (variables, funciones, clases, columnas): en inglés por convención.
 
+## Memoria del proyecto (regla obligatoria)
+- `MEMORY.md` (raíz del repo) es el documento de traspaso: estado actual, bloques cerrados,
+  decisiones aprobadas, cifras verificadas, entorno, avisos y próximos pasos.
+- **Al empezar una sesión**, cualquier modelo o agente lee primero `MEMORY.md` y después
+  `docs/DIARIO_TECNICO.md` y `git log`.
+- **Al cerrar cada bloque**, se actualiza `MEMORY.md` en el mismo commit de documentación que el
+  diario: fila nueva en "Bloques cerrados", decisiones nuevas, cifras, avisos, "Estado actual",
+  "Próximos pasos" y fecha de "Última actualización". Un bloque no está cerrado hasta que
+  `MEMORY.md` lo refleja.
+- El diario explica y prepara entrevistas; `MEMORY.md` es operativo. No duplicar las fichas.
+
 ## Equipo de agentes
 Definidos en `.opencode/agents/`. Flujo por bloque:
 Organizador define → usuario aprueba decisiones → Implementador construye (código + tests + commit)
-→ Revisor revisa → correcciones si las hay → ficha de entrevista → docs/DIARIO_TECNICO.md.
+→ Revisor revisa → correcciones si las hay → ficha de entrevista → docs/DIARIO_TECNICO.md
+→ MEMORY.md.
 Sin mini-retos (decisión del usuario, 2026-11-19).
 - **organizador** (opencode-go/qwen4-max): director. Divide fases en bloques, consulta decisiones
   importantes, mantiene el diario. No escribe código de producción.

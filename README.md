@@ -7,8 +7,8 @@ DuckDB, SQL y pandas forman el núcleo del tratamiento de datos.
 
 ## Estado
 
-**Fase 1: datos y SQL.** Ya se pueden descargar M5 y generar el subconjunto. El siguiente paso
-es cargarlo en DuckDB.
+**Fase 1: datos y SQL.** Datos descargados, subconjunto generado y cargado en DuckDB
+(`sales_daily`: 4.788.267 filas). Siguiente paso: exploración y consultas de análisis.
 
 ## Estructura
 
@@ -54,6 +54,16 @@ uv run python data/descargar_m5.py --forzar         # vuelve a descargar los ori
 ```
 
 El script es idempotente: si los originales ya están en `data/raw/`, no se conecta a Kaggle.
+
+4. Carga en DuckDB (crea `data/demandcast.duckdb`):
+
+```bash
+uv run python -m demandcast.features.cargar_duckdb
+```
+
+Ejecuta en orden `sql/01_cargar_tablas.sql`, `02_ventas_largo.sql` y `03_ventas_diarias.sql`.
+La tabla final `sales_daily` tiene una fila por producto y día, con calendario, SNAP de
+California y precio semanal, y empieza en la primera semana con precio de cada producto.
 
 ## Comprobaciones de desarrollo
 
