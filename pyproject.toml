@@ -12,7 +12,7 @@ dependencies = [
     "duckdb",
     "kaggle",
     "pandas",
-    "six",
+    "six",  # Requerido en runtime por kaggle 2.2.5, que no lo declara en sus metadatos.
 ]
 
 [project.optional-dependencies]

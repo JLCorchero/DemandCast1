@@ -25,7 +25,10 @@ def filter_subset(
         TARGET_CATEGORIES
     )
     filtered_sales = sales.loc[sales_mask].copy()
-    filtered_prices = prices.loc[prices["store_id"].eq(TARGET_STORE)].copy()
+    prices_mask = prices["store_id"].eq(TARGET_STORE) & prices["item_id"].isin(
+        filtered_sales["item_id"]
+    )
+    filtered_prices = prices.loc[prices_mask].copy()
 
     # Se devuelve una copia para que las tres salidas sean independientes de las entradas.
     return filtered_sales, filtered_prices, calendar.copy()
@@ -34,6 +37,17 @@ def filter_subset(
 def download_files(raw_dir: Path, force: bool = False) -> None:
     """Descarga por separado los tres CSV originales desde la API de Kaggle."""
     raw_dir.mkdir(parents=True, exist_ok=True)
+    files_to_download = []
+    for filename in SOURCE_FILES:
+        if (raw_dir / filename).exists() and not force:
+            logging.info("Se omite %s: el archivo original ya existe.", filename)
+        else:
+            files_to_download.append(filename)
+
+    # La repetición local no necesita credenciales ni conexión si no hay nada que descargar.
+    if not files_to_download:
+        return
+
     api = KaggleApi()
     try:
         api.authenticate()
@@ -43,12 +57,8 @@ def download_files(raw_dir: Path, force: bool = False) -> None:
             f"existe y es válido. Detalle: {exc}"
         ) from exc
 
-    for filename in SOURCE_FILES:
+    for filename in files_to_download:
         destination = raw_dir / filename
-        if destination.exists() and not force:
-            logging.info("Se omite %s: el archivo original ya existe.", filename)
-            continue
-
         logging.info("Descargando %s de la competición %s.", filename, COMPETITION)
         # unzip=True evita descargar el ZIP completo de la competición y borra cada ZIP parcial.
         api.competition_download_file(
