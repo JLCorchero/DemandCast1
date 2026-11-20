@@ -55,7 +55,7 @@ preguntas de entrevista, ver `docs/DIARIO_TECNICO.md`; aquí va solo lo operativ
 | 2026-11-20 | **Diario técnico personal**: `docs/DIARIO_TECNICO.md` en `.gitignore`, solo en local. Ya eliminado también del historial de Git (git filter-repo + push forzado, 2026-11-20). |
 | 2026-11-20 | **Fase 2 D1**: media móvil de **28 días** (un solo baseline; MA7 descartada por solaparse con el naive estacional). |
 | 2026-11-20 | **Fase 2 D2**: series sin historia suficiente → media de los días disponibles, 0 si no hay ninguno; marcadas en resultados y WAPE con/sin ellas. El split no rellena ni filtra: el fallback es de los baselines. |
-| 2026-11-20 | **Fase 2 D3**: los 5 días de tienda cerrada (25/12 de 2011-2015) no caen en ventanas ni en la historia de 28 días (verificado). Sin tratamiento en fase 2; anotar para fase 3 (lags ≥ 56 en W1 alcanzan el 25/12/2015). |
+| 2026-11-20 | **Fase 2 D3**: los 5 días de tienda cerrada (25/12 de 2011-2015) no caen en ventanas ni en la historia de 28 días (verificado). Sin tratamiento en fase 2; anotar para fase 3: los alcanzan **lags ≥ 56 y medias móviles sobre el lag 28** (p. ej. para predecir el 01/02, el lag 28 es el 04/01 y su ventana de 28 días incluye el 25/12/2015). |
 | 2026-11-20 | **Fase 2 D4**: WAPE por ventana (todas las series × días) y **media de las 4 WAPE** como cifra principal, no la combinada. |
 | 2026-11-20 | **Fase 2 D5**: predicciones y métricas en **parquet escrito con DuckDB** (COPY, sin pyarrow) en `data/interim/backtesting/`. MLflow entra en fase 3. |
 | 2026-11-20 | **Fase 2 D6**: métricas solo sobre (id, fecha) con real observado (join inner). La serie lanzada a mitad de horizonte (FOODS_3_595 en W1, 16 días) queda marcada; sin ceros pre-lanzamiento inventados ni exclusiones. |
@@ -153,5 +153,5 @@ construyen tablas, 10+ son de análisis) · `src/demandcast/{features,models,eva
   - **2.5 Resultados**: tabla final en MEMORY.md y diario (por modelo, ventana, categoría y
     clase ADI/CV²). Solo describir; el análisis de cuándo gana el naive estacional es fase 4.
 - Al empezar la fase 3: añadir `lightgbm` (y `scikit-learn` si se usa su API sklearn) con
-  `uv add` y comprobar `import lightgbm` en el `.venv` del proyecto. Recordar D3: los lags
-  ≥ 56 días en W1 alcanzan días de tienda cerrada (25/12/2015).
+  `uv add` y comprobar `import lightgbm` en el `.venv` del proyecto. Recordar D3: los días de
+  tienda cerrada (25/12/2015) los alcanzan lags ≥ 56 y medias móviles sobre el lag 28 en W1.
