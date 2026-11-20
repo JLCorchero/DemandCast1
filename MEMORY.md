@@ -5,7 +5,7 @@ Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloq
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
 **Última actualización:** 2026-11-20, tras cerrar el bloque 3.4 (LightGBM directo).
-Fase 3 en curso: 3.1-3.4 cerradas; siguiente, 3.5.
+Fase 3 en curso: 3.1-3.4 cerradas; 3.5 encargada.
 
 ---
 
@@ -176,7 +176,7 @@ Dos equipos: Mac Intel y PC con Windows 11; se sincronizan por GitHub (`git pull
 1. ~~3.1 Features en SQL~~ y ~~3.2 LightGBM con lags ≥ 28~~ (cerradas).
 2. ~~3.3 Features desde el origen~~ (cerrada).
 3. ~~3.4 LightGBM directo~~ (cerrada: W1 0,735 frente a 0,747).
-4. **3.5 MLflow y runner** (LightGBM directo y `lightgbm_lag28` en el runner).
+4. **3.5 MLflow y runner** (LightGBM directo y `lightgbm_lag28` en el runner; encargada).
 5. **3.6 Resultados**: informe frente a la media móvil 28 (0,748). Anotar que `item_id` es la 3.ª
    feature por ganancia (posible memorización por serie) y que ambos infraprevén (Σŷ/Σy ≈ 0,94).
 
