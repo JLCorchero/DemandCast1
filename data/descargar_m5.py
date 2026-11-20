@@ -49,10 +49,12 @@ def create_kaggle_api():
     api = KaggleApi()
     try:
         api.authenticate()
-    except Exception as exc:
+    # Si no encuentra credenciales, kaggle llama a exit(1), que lanza SystemExit (no Exception).
+    except (Exception, SystemExit) as exc:
         raise RuntimeError(
-            "No se pudo autenticar en Kaggle. Comprueba que ~/.kaggle/kaggle.json "
-            f"existe y es válido. Detalle: {exc}"
+            "No se pudo autenticar en Kaggle. Inicia sesión con `uv run kaggle auth login` "
+            "(OAuth, recomendado) o define un token en KAGGLE_API_TOKEN o "
+            f"~/.kaggle/access_token. Detalle: {exc!r}"
         ) from exc
     return api
 

@@ -1,6 +1,8 @@
 """Pruebas de la descarga y el filtrado de M5 sin acceder a Kaggle."""
 
 import logging
+import sys
+import types
 from pathlib import Path
 
 import pandas as pd
@@ -12,6 +14,7 @@ from data.descargar_m5 import (
     SOURCE_FILES,
     SUBSET_PRICES_FILE,
     SUBSET_SALES_FILE,
+    create_kaggle_api,
     download_files,
     filter_files,
     filter_subset,
@@ -189,3 +192,21 @@ def test_real_subset_has_expected_shape() -> None:
     assert (day_columns[0], day_columns[-1], len(day_columns)) == ("d_1", "d_1941", 1941)
     assert set(prices["store_id"]) == {"CA_1"}
     assert set(prices["item_id"]) == set(sales["item_id"])
+
+
+def test_failed_authentication_becomes_runtime_error(monkeypatch) -> None:
+    """Sin credenciales, kaggle llama a exit(1): el script debe dar un error claro, no salir."""
+
+    class FakeKaggleApi:
+        def authenticate(self) -> None:
+            raise SystemExit(1)
+
+    # Módulos falsos: el test no necesita el extra [datos] ni toca la cuenta real de Kaggle.
+    fake_extended = types.ModuleType("kaggle.api.kaggle_api_extended")
+    fake_extended.KaggleApi = FakeKaggleApi
+    monkeypatch.setitem(sys.modules, "kaggle", types.ModuleType("kaggle"))
+    monkeypatch.setitem(sys.modules, "kaggle.api", types.ModuleType("kaggle.api"))
+    monkeypatch.setitem(sys.modules, "kaggle.api.kaggle_api_extended", fake_extended)
+
+    with pytest.raises(RuntimeError, match="kaggle auth login"):
+        create_kaggle_api()

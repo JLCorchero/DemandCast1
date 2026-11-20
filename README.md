@@ -41,8 +41,10 @@ Extras: `datos` (cliente de Kaggle, solo para descargar) y `dev` (ruff y pytest)
 
 ## Datos
 
-1. Crea un token en Kaggle (*Settings → API → Create New Token*) y guárdalo en
-   `~/.kaggle/kaggle.json` con permisos `chmod 600`.
+1. Autentícate en Kaggle con OAuth (se abre el navegador):
+   `uv run kaggle auth login`. Alternativas: un token de *Settings → API* en la variable
+   `KAGGLE_API_TOKEN` o en `~/.kaggle/access_token`. El antiguo `~/.kaggle/kaggle.json`
+   sigue funcionando, pero Kaggle lo considera legacy y tiene prioridad sobre OAuth.
 2. Acepta las reglas de la competición
    [M5 Forecasting - Accuracy](https://www.kaggle.com/competitions/m5-forecasting-accuracy).
 3. Descarga y filtra:
