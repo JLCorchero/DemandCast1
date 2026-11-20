@@ -1,5 +1,7 @@
 """Pruebas del registro en MLflow con cifras sintéticas conocidas (URI en tmp_path)."""
 
+import time
+
 import mlflow
 import pandas as pd
 import pytest
@@ -178,3 +180,25 @@ def test_git_tags_falls_back_to_desconocido_outside_a_repo(tmp_path) -> None:
 def test_default_tracking_uri_is_sqlite_inside_mlruns() -> None:
     assert registro_mlflow.DEFAULT_TRACKING_URI.startswith("sqlite:///")
     assert registro_mlflow.DEFAULT_TRACKING_URI.endswith("/mlruns/mlflow.db")
+
+
+def test_metrics_share_one_current_timestamp(tmp_path) -> None:
+    before = int(time.time() * 1000)
+    uri = f"sqlite:///{(tmp_path / 'mlruns' / 'mlflow.db').as_posix()}"
+    ids = register_runs(
+        make_metrics(),
+        {"lgbm": make_trainings()},
+        tracking_uri=uri,
+        artifact_root=tmp_path / "mlruns" / "artifacts",
+        tags=TAGS,
+    )
+    after = int(time.time() * 1000)
+    client = mlflow.MlflowClient(tracking_uri=uri)
+    stamps = {
+        metric.timestamp
+        for run_id in ids
+        for key in client.get_run(run_id).data.metrics
+        for metric in client.get_metric_history(run_id, key)
+    }
+    assert len(stamps) == 1  # El mismo instante para todas las métricas y runs.
+    assert before <= stamps.pop() <= after  # Y es el actual, no 1970.

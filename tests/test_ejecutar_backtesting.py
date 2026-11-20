@@ -389,3 +389,25 @@ def test_main_registers_one_run_per_executed_model(mini_db, tmp_path) -> None:
     mlflow.set_tracking_uri(uri)
     runs = mlflow.search_runs(experiment_names=["demandcast-backtesting"])
     assert sorted(runs["tags.mlflow.runName"]) == ["naive", "seasonal_naive_7"]
+
+
+def test_main_partial_models_registers_only_the_executed_model(mini_db, tmp_path) -> None:
+    """Con un parquet previo de otro modelo, MLflow solo recibe el modelo ejecutado."""
+    mlflow = pytest.importorskip("mlflow")
+    out_dir = tmp_path / "out"
+    assert (
+        main(["--no-mlflow", "--models", "seasonal_naive_7"], db_path=mini_db, out_dir=out_dir) == 0
+    )
+    uri = f"sqlite:///{(tmp_path / 'mlruns' / 'mlflow.db').as_posix()}"
+    code = main(
+        ["--models", "naive"],
+        db_path=mini_db,
+        out_dir=out_dir,
+        tracking_uri=uri,
+        artifact_root=tmp_path / "mlruns" / "artifacts",
+    )
+    assert code == 0
+    assert models_in(out_dir, "metrics") == ["naive", "seasonal_naive_7"]  # El parquet sí fusiona.
+    mlflow.set_tracking_uri(uri)
+    runs = mlflow.search_runs(experiment_names=["demandcast-backtesting"])
+    assert list(runs["tags.mlflow.runName"]) == ["naive"]

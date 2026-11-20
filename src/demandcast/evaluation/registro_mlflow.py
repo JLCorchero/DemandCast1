@@ -12,6 +12,7 @@ runner (no se recalcula nada); la media por ventana es la D4 (media de las WAPE,
 
 import logging
 import subprocess
+import time
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -117,6 +118,8 @@ def register_runs(
     else:
         experiment_id = experiment.experiment_id
 
+    # Mismo instante (ms desde 1970) para todas las métricas de la ejecución.
+    timestamp = int(time.time() * 1000)
     run_ids = []
     for model in dict.fromkeys(metrics["model"]):
         model_metrics = metrics[metrics["model"] == model]
@@ -134,7 +137,7 @@ def register_runs(
         values = build_run_metrics(model_metrics, model_trainings)
         client.log_batch(
             run_id,
-            metrics=[Metric(key, value, 0, 0) for key, value in values.items()],
+            metrics=[Metric(key, value, timestamp, 0) for key, value in values.items()],
             params=[Param(key, str(value)) for key, value in params.items()],
             tags=[RunTag(key, value) for key, value in tags.items()],
         )
