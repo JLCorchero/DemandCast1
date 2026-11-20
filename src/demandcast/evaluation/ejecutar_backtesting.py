@@ -1,6 +1,6 @@
 """Runner del backtesting: baselines × 4 ventanas, con métricas y predicciones en parquet.
 
-Uso: uv run python -m demandcast.evaluation.ejecutar_backtesting
+Uso: uv run python -m demandcast.evaluation.ejecutar_backtesting [--models M ...] [--no-mlflow]
 
 Para cada ventana se hace el split UNA vez (split_window) y se pasan por él todos los
 modelos; la historia se libera antes de pasar a la ventana siguiente (la de W4 ocupa
@@ -13,8 +13,11 @@ modelos; la historia se libera antes de pasar a la ventana siguiente (la de W4 o
   y demand_class (clases de sql/20, con la fila sin_clase).
 - La cifra principal es la media de las 4 WAPE por ventana (D4), no la WAPE combinada.
 - D5: los parquet se escriben con DuckDB (COPY), sin pyarrow.
+- Con --models parcial los parquet se fusionan: se sustituyen las filas de los modelos ejecutados
+  y se conservan las de los demás. El registro en MLflow va DESPUÉS de guardar los parquet.
 """
 
+import argparse
 import logging
 import time
 from collections.abc import Sequence
@@ -36,8 +39,16 @@ from demandcast.evaluation.metricas import (
     metrics_by_class,
     metrics_by_group,
 )
+from demandcast.evaluation.registro_mlflow import (
+    DEFAULT_ARTIFACT_ROOT,
+    DEFAULT_TRACKING_URI,
+    register_runs,
+    require_mlflow,
+)
 from demandcast.features.cargar_duckdb import DEFAULT_DB_PATH, DEFAULT_SQL_DIR, PROJECT_ROOT
 from demandcast.models.baselines import BASELINES, Forecaster
+from demandcast.models.lightgbm_direct import LightGBMDirectForecaster
+from demandcast.models.lightgbm_model import LightGBMForecaster, TrainingSummary
 
 DEFAULT_OUT_DIR = PROJECT_ROOT / "data" / "interim" / "backtesting"
 CLASS_QUERY = "20_clase_por_serie.sql"
@@ -117,8 +128,13 @@ def run_backtest(
     con: duckdb.DuckDBPyConnection,
     models: Sequence[Forecaster] = BASELINES,
     windows: Sequence[BacktestWindow] = BACKTEST_WINDOWS,
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Ejecuta los modelos en cada ventana y devuelve (predictions, metrics)."""
+) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, dict[str, TrainingSummary]]]:
+    """Ejecuta los modelos en cada ventana y devuelve (predictions, metrics, trainings).
+
+    `trainings[modelo][ventana]` es el `last_training` de los modelos que lo tienen (LightGBM);
+    los baselines no aparecen.
+    """
+    trainings: dict[str, dict[str, TrainingSummary]] = {}
     classes = load_demand_classes(con)
     prediction_frames: list[pd.DataFrame] = []
     metric_rows: list[dict] = []
@@ -127,7 +143,12 @@ def run_backtest(
         history, actuals = split_window(con, window)
         ids = actuals["id"].unique()
         for model in models:
+            started = time.perf_counter()
             predictions = model.predict(history, ids, origin)
+            summary = getattr(model, "last_training", None)
+            if summary is not None:
+                trainings.setdefault(model.name, {})[window.name] = summary
+            logging.info("%s en %s: %.0f s", model.name, window.name, time.perf_counter() - started)
             metric_rows += _window_metrics(model.name, window.name, predictions, actuals, classes)
             prediction_frames.append(
                 predictions.assign(model=model.name, backtest_window=window.name)[
@@ -138,7 +159,7 @@ def run_backtest(
         del history, actuals
     predictions_all = pd.concat(prediction_frames, ignore_index=True)
     metrics = pd.DataFrame(metric_rows, columns=METRIC_COLUMNS)
-    return predictions_all, metrics
+    return predictions_all, metrics, trainings
 
 
 def summarize(metrics: pd.DataFrame) -> pd.DataFrame:
@@ -178,6 +199,31 @@ def save_results(predictions: pd.DataFrame, metrics: pd.DataFrame, out_dir: Path
             con.unregister(name)
 
 
+def merge_results(
+    predictions: pd.DataFrame, metrics: pd.DataFrame, out_dir: Path
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Fusiona lo ejecutado con los parquet previos: sustituye las filas de esos modelos.
+
+    Si no hay parquet previo, devuelve solo lo ejecutado. Las filas de los modelos no
+    ejecutados se conservan intactas (y van antes de las nuevas).
+    """
+    merged = []
+    for name, new in (("predictions", predictions), ("metrics", metrics)):
+        path = out_dir / f"{name}.parquet"
+        if path.is_file():
+            with duckdb.connect() as reader:
+                old = reader.execute("SELECT * FROM read_parquet(?)", [path.as_posix()]).df()
+            old = old[~old["model"].isin(new["model"].unique())]
+            new = pd.concat([old, new], ignore_index=True)
+        merged.append(new)
+    return merged[0], merged[1]
+
+
+def build_models(con: duckdb.DuckDBPyConnection) -> list[Forecaster]:
+    """Todos los modelos, en orden: baselines, lightgbm_lag28 y lightgbm_direct."""
+    return [*BASELINES, LightGBMForecaster(con), LightGBMDirectForecaster(con)]
+
+
 def _format_summary(summary: pd.DataFrame) -> str:
     """Tabla legible: WAPE, MAE y RMSE con 3 decimales."""
     return summary.drop(columns="scope").to_string(
@@ -185,24 +231,63 @@ def _format_summary(summary: pd.DataFrame) -> str:
     )
 
 
-def main() -> int:
-    """Ejecuta el backtesting sobre la base real (solo lectura) y guarda los resultados."""
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    db_path: Path = DEFAULT_DB_PATH,
+    out_dir: Path = DEFAULT_OUT_DIR,
+    tracking_uri: str = DEFAULT_TRACKING_URI,
+    artifact_root: Path = DEFAULT_ARTIFACT_ROOT,
+) -> int:
+    """Ejecuta el backtesting sobre la base real (solo lectura), guarda y registra en MLflow."""
+    parser = argparse.ArgumentParser(description="Backtesting de baselines y LightGBM.")
+    parser.add_argument("--models", nargs="+", help="Modelos a ejecutar (por defecto, todos).")
+    parser.add_argument("--no-mlflow", action="store_true", help="No registrar en MLflow.")
+    args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
-    if not DEFAULT_DB_PATH.is_file():
+
+    if not args.no_mlflow:
+        # Antes de la ejecución larga: si falta MLflow no se pierden 25 min.
+        try:
+            require_mlflow()
+        except RuntimeError as error:
+            logging.error("%s", error)
+            return 1
+    if not db_path.is_file():
         logging.error(
-            "No existe %s. Ejecuta antes python -m demandcast.features.cargar_duckdb.",
-            DEFAULT_DB_PATH,
+            "No existe %s. Ejecuta antes python -m demandcast.features.cargar_duckdb.", db_path
         )
         return 1
 
     start = time.perf_counter()
-    with duckdb.connect(str(DEFAULT_DB_PATH), read_only=True) as con:
+    with duckdb.connect(str(db_path), read_only=True) as con:
         con.execute("SET enable_progress_bar = false")
-        predictions, metrics = run_backtest(con)
-    save_results(predictions, metrics, DEFAULT_OUT_DIR)
-    logging.info(
-        "Resultados guardados en %s (%.0f s).", DEFAULT_OUT_DIR, time.perf_counter() - start
-    )
+        models = build_models(con)
+        if args.models:
+            known = [model.name for model in models]
+            unknown = sorted(set(args.models) - set(known))
+            if unknown:
+                logging.error("Modelos desconocidos: %s. Disponibles: %s.", unknown, known)
+                return 1
+            models = [model for model in models if model.name in args.models]
+        new_predictions, new_metrics, trainings = run_backtest(con, models)
+        extra_params = {
+            model.name: {"n_training_origins": model.n_training_origins}
+            for model in models
+            if hasattr(model, "n_training_origins")
+        }
+    predictions, metrics = merge_results(new_predictions, new_metrics, out_dir)
+    save_results(predictions, metrics, out_dir)
+    logging.info("Resultados guardados en %s (%.0f s).", out_dir, time.perf_counter() - start)
+
+    if not args.no_mlflow:
+        register_runs(
+            new_metrics,
+            trainings,
+            extra_params=extra_params,
+            tracking_uri=tracking_uri,
+            artifact_root=artifact_root,
+        )
 
     summary = summarize(metrics)
     titles = {

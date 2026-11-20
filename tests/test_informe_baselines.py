@@ -24,6 +24,7 @@ from demandcast.evaluation.informe_baselines import (
 
 COLUMNS = ["model", "backtest_window", "scope", "group", "n_obs", "wape", "mae", "rmse"]
 GENERATED_ON = date(2026, 11, 20)
+SYNTHETIC_MODELS = ("a", "b")  # Los modelos sintéticos no son baselines reales.
 
 
 def synthetic_metrics() -> pd.DataFrame:
@@ -75,7 +76,7 @@ def report(tmp_path: Path) -> str:
     """El informe generado sobre los resultados sintéticos."""
     path = write_metrics(synthetic_metrics(), tmp_path / "metrics.parquet")
     with duckdb.connect() as con:
-        register_metrics(con, path)
+        register_metrics(con, path, SYNTHETIC_MODELS)
         return build_report(con, GENERATED_ON)
 
 
@@ -201,9 +202,9 @@ def test_two_runs_give_the_same_file_except_the_date(tmp_path: Path) -> None:
     metrics_path = write_metrics(synthetic_metrics(), tmp_path / "metrics.parquet")
     first, second, other_day = (tmp_path / f"{name}.md" for name in ("1", "2", "3"))
 
-    write_report(metrics_path, first, GENERATED_ON)
-    write_report(metrics_path, second, GENERATED_ON)
-    write_report(metrics_path, other_day, date(2027, 1, 1))
+    write_report(metrics_path, first, GENERATED_ON, SYNTHETIC_MODELS)
+    write_report(metrics_path, second, GENERATED_ON, SYNTHETIC_MODELS)
+    write_report(metrics_path, other_day, date(2027, 1, 1), SYNTHETIC_MODELS)
 
     assert first.read_bytes() == second.read_bytes()
     different = [
@@ -222,7 +223,7 @@ def test_main_writes_the_report(tmp_path: Path) -> None:
     metrics_path = write_metrics(synthetic_metrics(), tmp_path / "metrics.parquet")
     output_path = tmp_path / "resultados" / "baselines.md"
 
-    assert main(metrics_path, output_path) == 0
+    assert main(metrics_path, output_path, SYNTHETIC_MODELS) == 0
     assert output_path.read_text(encoding="utf-8").startswith("# Resultados de los baselines")
 
 
@@ -237,3 +238,20 @@ def test_missing_parquet_returns_exit_code_1(
     assert code == 1
     assert "ejecutar_backtesting" in caplog.text
     assert not output_path.exists()
+
+
+def test_report_ignores_models_that_are_not_baselines(tmp_path: Path) -> None:
+    """Un parquet con un modelo extra (p. ej. LightGBM) produce el mismo informe."""
+    baselines = synthetic_metrics().assign(
+        model=lambda frame: frame["model"].map({"a": "naive", "b": "moving_average_28"})
+    )
+    extra = baselines[baselines["model"] == "naive"].assign(model="lightgbm_direct", wape=0.01)
+    only = write_metrics(baselines, tmp_path / "solo.parquet")
+    both = write_metrics(pd.concat([baselines, extra]), tmp_path / "ambos.parquet")
+    report_only, report_both = tmp_path / "solo.md", tmp_path / "ambos.md"
+
+    write_report(only, report_only, GENERATED_ON)
+    write_report(both, report_both, GENERATED_ON)
+
+    assert report_only.read_bytes() == report_both.read_bytes()
+    assert "lightgbm_direct" not in report_both.read_text(encoding="utf-8")

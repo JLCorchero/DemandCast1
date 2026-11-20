@@ -34,6 +34,11 @@ notebooks = [
     "jupyter>=1.1.1",
     "matplotlib>=3.11.2",
 ]
+experimentos = [
+    # cryptography 49+ no publica rueda para Mac Intel (x86_64) y compilarla exige Rust y OpenSSL.
+    "cryptography<49",
+    "mlflow>=3.18.0",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

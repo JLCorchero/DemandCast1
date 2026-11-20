@@ -16,6 +16,7 @@ Decisiones que aplica:
 """
 
 import logging
+from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
@@ -25,6 +26,9 @@ import pandas as pd
 from demandcast.evaluation.ejecutar_backtesting import DEFAULT_OUT_DIR
 from demandcast.evaluation.metricas import METRIC_NAMES
 from demandcast.features.cargar_duckdb import PROJECT_ROOT
+from demandcast.models.baselines import BASELINES
+
+BASELINE_NAMES = tuple(baseline.name for baseline in BASELINES)
 
 DEFAULT_METRICS_PATH = DEFAULT_OUT_DIR / "metrics.parquet"
 DEFAULT_REPORT_PATH = PROJECT_ROOT / "docs" / "resultados" / "baselines.md"
@@ -172,10 +176,21 @@ def load_group_means(con: duckdb.DuckDBPyConnection, scope: str) -> pd.DataFrame
     return con.execute(GROUP_MEANS_QUERY, [scope]).df()
 
 
-def register_metrics(con: duckdb.DuckDBPyConnection, metrics_path: Path) -> None:
-    """Crea la vista `metrics` sobre el parquet de resultados."""
+def register_metrics(
+    con: duckdb.DuckDBPyConnection, metrics_path: Path, models: Sequence[str] = BASELINE_NAMES
+) -> None:
+    """Crea la vista `metrics` sobre el parquet de resultados, solo con los modelos dados.
+
+    Por defecto, los baselines.
+
+    El parquet puede contener también los LightGBM (3.5): este informe es de los baselines.
+    """
     target = metrics_path.as_posix().replace("'", "''")
-    con.execute(f"CREATE OR REPLACE VIEW metrics AS SELECT * FROM read_parquet('{target}')")
+    names = ", ".join("'" + name.replace("'", "''") + "'" for name in models)
+    con.execute(
+        "CREATE OR REPLACE VIEW metrics AS "
+        f"SELECT * FROM read_parquet('{target}') WHERE model IN ({names})"
+    )
 
 
 def build_report(con: duckdb.DuckDBPyConnection, generated_on: date) -> str:
@@ -244,16 +259,21 @@ def write_report(
     metrics_path: Path = DEFAULT_METRICS_PATH,
     output_path: Path = DEFAULT_REPORT_PATH,
     generated_on: date | None = None,
+    models: Sequence[str] = BASELINE_NAMES,
 ) -> None:
     """Lee los resultados y escribe el informe (UTF-8 y saltos de línea LF en cualquier sistema)."""
     with duckdb.connect() as con:
-        register_metrics(con, metrics_path)
+        register_metrics(con, metrics_path, models)
         report = build_report(con, generated_on or date.today())
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(report, encoding="utf-8", newline="\n")
 
 
-def main(metrics_path: Path = DEFAULT_METRICS_PATH, output_path: Path = DEFAULT_REPORT_PATH) -> int:
+def main(
+    metrics_path: Path = DEFAULT_METRICS_PATH,
+    output_path: Path = DEFAULT_REPORT_PATH,
+    models: Sequence[str] = BASELINE_NAMES,
+) -> int:
     """Genera el informe; código de salida 1 si faltan los resultados del backtesting."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     if not metrics_path.is_file():
@@ -262,7 +282,7 @@ def main(metrics_path: Path = DEFAULT_METRICS_PATH, output_path: Path = DEFAULT_
             metrics_path,
         )
         return 1
-    write_report(metrics_path, output_path)
+    write_report(metrics_path, output_path, models=models)
     logging.info("Informe escrito en %s.", output_path)
     return 0
 

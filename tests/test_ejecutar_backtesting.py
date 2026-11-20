@@ -1,5 +1,7 @@
 """Pruebas del runner de backtesting con el mini-dataset y de sql/20 con clases a mano."""
 
+import sys
+
 import duckdb
 import numpy as np
 import pandas as pd
@@ -12,12 +14,15 @@ from demandcast.evaluation.ejecutar_backtesting import (
     METRIC_COLUMNS,
     PREDICTION_COLUMNS,
     load_demand_classes,
+    main,
+    merge_results,
     run_backtest,
     save_results,
     summarize,
 )
 from demandcast.features.cargar_duckdb import DEFAULT_DB_PATH, DEFAULT_SQL_DIR, run_pipeline
-from demandcast.models.baselines import BASELINES
+from demandcast.models.baselines import BASELINES, SeasonalNaive7
+from demandcast.models.lightgbm_model import TrainingSummary
 
 LATE_ID = "FOODS_2_001_CA_1_evaluation"
 QUERY_16 = (DEFAULT_SQL_DIR / "16_clasificacion_adi_cv2.sql").read_text(encoding="utf-8")
@@ -35,7 +40,7 @@ def con(tmp_path_factory: pytest.TempPathFactory) -> duckdb.DuckDBPyConnection:
 @pytest.fixture(scope="module")
 def results(con: duckdb.DuckDBPyConnection) -> tuple[pd.DataFrame, pd.DataFrame]:
     """(predictions, metrics) del runner sobre el mini-dataset, calculados una vez."""
-    return run_backtest(con)
+    return run_backtest(con)[:2]
 
 
 # --- sql/20 ------------------------------------------------------------------------------------
@@ -232,3 +237,155 @@ def test_real_sql_20_has_3048_series_and_matches_sql_16() -> None:
     assert len(per_series) == 3048
     assert per_series["id"].is_unique
     assert_same_counts(per_series, reference)
+
+
+# --- Resúmenes de entrenamiento, fusión de parquet y CLI ---------------------------------------
+
+
+class FakeTrainedModel:
+    """Modelo falso (naive estacional) que expone last_training como LightGBM."""
+
+    name = "fake_lgbm"
+
+    def __init__(self) -> None:
+        self._inner = SeasonalNaive7()
+        self.last_training: TrainingSummary | None = None
+        self.calls = 0
+
+    def predict(self, history, ids, origin, horizon=28):
+        self.calls += 1
+        self.last_training = TrainingSummary(
+            params={"objective": "tweedie"},
+            num_boost_round=self.calls,
+            n_rows=100 * self.calls,
+            load_seconds=0.5,
+            train_seconds=float(self.calls),
+            feature_importance={"a": 1.0},
+        )
+        return self._inner.predict(history, ids, origin, horizon)
+
+
+def test_run_backtest_returns_the_training_summary_per_window(
+    con: duckdb.DuckDBPyConnection,
+) -> None:
+    fake = FakeTrainedModel()
+    _, metrics, trainings = run_backtest(con, [*BASELINES, fake])
+    assert list(trainings) == ["fake_lgbm"]  # Los baselines no tienen resumen.
+    assert sorted(trainings["fake_lgbm"]) == ["W1", "W2", "W3", "W4"]
+    # Un resumen distinto por ventana (no el último repetido).
+    assert [trainings["fake_lgbm"][w].n_rows for w in ("W1", "W2", "W3", "W4")] == [
+        100,
+        200,
+        300,
+        400,
+    ]
+    assert "fake_lgbm" in set(metrics["model"])
+
+
+def test_run_backtest_without_trained_models_has_no_summaries(
+    con: duckdb.DuckDBPyConnection,
+) -> None:
+    assert run_backtest(con)[2] == {}
+
+
+def test_merge_results_replaces_the_executed_model_and_keeps_the_others(
+    results: tuple[pd.DataFrame, pd.DataFrame], tmp_path
+) -> None:
+    predictions, metrics = results
+    save_results(predictions, metrics, tmp_path)
+    new_predictions = predictions[predictions["model"] == "naive"].assign(forecast=-1.0)
+    new_metrics = metrics[metrics["model"] == "naive"].assign(wape=99.0)
+    merged_predictions, merged_metrics = merge_results(new_predictions, new_metrics, tmp_path)
+    for merged, old, new in (
+        (merged_predictions, predictions, new_predictions),
+        (merged_metrics, metrics, new_metrics),
+    ):
+        assert len(merged) == len(old)  # Sin duplicados.
+        kept = merged[merged["model"] != "naive"].reset_index(drop=True)
+        expected = old[old["model"] != "naive"].reset_index(drop=True)
+        pd.testing.assert_frame_equal(kept, expected, check_dtype=False)
+        replaced = merged[merged["model"] == "naive"].reset_index(drop=True)
+        pd.testing.assert_frame_equal(replaced, new.reset_index(drop=True), check_dtype=False)
+    assert (merged_metrics.loc[merged_metrics["model"] == "naive", "wape"] == 99.0).all()
+
+
+def test_merge_results_without_previous_parquet_returns_only_the_new_rows(
+    results: tuple[pd.DataFrame, pd.DataFrame], tmp_path
+) -> None:
+    predictions, metrics = results
+    merged_predictions, merged_metrics = merge_results(predictions, metrics, tmp_path / "vacio")
+    assert len(merged_predictions) == len(predictions)
+    assert len(merged_metrics) == len(metrics)
+
+
+@pytest.fixture
+def mini_db(tmp_path):
+    """Base en archivo con el pipeline sobre el mini-dataset."""
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    path = tmp_path / "mini.duckdb"
+    connection = duckdb.connect(str(path))
+    run_pipeline(connection, write_mini_dataset(raw))
+    connection.close()
+    return path
+
+
+def models_in(out_dir, name: str) -> list[str]:
+    with duckdb.connect() as reader:
+        path = (out_dir / f"{name}.parquet").as_posix()
+        rows = reader.execute(f"SELECT DISTINCT model FROM read_parquet('{path}')").fetchall()
+    return sorted(row[0] for row in rows)
+
+
+def test_main_partial_models_merge_parquet_without_duplicates(mini_db, tmp_path) -> None:
+    out_dir = tmp_path / "out"
+    kwargs = {"db_path": mini_db, "out_dir": out_dir}
+    assert main(["--no-mlflow", "--models", "naive"], **kwargs) == 0
+    assert models_in(out_dir, "metrics") == ["naive"]
+    assert main(["--no-mlflow", "--models", "seasonal_naive_7"], **kwargs) == 0
+    assert main(["--no-mlflow", "--models", "naive"], **kwargs) == 0  # Relanzar no duplica.
+    for name in ("metrics", "predictions"):
+        assert models_in(out_dir, name) == ["naive", "seasonal_naive_7"]
+    with duckdb.connect() as reader:
+        path = (out_dir / "predictions.parquet").as_posix()
+        total, distinct = reader.execute(
+            f"SELECT count(*), count(DISTINCT (model, backtest_window, id, date)) "
+            f"FROM read_parquet('{path}')"
+        ).fetchall()[0]
+    assert total == distinct
+
+
+def test_main_rejects_unknown_models(mini_db, tmp_path) -> None:
+    out_dir = tmp_path / "out"
+    code = main(["--no-mlflow", "--models", "inventado"], db_path=mini_db, out_dir=out_dir)
+    assert code == 1
+    assert not out_dir.exists()
+
+
+def test_main_without_mlflow_installed_fails_clearly_before_running(
+    mini_db, tmp_path, monkeypatch, caplog
+) -> None:
+    monkeypatch.setitem(sys.modules, "mlflow", None)  # `import mlflow` -> ImportError.
+    out_dir = tmp_path / "out"
+    code = main(["--models", "naive"], db_path=mini_db, out_dir=out_dir)
+    assert code == 1
+    assert "uv sync --extra experimentos" in caplog.text
+    assert not out_dir.exists()  # Falla antes de ejecutar nada.
+    # Con --no-mlflow funciona igual sin MLflow.
+    assert main(["--no-mlflow", "--models", "naive"], db_path=mini_db, out_dir=out_dir) == 0
+
+
+def test_main_registers_one_run_per_executed_model(mini_db, tmp_path) -> None:
+    mlflow = pytest.importorskip("mlflow")
+    uri = f"sqlite:///{(tmp_path / 'mlruns' / 'mlflow.db').as_posix()}"
+    code = main(
+        ["--models", "naive", "seasonal_naive_7"],
+        db_path=mini_db,
+        out_dir=tmp_path / "out",
+        tracking_uri=uri,
+        artifact_root=tmp_path / "mlruns" / "artifacts",
+    )
+    assert code == 0
+    mlflow.set_tracking_uri(uri)
+    runs = mlflow.search_runs(experiment_names=["demandcast-backtesting"])
+    assert sorted(runs["tags.mlflow.runName"]) == ["naive", "seasonal_naive_7"]
