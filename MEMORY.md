@@ -4,7 +4,7 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-20, tras cerrar el bloque 2.5 y con él la **fase 2**.
+**Última actualización:** 2026-11-20, tras reabrir y volver a cerrar el bloque 3.3 (tests reforzados).
 Fase 3 en curso: 3.1-3.3 cerradas; 3.4 encargada.
 
 ---
@@ -22,7 +22,7 @@ Fase 3 en curso: 3.1-3.3 cerradas; 3.4 encargada.
   - `evaluation.ejecutar_backtesting`: runner; resultados en
     `data/interim/backtesting/{predictions,metrics}.parquet` (fuera de Git).
   - `evaluation.informe_baselines`: genera `docs/resultados/baselines.md` (commiteado).
-- ruff check + ruff format --check limpios; pytest en verde: **179 tests** (los `datos_reales`
+- ruff check + ruff format --check limpios; pytest en verde: **181 tests** (los `datos_reales`
   se omiten si no hay base).
 - **Resultados de los baselines** (`docs/resultados/baselines.md`), media de las 4 WAPE:
   media móvil 28 **0,748** · naive estacional 7 0,875 · naive 1,034. La media móvil gana en las
@@ -45,7 +45,7 @@ Fase 3 en curso: 3.1-3.3 cerradas; 3.4 encargada.
 | 2.4 | `sql/20` y `evaluation.ejecutar_backtesting` (parquet, resumen D4). | a91b9d8, ef24746 |
 | 3.1 | `sql/05_features.sql` → `features_daily` (lags ≥ 28, medias y desviación sobre el lag 28, precio, calendario, antigüedad, `store_closed`). | c6e2eba, 2c1ec42 |
 | 3.2 | `models.lightgbm_model.LightGBMForecaster` (lags ≥ 28, Tweedie, reentreno por origen). W1: WAPE 0,761, **no bate** a la media móvil 28 (0,747). | 60bafd9, 4ed74fc |
-| 3.3 | `sql/21_features_origen.sql` + `features.features_origen` (`build_origin_dataset`, `training_origins`): filas (origen, serie, h) con features hasta el origen. W1 + 52 orígenes: 4,5 M filas, 14 s, 721 MB. | 8f068e2, 94487c2 |
+| 3.3 | `sql/21_features_origen.sql` + `features.features_origen` (`build_origin_dataset`, `training_origins`): filas (origen, serie, h) con features hasta el origen. W1 + 52 orígenes: 4,5 M filas, 14 s, 721 MB. Reabierta: tests de no-fuga multi-origen y cifras a mano del origen 42 (verificados con mutaciones). | 8f068e2, 94487c2, 2733ffc, c23da92 |
 | 2.5 | `evaluation.informe_baselines` y `docs/resultados/baselines.md`. Cierra la fase 2. Primera tarea del flujo Arquitecto/Ejecutor (`docs/tareas/2.5.md`). | e9cc7eb, 06f8872 |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
@@ -162,6 +162,9 @@ Dos equipos: Mac Intel y PC con Windows 11; se sincronizan por GitHub (`git pull
   `training_origins(origin, n_origins=52, step_days=7)`: el más reciente es `origin − 28`, así
   ningún objetivo de entrenamiento pasa del origen. `same_wday_last` = previsión del naive
   estacional; `mean_28` en h = 28 = media móvil 28 (verificados).
+- **Tests de no-fuga**: deben construir **varios orígenes a la vez** (como el entrenamiento); con uno
+  solo, el filtro `date <= MAX(origen)` de `sql/21` oculta el futuro y el test no puede fallar. En la
+  revisión, verificar con mutaciones (meter una fuga en el SQL y ver que algún test falla).
 - Mini-dataset de los tests en `tests/mini_dataset.py`.
 - **LightGBM en el Mac Intel** necesita `libomp` de MacPorts (ya instalado). En Windows y Linux
   no hace falta.
