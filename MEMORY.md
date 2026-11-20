@@ -4,8 +4,8 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-20, tras reabrir y volver a cerrar el bloque 3.3 (tests reforzados).
-Fase 3 en curso: 3.1-3.3 cerradas; 3.4 encargada.
+**Última actualización:** 2026-11-20, tras cerrar el bloque 3.4 (LightGBM directo).
+Fase 3 en curso: 3.1-3.4 cerradas; siguiente, 3.5.
 
 ---
 
@@ -22,7 +22,7 @@ Fase 3 en curso: 3.1-3.3 cerradas; 3.4 encargada.
   - `evaluation.ejecutar_backtesting`: runner; resultados en
     `data/interim/backtesting/{predictions,metrics}.parquet` (fuera de Git).
   - `evaluation.informe_baselines`: genera `docs/resultados/baselines.md` (commiteado).
-- ruff check + ruff format --check limpios; pytest en verde: **181 tests** (los `datos_reales`
+- ruff check + ruff format --check limpios; pytest en verde: **202 tests** (los `datos_reales`
   se omiten si no hay base).
 - **Resultados de los baselines** (`docs/resultados/baselines.md`), media de las 4 WAPE:
   media móvil 28 **0,748** · naive estacional 7 0,875 · naive 1,034. La media móvil gana en las
@@ -46,6 +46,7 @@ Fase 3 en curso: 3.1-3.3 cerradas; 3.4 encargada.
 | 3.1 | `sql/05_features.sql` → `features_daily` (lags ≥ 28, medias y desviación sobre el lag 28, precio, calendario, antigüedad, `store_closed`). | c6e2eba, 2c1ec42 |
 | 3.2 | `models.lightgbm_model.LightGBMForecaster` (lags ≥ 28, Tweedie, reentreno por origen). W1: WAPE 0,761, **no bate** a la media móvil 28 (0,747). | 60bafd9, 4ed74fc |
 | 3.3 | `sql/21_features_origen.sql` + `features.features_origen` (`build_origin_dataset`, `training_origins`): filas (origen, serie, h) con features hasta el origen. W1 + 52 orígenes: 4,5 M filas, 14 s, 721 MB. Reabierta: tests de no-fuga multi-origen y cifras a mano del origen 42 (verificados con mutaciones). | 8f068e2, 94487c2, 2733ffc, c23da92 |
+| 3.4 | `models.lightgbm_direct.LightGBMDirectForecaster` (`lightgbm_direct`): reentreno por origen con 52 orígenes de `build_origin_dataset`, `h` como feature; `lightgbm_model` pasa a `name = "lightgbm_lag28"`. **W1: WAPE 0,735, bate a la media móvil 28 (0,747) en las 4 semanas**; gana en el 52 % de las series. | 14223c8, 8d74001 |
 | 2.5 | `evaluation.informe_baselines` y `docs/resultados/baselines.md`. Cierra la fase 2. Primera tarea del flujo Arquitecto/Ejecutor (`docs/tareas/2.5.md`). | e9cc7eb, 06f8872 |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
@@ -174,9 +175,10 @@ Dos equipos: Mac Intel y PC con Windows 11; se sincronizan por GitHub (`git pull
 **Fase 3 (en curso)** — tareas en `docs/tareas/`:
 1. ~~3.1 Features en SQL~~ y ~~3.2 LightGBM con lags ≥ 28~~ (cerradas).
 2. ~~3.3 Features desde el origen~~ (cerrada).
-3. **3.4 LightGBM directo** sobre ese conjunto, con la interfaz de previsión; comparar en W1 (encargada).
+3. ~~3.4 LightGBM directo~~ (cerrada: W1 0,735 frente a 0,747).
 4. **3.5 MLflow y runner** (LightGBM directo y `lightgbm_lag28` en el runner).
-5. **3.6 Resultados**: informe frente a la media móvil 28 (0,748).
+5. **3.6 Resultados**: informe frente a la media móvil 28 (0,748). Anotar que `item_id` es la 3.ª
+   feature por ganancia (posible memorización por serie) y que ambos infraprevén (Σŷ/Σy ≈ 0,94).
 
 Fase 4: el análisis de "en qué productos gana el naive estacional" debe hacerse por serie (a nivel
 de grupo la media móvil 28 gana siempre).
