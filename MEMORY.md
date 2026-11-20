@@ -4,14 +4,14 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-20, tras cerrar el bloque 3.5 (MLflow y LightGBM en el runner).
-Fase 3 en curso: 3.1-3.5 cerradas; 3.6 encargada (informe de resultados).
+**Última actualización:** 2026-11-20, tras cerrar el bloque 3.6 y con él la **fase 3**.
+Fase 4 por planificar (coste en €, intervalos, bootstrap, análisis del naive estacional).
 
 ---
 
 ## 1. Estado actual
 
-- **Fases 1 y 2 CERRADAS** (1.1–1.5, 2.1–2.5). **Fase 3 en curso** (LightGBM y MLflow).
+- **Fases 1, 2 y 3 CERRADAS** (1.1–1.5, 2.1–2.5, 3.1–3.6). Siguiente: **fase 4**.
 - `data/demandcast.duckdb`: `sales_daily` (todo el periodo) y `sales_eda` (hasta el corte).
   Consultas de análisis `sql/10-19` y notebook `notebooks/01_exploracion.ipynb` (con salidas).
 - Fase 2 en código:
@@ -22,7 +22,7 @@ Fase 3 en curso: 3.1-3.5 cerradas; 3.6 encargada (informe de resultados).
   - `evaluation.ejecutar_backtesting`: runner; resultados en
     `data/interim/backtesting/{predictions,metrics}.parquet` (fuera de Git).
   - `evaluation.informe_baselines`: genera `docs/resultados/baselines.md` (commiteado).
-- ruff check + ruff format --check limpios; pytest en verde: **223 tests** (los `datos_reales`
+- ruff check + ruff format --check limpios; pytest en verde: **233 tests** (los `datos_reales`
   se omiten si no hay base).
 - **Resultados de los baselines** (`docs/resultados/baselines.md`), media de las 4 WAPE:
   media móvil 28 **0,748** · naive estacional 7 0,875 · naive 1,034. La media móvil gana en las
@@ -48,6 +48,7 @@ Fase 3 en curso: 3.1-3.5 cerradas; 3.6 encargada (informe de resultados).
 | 3.3 | `sql/21_features_origen.sql` + `features.features_origen` (`build_origin_dataset`, `training_origins`): filas (origen, serie, h) con features hasta el origen. W1 + 52 orígenes: 4,5 M filas, 14 s, 721 MB. Reabierta: tests de no-fuga multi-origen y cifras a mano del origen 42 (verificados con mutaciones). | 8f068e2, 94487c2, 2733ffc, c23da92 |
 | 3.4 | `models.lightgbm_direct.LightGBMDirectForecaster` (`lightgbm_direct`): reentreno por origen con 52 orígenes de `build_origin_dataset`, `h` como feature; `lightgbm_model` pasa a `name = "lightgbm_lag28"`. **W1: WAPE 0,735, bate a la media móvil 28 (0,747) en las 4 semanas**; gana en el 52 % de las series. | 14223c8, 8d74001 |
 | 3.5 | `evaluation.registro_mlflow` (MLflow local, un run por modelo) y runner con los 5 modelos (`--models`, `--no-mlflow`, fusión de parquet); `informe_baselines` filtra a los baselines. **Media de las 4 WAPE: `lightgbm_direct` 0,725 · `lightgbm_lag28` 0,743 · media móvil 28 0,748** (el directo gana en W1-W4). | 15ab0b8, d61d9aa, 746b85a, 5a9b046 |
+| 3.6 | `evaluation.informe_modelos` → `docs/resultados/modelos.md` (commiteado): 5 modelos, mejora frente a la media móvil, WAPE por semana, grupos, % de series ganadas, sesgo e importancias (de MLflow, `registro_mlflow.load_feature_importance`). Cierra la fase 3. | 31bad70, 8e267e9, b13d68f |
 | 2.5 | `evaluation.informe_baselines` y `docs/resultados/baselines.md`. Cierra la fase 2. Primera tarea del flujo Arquitecto/Ejecutor (`docs/tareas/2.5.md`). | e9cc7eb, 06f8872 |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
@@ -124,11 +125,18 @@ uv run python -m demandcast.evaluation.ejecutar_backtesting  # 5 modelos × 4 ve
 #   --models naive lightgbm_direct ...  relanza solo esos (fusiona los parquet) · --no-mlflow
 uv run mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db  # ver los runs
 uv run python -m demandcast.evaluation.informe_baselines     # regenera docs/resultados/baselines.md
+uv run python -m demandcast.evaluation.informe_modelos       # regenera docs/resultados/modelos.md (lee MLflow)
 uv run ruff check . && uv run ruff format --check . && uv run pytest
 ```
 
 Dos equipos: Mac Intel y PC con Windows 11; se sincronizan por GitHub (`git pull` al empezar,
-`git push` al terminar), en los dos repos (proyecto y `docs/diario`).
+`git push` al terminar), en los dos repos (proyecto y `docs/diario`). **Desde el 2026-11-20 el
+usuario trabaja desde Windows.** Datos, base, parquet y `mlruns/` NO están en Git: en un equipo
+nuevo hay que regenerarlos, en este orden: `uv sync --all-extras` → `kaggle auth login` →
+`descargar_m5.py` → `cargar_duckdb` → `ejecutar_backtesting` (~15 min; crea parquet y runs de
+MLflow) → comprobar que `informe_baselines` e `informe_modelos` no cambian los `.md` (`git diff`):
+es la prueba de que el equipo reproduce los resultados. Diario: `git clone
+https://github.com/JLCorchero/DemandCast1-diario.git docs/diario`.
 
 ## 6. Contratos y avisos técnicos
 
@@ -181,13 +189,18 @@ Dos equipos: Mac Intel y PC con Windows 11; se sincronizan por GitHub (`git pull
 
 ## 7. Próximos pasos
 
-**Fase 3 (en curso)** — tareas en `docs/tareas/`:
-1. ~~3.1 Features en SQL~~ y ~~3.2 LightGBM con lags ≥ 28~~ (cerradas).
-2. ~~3.3 Features desde el origen~~ (cerrada).
-3. ~~3.4 LightGBM directo~~ (cerrada: W1 0,735 frente a 0,747).
-4. ~~3.5 MLflow y runner~~ (cerrada).
-5. **3.6 Resultados** (encargada a OpenCode): `docs/resultados/modelos.md` con los 5 modelos. Anotar que `item_id` es la 3.ª
-   feature por ganancia (posible memorización por serie) y que ambos infraprevén (Σŷ/Σy ≈ 0,94).
+**Fase 3 cerrada.** Resultado (media de las 4 WAPE): `lightgbm_direct` **0,725** (−3,1 % frente a
+la media móvil 28, 0,748; gana en 4/4 ventanas y en las 4 semanas del horizonte; gana en el 54 % de
+las series: FOODS 59 %, HOUSEHOLD 52 %, HOBBIES 48 %). Sesgo medio Σŷ/Σy: directo 0,971, media móvil
+0,969 (en W1 era 0,935: no hay infraprevisión sistemática). `item_id` es la 3.ª feature por gain
+(16,5 %): posible memorización por serie.
 
-Fase 4: el análisis de "en qué productos gana el naive estacional" debe hacerse por serie (a nivel
-de grupo la media móvil 28 gana siempre).
+**Fase 4 (por planificar con el usuario)** — decisiones críticas pendientes de consultarle:
+1. **Coste de negocio en €**: supuestos de coste de rotura y de sobrestock (margen, coste de
+   mantener stock; M5 solo da `sell_price`). Documentarlos.
+2. **Intervalos de predicción**: LightGBM cuantílico o conformal (MAPIE); niveles (p. ej. 80/95 %);
+   métrica de cobertura.
+3. **Bootstrap** de la diferencia de error `lightgbm_direct` − media móvil 28 (por serie o por
+   bloques de días; nº de remuestreos).
+4. **En qué series gana el naive estacional y por qué** (por serie: a nivel de grupo la media móvil
+   gana siempre).
