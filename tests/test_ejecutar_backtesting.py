@@ -110,7 +110,7 @@ def test_run_backtest_covers_every_model_and_window(
     models = {model.name for model in BASELINES}
     assert set(predictions["model"]) == models
     assert set(metrics["model"]) == models
-    assert sorted(set(metrics["window"])) == ["W1", "W2", "W3", "W4"]
+    assert sorted(set(metrics["backtest_window"])) == ["W1", "W2", "W3", "W4"]
     global_rows = metrics[metrics["scope"] == "global"]
     assert len(global_rows) == 12
     assert set(global_rows["group"]) == {"all"}
@@ -122,7 +122,7 @@ def test_n_obs_adds_up_to_the_actuals_of_each_window(
     _, metrics = results
     for window in BACKTEST_WINDOWS:
         _, actuals = split_window(con, window)
-        in_window = metrics[metrics["window"] == window.name]
+        in_window = metrics[metrics["backtest_window"] == window.name]
         for scope in ("global", "cat_id", "dept_id", "demand_class"):
             per_model = in_window[in_window["scope"] == scope].groupby("model")["n_obs"].sum()
             assert (per_model == len(actuals)).all(), (window.name, scope)
@@ -133,9 +133,9 @@ def test_demand_class_scope_includes_sin_clase_for_the_late_series(
 ) -> None:
     _, metrics = results
     by_class = metrics[(metrics["scope"] == "demand_class") & (metrics["model"] == "naive")]
-    w1 = by_class[by_class["window"] == "W1"].set_index("group")["n_obs"]
+    w1 = by_class[by_class["backtest_window"] == "W1"].set_index("group")["n_obs"]
     assert w1.to_dict() == {"sin_clase": 16, "smooth": 56}  # 2 series × 28 días + 16 de la tardía.
-    w2 = by_class[by_class["window"] == "W2"]
+    w2 = by_class[by_class["backtest_window"] == "W2"]
     assert set(w2["group"]) == {"smooth", "sin_clase"}  # La tardía sigue sin clase en W2.
 
 
@@ -144,8 +144,8 @@ def test_global_without_fallback_excludes_the_marked_series(
 ) -> None:
     predictions, metrics = results
     marked = predictions[predictions["is_fallback"]]
-    assert LATE_ID in set(marked.loc[marked["window"] == "W1", "id"])
-    w1 = metrics[(metrics["window"] == "W1") & (metrics["model"] == "naive")]
+    assert LATE_ID in set(marked.loc[marked["backtest_window"] == "W1", "id"])
+    w1 = metrics[(metrics["backtest_window"] == "W1") & (metrics["model"] == "naive")]
     with_all = w1[w1["scope"] == "global"]["n_obs"].iloc[0]
     without = w1[w1["scope"] == "global_without_fallback"]["n_obs"].iloc[0]
     assert (with_all, without) == (72, 56)  # Sin los 16 días de la serie tardía.
@@ -162,9 +162,9 @@ def test_summarize_mean_is_the_arithmetic_mean_of_the_four_wapes(
     for scope in ("global", "global_without_fallback"):
         for model in {model.name for model in BASELINES}:
             rows = summary[(summary["scope"] == scope) & (summary["model"] == model)]
-            assert list(rows["window"]) == ["W1", "W2", "W3", "W4", MEAN_WINDOW]
-            wapes = rows[rows["window"] != MEAN_WINDOW]["wape"]
-            mean = rows[rows["window"] == MEAN_WINDOW]["wape"].iloc[0]
+            assert list(rows["backtest_window"]) == ["W1", "W2", "W3", "W4", MEAN_WINDOW]
+            wapes = rows[rows["backtest_window"] != MEAN_WINDOW]["wape"]
+            mean = rows[rows["backtest_window"] == MEAN_WINDOW]["wape"].iloc[0]
             assert mean == pytest.approx(sum(wapes) / 4)
             # Sin NaN en el mini-dataset; el valor coincide con las filas de metrics.
             source = metrics[(metrics["scope"] == scope) & (metrics["model"] == model)]
@@ -176,7 +176,7 @@ def test_summarize_mean_is_not_the_pooled_wape() -> None:
     metrics = pd.DataFrame(
         {
             "model": ["m", "m"],
-            "window": ["W1", "W2"],
+            "backtest_window": ["W1", "W2"],
             "scope": ["global", "global"],
             "group": ["all", "all"],
             "n_obs": [10, 10],
@@ -185,7 +185,7 @@ def test_summarize_mean_is_not_the_pooled_wape() -> None:
             "rmse": [2.0, 4.0],
         }
     )
-    mean = summarize(metrics).query("window == @MEAN_WINDOW").iloc[0]
+    mean = summarize(metrics).query("backtest_window == @MEAN_WINDOW").iloc[0]
     assert (mean["wape"], mean["mae"], mean["rmse"]) == pytest.approx((0.4, 2.0, 3.0))
 
 
@@ -201,6 +201,20 @@ def test_save_results_writes_two_readable_parquets(
             read_back = reader.execute(f"SELECT * FROM read_parquet('{path.as_posix()}')").df()
             assert list(read_back.columns) == list(frame.columns)
             assert len(read_back) == len(frame)
+
+
+def test_parquet_column_is_queryable_without_quotes(
+    results: tuple[pd.DataFrame, pd.DataFrame], tmp_path
+) -> None:
+    """`window` es palabra reservada de DuckDB; backtest_window se consulta sin comillas."""
+    predictions, metrics = results
+    save_results(predictions, metrics, tmp_path)
+    path = (tmp_path / "metrics.parquet").as_posix()
+    with duckdb.connect() as reader:
+        found = reader.execute(
+            f"SELECT DISTINCT backtest_window FROM read_parquet('{path}') ORDER BY backtest_window"
+        ).fetchall()
+    assert [row[0] for row in found] == ["W1", "W2", "W3", "W4"]
 
 
 # --- Base real ---------------------------------------------------------------------------------

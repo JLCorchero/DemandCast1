@@ -5,10 +5,10 @@ Uso: uv run python -m demandcast.evaluation.ejecutar_backtesting
 Para cada ventana se hace el split UNA vez (split_window) y se pasan por él todos los
 modelos; la historia se libera antes de pasar a la ventana siguiente (la de W4 ocupa
 ~1 GB). Resultados:
-- predictions: [model, window, id, date, forecast, is_fallback]. Se guardan TODAS las
+- predictions: [model, backtest_window, id, date, forecast, is_fallback]. Se guardan TODAS las
   predicciones del horizonte (también los días sin real de la serie lanzada a mitad de
   horizonte); pesan poco y las métricas ya ignoran los días sin real (D6).
-- metrics (formato largo): [model, window, scope, group, n_obs, wape, mae, rmse] con los
+- metrics (formato largo): [model, backtest_window, scope, group, n_obs, wape, mae, rmse] con los
   scopes global, global_without_fallback (D2: sin las series marcadas), cat_id, dept_id
   y demand_class (clases de sql/20, con la fila sin_clase).
 - La cifra principal es la media de las 4 WAPE por ventana (D4), no la WAPE combinada.
@@ -41,8 +41,8 @@ from demandcast.models.baselines import BASELINES, Forecaster
 
 DEFAULT_OUT_DIR = PROJECT_ROOT / "data" / "interim" / "backtesting"
 CLASS_QUERY = "20_clase_por_serie.sql"
-METRIC_COLUMNS = ["model", "window", "scope", "group", "n_obs", *METRIC_NAMES]
-PREDICTION_COLUMNS = ["model", "window", "id", "date", "forecast", "is_fallback"]
+METRIC_COLUMNS = ["model", "backtest_window", "scope", "group", "n_obs", *METRIC_NAMES]
+PREDICTION_COLUMNS = ["model", "backtest_window", "id", "date", "forecast", "is_fallback"]
 # Nombre de la fila de media en summarize.
 MEAN_WINDOW = "media"
 SUMMARY_SCOPES = ("global", "global_without_fallback")
@@ -56,13 +56,13 @@ def load_demand_classes(
     return classes.set_index("id")[CLASS_COLUMN]
 
 
-def _rows(
+def _metric_row(
     model: str, window: str, scope: str, group: str, n_obs: int, metrics: pd.Series
 ) -> dict[str, object]:
     """Una fila de métricas en formato largo."""
     return {
         "model": model,
-        "window": window,
+        "backtest_window": window,
         "scope": scope,
         "group": group,
         "n_obs": n_obs,
@@ -73,7 +73,7 @@ def _rows(
 def _group_rows(model: str, window: str, scope: str, table: pd.DataFrame) -> list[dict]:
     """Convierte la salida de metrics_by_group / metrics_by_class en filas largas."""
     return [
-        _rows(model, window, scope, str(group), int(row["n_obs"]), row)
+        _metric_row(model, window, scope, str(group), int(row["n_obs"]), row)
         for group, row in table.iterrows()
     ]
 
@@ -87,14 +87,16 @@ def _window_metrics(
 ) -> list[dict]:
     """Todas las filas de métricas de un modelo en una ventana."""
     rows = [
-        _rows(model, window, "global", "all", len(actuals), global_metrics(predictions, actuals))
+        _metric_row(
+            model, window, "global", "all", len(actuals), global_metrics(predictions, actuals)
+        )
     ]
     # D2: mismas métricas sin las series marcadas (en predicciones y en reales).
     marked = predictions.loc[predictions["is_fallback"], "id"].unique()
     kept_actuals = actuals[~actuals["id"].isin(marked)]
     kept_predictions = predictions[~predictions["id"].isin(marked)]
     rows.append(
-        _rows(
+        _metric_row(
             model,
             window,
             "global_without_fallback",
@@ -128,7 +130,9 @@ def run_backtest(
             predictions = model.predict(history, ids, origin)
             metric_rows += _window_metrics(model.name, window.name, predictions, actuals, classes)
             prediction_frames.append(
-                predictions.assign(model=model.name, window=window.name)[PREDICTION_COLUMNS]
+                predictions.assign(model=model.name, backtest_window=window.name)[
+                    PREDICTION_COLUMNS
+                ]
             )
         # Libera la historia (~1 GB en W4) antes del split siguiente.
         del history, actuals
@@ -140,16 +144,16 @@ def run_backtest(
 def summarize(metrics: pd.DataFrame) -> pd.DataFrame:
     """WAPE/MAE/RMSE por modelo y ventana (scopes global y global_without_fallback) más la media.
 
-    La fila window="media" es la media aritmética de las métricas por ventana (D4:
-    media de las WAPE, NO la WAPE combinada). Columnas: scope, model, window + métricas.
+    La fila backtest_window="media" es la media aritmética de las métricas por ventana (D4:
+    media de las WAPE, NO la WAPE combinada). Columnas: scope, model, backtest_window + métricas.
     """
     selected = metrics[metrics["scope"].isin(SUMMARY_SCOPES)]
-    per_window = selected[["scope", "model", "window", *METRIC_NAMES]]
+    per_window = selected[["scope", "model", "backtest_window", *METRIC_NAMES]]
     means = (
         per_window.groupby(["scope", "model"], sort=False)[list(METRIC_NAMES)]
         .mean()
         .reset_index()
-        .assign(window=MEAN_WINDOW)
+        .assign(backtest_window=MEAN_WINDOW)
     )
     summary = pd.concat([per_window, means[per_window.columns]], ignore_index=True)
     # Orden de salida: ámbito, modelo en su orden de aparición y ventanas con la media al final.
@@ -157,8 +161,8 @@ def summarize(metrics: pd.DataFrame) -> pd.DataFrame:
     summary["_model"] = summary["model"].map(
         {m: i for i, m in enumerate(dict.fromkeys(summary["model"]))}
     )
-    summary["_window"] = summary["window"].eq(MEAN_WINDOW)
-    summary = summary.sort_values(["_scope", "_model", "_window", "window"], kind="stable")
+    summary["_window"] = summary["backtest_window"].eq(MEAN_WINDOW)
+    summary = summary.sort_values(["_scope", "_model", "_window", "backtest_window"], kind="stable")
     return summary.drop(columns=["_scope", "_model", "_window"]).reset_index(drop=True)
 
 
@@ -166,7 +170,7 @@ def save_results(predictions: pd.DataFrame, metrics: pd.DataFrame, out_dir: Path
     """Escribe predictions.parquet y metrics.parquet en out_dir con DuckDB (D5, sin pyarrow)."""
     out_dir.mkdir(parents=True, exist_ok=True)
     with duckdb.connect() as con:
-        # DuckDB lee los DataFrames locales por nombre de variable (replacement scan).
+        # Se registra cada DataFrame como vista para poder volcarlo con COPY.
         for name, frame in (("predictions", predictions), ("metrics", metrics)):
             con.register(name, frame)
             target = (out_dir / f"{name}.parquet").as_posix().replace("'", "''")
