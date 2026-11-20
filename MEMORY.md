@@ -5,7 +5,7 @@ Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloq
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
 **Última actualización:** 2026-11-20, tras cerrar el bloque 2.5 y con él la **fase 2**.
-Fase 3 en curso: 3.1 cerrada; 3.2 encargada.
+Fase 3 en curso: 3.1 y 3.2 cerradas; 3.3 encargada.
 
 ---
 
@@ -22,7 +22,7 @@ Fase 3 en curso: 3.1 cerrada; 3.2 encargada.
   - `evaluation.ejecutar_backtesting`: runner; resultados en
     `data/interim/backtesting/{predictions,metrics}.parquet` (fuera de Git).
   - `evaluation.informe_baselines`: genera `docs/resultados/baselines.md` (commiteado).
-- ruff check + ruff format --check limpios; pytest en verde: **144 tests** (los `datos_reales`
+- ruff check + ruff format --check limpios; pytest en verde: **161 tests** (los `datos_reales`
   se omiten si no hay base).
 - **Resultados de los baselines** (`docs/resultados/baselines.md`), media de las 4 WAPE:
   media móvil 28 **0,748** · naive estacional 7 0,875 · naive 1,034. La media móvil gana en las
@@ -44,6 +44,7 @@ Fase 3 en curso: 3.1 cerrada; 3.2 encargada.
 | 2.3 | `models.baselines` con interfaz común y fallback D2. | 181194a |
 | 2.4 | `sql/20` y `evaluation.ejecutar_backtesting` (parquet, resumen D4). | a91b9d8, ef24746 |
 | 3.1 | `sql/05_features.sql` → `features_daily` (lags ≥ 28, medias y desviación sobre el lag 28, precio, calendario, antigüedad, `store_closed`). | c6e2eba, 2c1ec42 |
+| 3.2 | `models.lightgbm_model.LightGBMForecaster` (lags ≥ 28, Tweedie, reentreno por origen). W1: WAPE 0,761, **no bate** a la media móvil 28 (0,747). | 60bafd9, 4ed74fc |
 | 2.5 | `evaluation.informe_baselines` y `docs/resultados/baselines.md`. Cierra la fase 2. Primera tarea del flujo Arquitecto/Ejecutor (`docs/tareas/2.5.md`). | e9cc7eb, 06f8872 |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
@@ -82,8 +83,13 @@ Fase 3 en curso: 3.1 cerrada; 3.2 encargada.
   is_fallback]`; `ids` = catálogo de la ventana (ids de los reales). LightGBM la reutilizará.
 
 **Fase 3** (aprobadas el 2026-11-20)
-- **Horizonte**: un solo modelo con **features de lag ≥ 28 días**; predice los 28 días de una vez
-  (sin recursión). Así la tabla de features no depende del origen y no puede haber fuga.
+- ~~Horizonte: un solo modelo con features de lag ≥ 28 días~~ → **reabierta y sustituida**: con
+  lags ≥ 28 LightGBM perdía en W1 (0,761 frente a 0,747), sobre todo en la semana 1, porque no ve
+  las 4 semanas previas al origen. **Nueva decisión (2026-11-20): features calculadas desde el
+  origen** (ventas hasta el origen) **+ día del horizonte `h` como feature**, un solo modelo directo
+  (sin recursión) entrenado con varios orígenes pasados cuyos objetivos caen en o antes del origen.
+  `features_daily` se mantiene para las covariables del día objetivo y para el modelo
+  `lightgbm_lag28`, que queda como comparación.
 - **Covariables futuras conocidas**: precio (y su cambio) y calendario/eventos/SNAP del día
   predicho se pueden usar (la tienda los fija de antemano, como en M5).
 - **Tienda cerrada (D3)**: esos días no son filas de entrenamiento y en lags/medias móviles sus
@@ -154,10 +160,12 @@ Dos equipos: Mac Intel y PC con Windows 11; se sincronizan por GitHub (`git pull
 ## 7. Próximos pasos
 
 **Fase 3 (en curso)** — tareas en `docs/tareas/`:
-1. ~~3.1 Features en SQL~~ (cerrada).
-2. **3.2 Modelo LightGBM** con la interfaz de previsión; reentreno por ventana (encargada).
-3. **3.3 MLflow y runner**: LightGBM en el runner y registro de parámetros, métricas e importancias.
-4. **3.4 Resultados**: informe LightGBM frente a la media móvil 28 (0,748).
+1. ~~3.1 Features en SQL~~ y ~~3.2 LightGBM con lags ≥ 28~~ (cerradas).
+2. **3.3 Features desde el origen**: conjunto de datos (origen, serie, h) con features de ventas
+   hasta el origen y covariables del día objetivo (encargada).
+3. **3.4 LightGBM directo** sobre ese conjunto, con la interfaz de previsión; comparar en W1.
+4. **3.5 MLflow y runner** (LightGBM directo y `lightgbm_lag28` en el runner).
+5. **3.6 Resultados**: informe frente a la media móvil 28 (0,748).
 
 Fase 4: el análisis de "en qué productos gana el naive estacional" debe hacerse por serie (a nivel
 de grupo la media móvil 28 gana siempre).
