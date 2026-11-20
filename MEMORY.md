@@ -2,7 +2,7 @@
 
 Documento de traspaso para que cualquier modelo o persona retome el proyecto sin contexto previo.
 Se actualiza al cerrar cada bloque (regla en `AGENTS.md`). Para el detalle de cada pieza y las
-preguntas de entrevista, ver `docs/DIARIO_TECNICO.md`; aquí va solo lo operativo.
+preguntas de entrevista, ver `docs/diario/DIARIO_TECNICO.md`; aquí va solo lo operativo.
 
 **Última actualización:** 2026-11-20, tras el 2.2 y las correcciones de auditoría. **PROYECTO EN PAUSA hasta nuevo aviso del usuario.**
 
@@ -58,7 +58,7 @@ preguntas de entrevista, ver `docs/DIARIO_TECNICO.md`; aquí va solo lo operativ
 | 2026-11-20 | **D1**: grupo opcional `notebooks = [jupyter, matplotlib]` (estático, se ve en GitHub); `nbclient` en dev. Descartado plotly (GitHub no lo renderiza). |
 | 2026-11-20 | **D2**: notebook commiteado **con salidas** (tablas `head()` si son largas, sin datos sensibles). |
 | 2026-11-20 | **D3**: test `datos_reales` que ejecuta el notebook en memoria con `nbclient`, skip sin DB. |
-| 2026-11-20 | **Diario técnico personal**: `docs/DIARIO_TECNICO.md` en `.gitignore`, solo en local. Ya eliminado también del historial de Git (git filter-repo + push forzado, 2026-11-20). |
+| 2026-11-20 | **Diario técnico personal**: `docs/diario/DIARIO_TECNICO.md`, fuera del repo del proyecto (`docs/diario/` en `.gitignore`); `docs/diario/` es un repo privado propio (`JLCorchero/DemandCast1-diario`) para sincronizarlo entre Mac y Windows. Ya eliminado también del historial de Git (git filter-repo + push forzado, 2026-11-20). |
 | 2026-11-20 | **Fase 2 D1**: media móvil de **28 días** (un solo baseline; MA7 descartada por solaparse con el naive estacional). |
 | 2026-11-20 | **Fase 2 D2**: series sin historia suficiente → media de los días disponibles, 0 si no hay ninguno; marcadas en resultados y WAPE con/sin ellas. El split no rellena ni filtra: el fallback es de los baselines. |
 | 2026-11-20 | **Fase 2 D3**: los 5 días de tienda cerrada (25/12 de 2011-2015) no caen en ventanas ni en la historia de 28 días (verificado). Sin tratamiento en fase 2; anotar para fase 3: los alcanzan **lags ≥ 56 y medias móviles sobre el lag 28** (p. ej. para predecir el 01/02, el lag 28 es el 04/01 y su ventana de 28 días incluye el 25/12/2015). |

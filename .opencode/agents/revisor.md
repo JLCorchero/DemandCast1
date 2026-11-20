@@ -61,7 +61,7 @@ Checklist por bloque:
 6. **Claridad de entrevista**: ¿un junior podría explicar este código? Señala funciones demasiado largas, nombres confusos o magia sin comentar.
 7. **SQL**: ¿las consultas están guardadas y numeradas en `sql/`? ¿Son correctas sobre el esquema real?
 8. **Estructura y empaquetado**: ¿el código nuevo vive en `src/demandcast/` y se importa como `demandcast.*`? ¿Las dependencias nuevas están en el grupo correcto de `pyproject.toml` (base, `datos`, `dev`) y en `uv.lock`? ¿Los datos originales siguen intactos en `data/raw/` y los derivados en `data/interim/`?
-9. **Decisiones sin consultar**: ¿el bloque toma alguna decisión de las que se consultan siempre (arquitectura, modelos, datasets o archivos de datos, métricas, umbrales, costes, cloud, cualquier cosa difícil de deshacer) sin que conste la aprobación del usuario en `docs/DIARIO_TECNICO.md` o en el encargo? Si es así, es hallazgo grave aunque la decisión parezca razonable.
+9. **Decisiones sin consultar**: ¿el bloque toma alguna decisión de las que se consultan siempre (arquitectura, modelos, datasets o archivos de datos, métricas, umbrales, costes, cloud, cualquier cosa difícil de deshacer) sin que conste la aprobación del usuario en `docs/diario/DIARIO_TECNICO.md` o en el encargo? Si es así, es hallazgo grave aunque la decisión parezca razonable.
 10. **Afirmaciones del diario y de MEMORY.md**: las cifras que el bloque documenta (filas, series, fechas, métricas), ¿cuadran con lo que tú mides?
 11. **MEMORY.md al día**: al cerrar el bloque, ¿`MEMORY.md` recoge el bloque, sus decisiones, el estado y los próximos pasos?
 

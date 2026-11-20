@@ -31,5 +31,6 @@ outputs/
 *.pkl
 *.joblib
 
-# Diario técnico: uso personal (preparación de entrevistas), no se publica
-docs/DIARIO_TECNICO.md
+# Diario técnico: uso personal (preparación de entrevistas). Es un repo Git propio y privado
+# (JLCorchero/DemandCast1-diario) clonado en docs/diario/; no se publica con el proyecto.
+docs/diario/

@@ -45,9 +45,12 @@ data/ (script de descarga; raw/ originales intactos, interim/ derivados; sin dat
 - `MEMORY.md` (raíz del repo) es el documento de traspaso: estado actual, bloques cerrados,
   decisiones aprobadas, cifras verificadas, entorno, avisos y próximos pasos.
 - **Al empezar una sesión**, cualquier modelo o agente lee primero `MEMORY.md` y después
-  `docs/DIARIO_TECNICO.md` y `git log`.
-- `docs/DIARIO_TECNICO.md` es **personal y local**: está en `.gitignore` y nunca se versiona ni se
-  sube (contiene las preguntas de entrevista). Se lee y actualiza en disco igual que antes.
+  `docs/diario/DIARIO_TECNICO.md` y `git log`.
+- `docs/diario/DIARIO_TECNICO.md` es **personal**: contiene las preguntas de entrevista y nunca entra
+  en el repo del proyecto (`docs/diario/` está en `.gitignore`). `docs/diario/` es un repo Git propio
+  y privado (`JLCorchero/DemandCast1-diario`) para sincronizarlo entre ordenadores: tras actualizar
+  el diario, commit y push **dentro de `docs/diario/`**. En un clon nuevo:
+  `git clone https://github.com/JLCorchero/DemandCast1-diario.git docs/diario`.
 - **Al cerrar cada bloque**, se actualiza el diario (en local) y `MEMORY.md` en el commit de
   documentación del bloque: fila nueva en "Bloques cerrados", decisiones nuevas, cifras, avisos, "Estado actual",
   "Próximos pasos" y fecha de "Última actualización". Un bloque no está cerrado hasta que
@@ -57,7 +60,7 @@ data/ (script de descarga; raw/ originales intactos, interim/ derivados; sin dat
 ## Equipo de agentes
 Definidos en `.opencode/agents/`. Flujo por bloque:
 Organizador define → usuario aprueba decisiones → Implementador construye (código + tests + commit)
-→ Revisor revisa → correcciones si las hay → ficha de entrevista → docs/DIARIO_TECNICO.md
+→ Revisor revisa → correcciones si las hay → ficha de entrevista → docs/diario/DIARIO_TECNICO.md
 → MEMORY.md.
 Sin mini-retos (decisión del usuario, 2026-11-19).
 - **organizador** (opencode-go/qwen4-max): director. Divide fases en bloques, consulta decisiones
