@@ -1,9 +1,8 @@
 """Pruebas de las métricas con cifras calculadas a mano.
 
-Los datos son diminutos a propósito: cada WAPE/MAE/RMSE esperado se calcula
-con lápiz y papel y se escribe en el docstring del test, de modo que un error
-de fórmula (signo, denominador, media) no pueda esconderse detrás de un
-cálculo delegado al propio pandas.
+Los datos son diminutos a propósito: cada WAPE/MAE/RMSE esperado se calcula con
+lápiz y papel y se escribe en el docstring del test, de modo que un error de
+fórmula no pueda esconderse tras un cálculo delegado a pandas.
 
 El dataset de 4 series (evaluacion_cuatro_series) cubre de paso los casos que
 la base real produce en W1: una serie con Σy = 0 (WAPE indefinida) y una serie
@@ -89,13 +88,10 @@ def evaluacion_cuatro_series() -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def test_metricas_globales_cifras_a_mano() -> None:
-    """El ejemplo mínimo, a mano:
-    reales [10, 0, 5, 5] · predicciones [8, 2, 5, 1]
-    - errores absolutos: 2, 2, 0, 4 → Σ|e| = 8 · Σy = 20
-    - WAPE = 8/20 = 0,4 · MAE = 8/4 = 2 · RMSE = sqrt((4+4+0+16)/4) = sqrt(6) ≈ 2,449
-    El 0 entre los reales no rompe nada: el denominador de la WAPE suma ventas,
-    no divide día a día (por eso se descartó el MAPE).
-    """
+    """A mano: reales [10,0,5,5] · predicciones [8,2,5,1] → |e| 2,2,0,4 (Σ 8) ·
+    Σy = 20 → WAPE 8/20 = 0,4 · MAE 8/4 = 2 · RMSE sqrt(24/4) = sqrt(6).
+    El 0 entre los reales no rompe nada: la WAPE divide por el volumen total,
+    no día a día (por eso se descartó el MAPE)."""
     predicciones = predicciones_de("A", [8, 2, 5, 1])
     reales = reales_de("A", [10, 0, 5, 5])  # sin cat_id: el mínimo contrato de reales
 
@@ -108,11 +104,9 @@ def test_metricas_globales_cifras_a_mano() -> None:
 
 
 def test_metricas_globales_de_varias_series() -> None:
-    """Cifras a mano sobre las 4 series (14 evaluaciones, incluida la de 2 días):
-    - Σ|e| = 8 + 4 + 10 + 2 = 24 y Σy = 20 + 16 + 0 + 12 = 48 → WAPE = 24/48 = 0,5
-    - MAE = 24/14 ≈ 1,714
-    - RMSE = sqrt((24 + 4 + 30 + 2)/14) = sqrt(60/14) ≈ 2,070
-    """
+    """Sobre las 4 series (14 evaluaciones, incluida la de 2 días):
+    Σ|e| = 8+4+10+2 = 24 · Σy = 20+16+0+12 = 48 → WAPE 24/48 = 0,5
+    · MAE 24/14 ≈ 1,714 · RMSE sqrt((24+4+30+2)/14) = sqrt(60/14) ≈ 2,070."""
     predicciones, reales = evaluacion_cuatro_series()
 
     metricas = metricas_globales(predicciones, reales)
@@ -123,10 +117,8 @@ def test_metricas_globales_de_varias_series() -> None:
 
 
 def test_suma_ventas_cero_deja_wape_nan_pero_mae_y_rmse() -> None:
-    """Tres días sin ninguna venta y predicciones [1, 2, 3]:
-    - Σy = 0 → WAPE = 0/0, indefinida → NaN (documentado).
-    - MAE = (1+2+3)/3 = 2 · RMSE = sqrt((1+4+9)/3) = sqrt(14/3) ≈ 2,160.
-    """
+    """Tres días sin ninguna venta y predicciones [1,2,3]: Σy = 0 → WAPE 0/0,
+    indefinida → NaN. MAE (1+2+3)/3 = 2 · RMSE sqrt((1+4+9)/3) = sqrt(14/3)."""
     predicciones = predicciones_de("SIN_VENTAS", [1.0, 2.0, 3.0])
     reales = reales_de("SIN_VENTAS", [0, 0, 0])
 
@@ -139,8 +131,8 @@ def test_suma_ventas_cero_deja_wape_nan_pero_mae_y_rmse() -> None:
 
 def test_join_sin_cruces_deja_las_tres_metricas_nan() -> None:
     """Predicciones del 1 al 4 de febrero y reales del 5 al 8: no cruza nada.
-    Sin filas, Σ|e| y Σy valen 0 y las tres métricas son NaN sin explotar; el
-    resultado por grupo conserva el contrato de columnas, vacío."""
+    Sin filas, las tres métricas son NaN sin explotar y el resultado por grupo
+    conserva el contrato de columnas, vacío."""
     predicciones = predicciones_de("A", [1.0, 2.0, 3.0, 4.0])
     reales = reales_de("A", [5, 6, 7, 8], desde_dia=4, cat_id=["FOODS"] * 4)
 
@@ -157,15 +149,11 @@ def test_join_sin_cruces_deja_las_tres_metricas_nan() -> None:
 
 
 def test_solo_los_dias_con_real_observado_entran_en_las_metricas() -> None:
-    """D6 con el caso real de W1: FOODS_3_595 se lanza el 2016-02-13, así que del
-    horizonte de 28 días solo tiene 16 reales (2016-02-13..28).
-
-    Predicciones: 28 días; los 12 primeros (2016-02-01..12, SIN real) llevan
-    forecast 999 a propósito. Cifras a mano sobre los 16 días comunes, con
-    sales 2 y forecast 3 (|e| = 1 al día):
-    - Σ|e| = 16 · Σy = 32 → WAPE = 0,5 · MAE = 1 · RMSE = 1
-    Si un solo día sin real colara, el 999 dispararía las tres métricas.
-    """
+    """D6 con el caso real de W1: FOODS_3_595 se lanza el 2016-02-13 y del
+    horizonte de 28 días solo tiene 16 reales. Los 12 primeros días predichos
+    (sin real) llevan forecast 999 a propósito: si uno colara, dispararía las
+    métricas. Sobre los 16 días comunes (sales 2 · forecast 3, |e| = 1 al día):
+    Σ|e| = 16 · Σy = 32 → WAPE 0,5 · MAE 1 · RMSE 1."""
     dias_totales = 28
     dia_lanzamiento = 12  # 2016-02-13 = INICIO + 12, como en la base real.
     id_serie = "FOODS_3_595_CA_1_evaluation"
@@ -192,10 +180,9 @@ def test_solo_los_dias_con_real_observado_entran_en_las_metricas() -> None:
 
 
 def test_ids_que_no_cruzan_no_explotan_ni_contaminan() -> None:
-    """FANTASMA está solo en las predicciones y SIN_PRED solo en los reales.
-    Las métricas son EXACTAMENTE las de la serie común (el ejemplo conocido:
-    WAPE 0,4 · MAE 2 · RMSE sqrt(6)): ni el forecast 100 de FANTASMA ni las 50
-    unidades de SIN_PRED pueden entrar, porque el join inner los deja fuera."""
+    """FANTASMA solo está en las predicciones y SIN_PRED solo en los reales: el
+    join inner los deja fuera y las métricas son EXACTAMENTE las de la serie
+    común (el ejemplo conocido: WAPE 0,4 · MAE 2 · RMSE sqrt(6))."""
     predicciones = pd.concat(
         [predicciones_de("A", [8, 2, 5, 1]), predicciones_de("FANTASMA", [100.0] * 4)]
     )
@@ -209,23 +196,34 @@ def test_ids_que_no_cruzan_no_explotan_ni_contaminan() -> None:
 
 
 def test_fechas_de_python_y_de_pandas_cruzan_igual() -> None:
-    """El runner puede llegar con date de Python en un lado (lo natural al
-    construir predicciones) y datetime64 de DuckDB .df() en el otro (los
-    reales). Sin normalizar, el merge de tipos distintos falla o queda vacío;
-    aquí deben salir las cifras del ejemplo conocido."""
+    """El runner llega con date de Python en las predicciones (origen + timedelta,
+    lo natural al construir un horizonte) y datetime64 en los reales (DuckDB
+    .df() y las salidas del split). Sin normalizar, el merge de tipos distintos
+    falla o queda vacío: aquí cruzan las 4 filas y salen las cifras conocidas."""
+    origen = INICIO
     predicciones = pd.DataFrame(
-        {"id": ["A"] * 4, "date": fechas(4), "forecast": [8, 2, 5, 1]}  # date de Python
+        {
+            "id": ["A"] * 4,
+            "date": [origen + timedelta(days=n) for n in range(4)],
+            "forecast": [8, 2, 5, 1],
+        }
     )
     reales = pd.DataFrame(
         {
             "id": ["A"] * 4,
-            "date": pd.Series(fechas(4)).astype("datetime64[us]"),  # como DuckDB .df()
+            "date": pd.Series([origen + timedelta(days=n) for n in range(4)]).astype(
+                "datetime64[us]"
+            ),  # como DuckDB .df()
             "sales": [10, 0, 5, 5],
+            "cat_id": ["FOODS"] * 4,
         }
     )
 
-    metricas = metricas_globales(predicciones, reales)
+    # n_obs audita el join: cruzaron las 4 filas, nunca se quedó vacío en silencio (D6).
+    por_cat = metricas_por_grupo(predicciones, reales, "cat_id")
+    assert por_cat.loc["FOODS", "n_obs"] == 4
 
+    metricas = metricas_globales(predicciones, reales)
     assert metricas["wape"] == pytest.approx(0.4)
     assert metricas["mae"] == pytest.approx(2.0)
     assert metricas["rmse"] == pytest.approx(math.sqrt(6))
@@ -235,9 +233,9 @@ def test_fechas_de_python_y_de_pandas_cruzan_igual() -> None:
 
 
 def test_por_grupo_cat_id() -> None:
-    """Cifras a mano por categoría (grupos ordenados alfabéticamente):
-    - FOODS = FOODS_1_001 + FOODS_3_595: Σ|e| = 8+2 = 10 · Σy = 20+12 = 32
-      → WAPE 10/32 = 0,3125 · MAE 10/6 ≈ 1,667 · RMSE sqrt(26/6) ≈ 2,082 · n_obs 6
+    """Por categoría (orden alfabético):
+    - FOODS = FOODS_1_001 + FOODS_3_595: Σ|e| 8+2 = 10 · Σy 20+12 = 32 → WAPE
+      10/32 = 0,3125 · MAE 10/6 ≈ 1,667 · RMSE sqrt(26/6) ≈ 2,082 · n_obs 6
     - HOBBIES: Σy = 0 → WAPE NaN · MAE 10/4 = 2,5 · RMSE sqrt(30/4) = sqrt(7,5) · n_obs 4
     - HOUSEHOLD: WAPE 4/16 = 0,25 · MAE 1 · RMSE 1 · n_obs 4
     """
@@ -268,8 +266,8 @@ def test_por_grupo_cat_id() -> None:
 
 
 def test_por_grupo_dept_id() -> None:
-    """Cifras a mano por departamento: cada dept de la mini-evaluación lleva una
-    sola serie, así que cada fila hereda sus cifras exactas:
+    """Por departamento: cada dept lleva una sola serie, así que cada fila hereda
+    sus cifras exactas:
     - FOODS_1: WAPE 8/20 = 0,4 · MAE 2 · RMSE sqrt(6) · n_obs 4
     - FOODS_3: WAPE 2/12 ≈ 0,1667 · MAE 1 · RMSE 1 · n_obs 2
     - HOBBIES_1: Σy = 0 → WAPE NaN · MAE 2,5 · RMSE sqrt(7,5) · n_obs 4
@@ -307,15 +305,15 @@ def test_por_grupo_dept_id() -> None:
 
 
 def test_por_clase_adi_cv2() -> None:
-    """Cifras a mano por clase ADI/CV², con el mapeo id → clase inyectado:
+    """Por clase ADI/CV², con el mapeo id → clase inyectado:
     - smooth = FOODS_1_001: WAPE 0,4 · MAE 2 · RMSE sqrt(6) · n_obs 4
     - erratic = HOUSEHOLD_1_001: WAPE 0,25 · MAE 1 · RMSE 1 · n_obs 4
     - lumpy = HOBBIES_1_001: Σy = 0 → WAPE NaN · MAE 2,5 · RMSE sqrt(7,5) · n_obs 4
 
-    FOODS_3_595 no está en el mapeo (el caso real: lanzada tras el corte de la
-    EDA, sales_eda no la clasifica), así que sus 2 días no entran en NINGÚN
-    grupo. Si colaran en smooth, este valdría 10/32 = 0,3125 en vez de 0,4; y
-    la suma de n_obs sería 14 en vez de 12.
+    FOODS_3_595 no está en el mapeo (lanzada tras el corte de la EDA, sales_eda
+    no la clasifica) y sus 2 días no entran en NINGÚN grupo: si colaran en
+    smooth, este valdría 10/32 = 0,3125 en vez de 0,4 y la suma de n_obs sería
+    14 en vez de 12.
     """
     predicciones, reales = evaluacion_cuatro_series()
     clases = pd.Series(

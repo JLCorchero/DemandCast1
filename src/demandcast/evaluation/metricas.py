@@ -20,8 +20,8 @@ Decisiones de la fase 2 (2026-11-20) que este módulo respeta:
 Contrato de entrada:
 - predicciones: [id, date, forecast] (la salida que producirán los baselines).
 - reales: [id, date, sales]. Las columnas de grupo (cat_id, dept_id) se toman
-  de reales y no de las predicciones porque split_window ya devuelve
-  sales_daily completo, con esas columnas incluidas.
+  de reales y no de las predicciones porque split_window las trae por defecto:
+  están en las columnas mínimas del split.
 """
 
 import pandas as pd
@@ -167,8 +167,8 @@ def metricas_por_grupo(
     """WAPE, MAE y RMSE por cada valor de una columna de reales (cat_id, dept_id).
 
     La columna de grupo se toma de reales, no de las predicciones: split_window
-    devuelve sales_daily completo (con cat_id y dept_id), mientras que las
-    predicciones solo traen [id, date, forecast].
+    trae cat_id y dept_id por defecto (columnas mínimas del split), mientras
+    que las predicciones solo traen [id, date, forecast].
 
     Devuelve un DataFrame con índice columna_grupo y columnas [n_obs, wape,
     mae, rmse], ordenado por grupo. n_obs cuenta los (id, date) evaluados en
