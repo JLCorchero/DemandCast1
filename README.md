@@ -25,7 +25,7 @@ src/demandcast/
 notebooks/            Exploración
 app/                  Demo
 tests/                Pruebas automatizadas
-docs/                 Documentación técnica y diario
+docs/                 Documentación técnica
 ```
 
 ## Instalación

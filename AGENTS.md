@@ -46,8 +46,10 @@ data/ (script de descarga; raw/ originales intactos, interim/ derivados; sin dat
   decisiones aprobadas, cifras verificadas, entorno, avisos y próximos pasos.
 - **Al empezar una sesión**, cualquier modelo o agente lee primero `MEMORY.md` y después
   `docs/DIARIO_TECNICO.md` y `git log`.
-- **Al cerrar cada bloque**, se actualiza `MEMORY.md` en el mismo commit de documentación que el
-  diario: fila nueva en "Bloques cerrados", decisiones nuevas, cifras, avisos, "Estado actual",
+- `docs/DIARIO_TECNICO.md` es **personal y local**: está en `.gitignore` y nunca se versiona ni se
+  sube (contiene las preguntas de entrevista). Se lee y actualiza en disco igual que antes.
+- **Al cerrar cada bloque**, se actualiza el diario (en local) y `MEMORY.md` en el commit de
+  documentación del bloque: fila nueva en "Bloques cerrados", decisiones nuevas, cifras, avisos, "Estado actual",
   "Próximos pasos" y fecha de "Última actualización". Un bloque no está cerrado hasta que
   `MEMORY.md` lo refleja.
 - El diario explica y prepara entrevistas; `MEMORY.md` es operativo. No duplicar las fichas.

@@ -30,3 +30,6 @@ artifacts/
 outputs/
 *.pkl
 *.joblib
+
+# Diario técnico: uso personal (preparación de entrevistas), no se publica
+docs/DIARIO_TECNICO.md
