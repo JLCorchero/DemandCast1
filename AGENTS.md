@@ -71,7 +71,10 @@ Flujo por tarea:
    **Dudas** y hace push sin seguir.
 3. El Arquitecto revisa (código, tests y contraste independiente de resultados) y escribe
    **Revisión**: "Aprobado" o correcciones numeradas. Si hay correcciones, vuelve al paso 2.
-4. El Arquitecto cierra: ficha en el diario (a partir del borrador), `MEMORY.md` y push.
+4. **Antes de cerrar, el Arquitecto consulta al usuario**: le presenta el veredicto y los hallazgos
+   de la revisión y espera su visto bueno (aunque antes haya pedido "revisa y cierra"). Solo
+   entonces cierra: "Aprobado" en la tarea, ficha en el diario (a partir del borrador), `MEMORY.md`
+   y push.
 
 ## Checklist del Ejecutor antes de entregar
 1. `uv run ruff check .`, `uv run ruff format --check .` y `uv run pytest` en verde (copia el
