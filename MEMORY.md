@@ -4,28 +4,27 @@ Documento de traspaso para que cualquier modelo o persona retome el proyecto sin
 Se actualiza al cerrar cada bloque (regla en `AGENTS.md`). Para el detalle de cada pieza y las
 preguntas de entrevista, ver `docs/diario/DIARIO_TECNICO.md`; aquí va solo lo operativo.
 
-**Última actualización:** 2026-11-20, tras el 2.2 y las correcciones de auditoría. **PROYECTO EN PAUSA hasta nuevo aviso del usuario.**
+**Última actualización:** 2026-11-20, tras cerrar el bloque 2.2 (métricas). Trabajo reanudado: el siguiente paso es el 2.3.
 
 ---
 
 ## 1. Estado actual
 
-- **Fase 1 CERRADA** (1.1–1.5). **Fase 2 en curso, EN PAUSA por el usuario**: 2.1 cerrado;
-  2.2 (métricas) implementado + correcciones de auditoría aplicadas, **pendiente de revisión
-  del revisor y de cierre documental** (ficha en el diario local + fila aquí).
+- **Fase 1 CERRADA** (1.1–1.5). **Fase 2 en curso**: 2.1 y 2.2 cerrados; siguiente, el 2.3.
 - `data/demandcast.duckdb` tiene `sales_daily` (todo el periodo) y `sales_eda` (hasta el corte),
   las 10 consultas `sql/10_*`–`19_*` funcionan sobre la base real y
   `notebooks/01_exploracion.ipynb` las ejecuta y grafica (commiteado con salidas, se ve en GitHub).
 - `demandcast.evaluation.backtesting`: ventanas W1-W4, fechas del calendario con validación
   de tramo completo, splits sin fuga, fecha `datetime64[ns]` de punta a punta y columnas
   mínimas por defecto (ver avisos).
-- `demandcast.evaluation.metricas`: WAPE/MAE/RMSE globales y por grupo (cat_id, dept_id,
-  clase ADI/CV²), join inner por (id, date) (D6), NaN si Σy=0, sin E/S ni DuckDB.
-- ruff check + ruff format --check limpios y pytest en verde: **76 tests**, incluidos
-  `datos_reales` que se omiten si no hay datos (suite completa ~107 s con base real).
-- **Al reanudar:** (1) revisor sobre 2.2 + correcciones (commits 737caa3 y 4969c7d) con la
-  auditoría del usuario como criterios; (2) correcciones si las hay; (3) ficha del 2.2 al
-  diario local y cierre aquí; (4) bloque 2.3 baselines. NO lanzar nada sin aviso del usuario.
+- `demandcast.evaluation.fechas`: `normalize_dates`, la única función que fija el tipo de fecha
+  (la usan el split y las métricas).
+- `demandcast.evaluation.metricas`: `global_metrics`, `metrics_by_group` y `metrics_by_class`
+  (WAPE/MAE/RMSE). Estrictas (D6): todo real debe tener predicción y forecast/sales NaN dan
+  error; sin E/S ni DuckDB.
+- ruff check + ruff format --check limpios y pytest en verde: **88 tests**, incluidos
+  `datos_reales` que se omiten si no hay datos (suite completa ~75 s con base real).
+- **Siguiente paso:** bloque 2.3, baselines (ver sección 6).
 
 ## 2. Bloques cerrados
 
@@ -37,7 +36,8 @@ preguntas de entrevista, ver `docs/diario/DIARIO_TECNICO.md`; aquí va solo lo o
 | 1.3 | `sql/01-03` + `demandcast.features.cargar_duckdb`: carga en DuckDB, unpivot y `sales_daily` con recorte previo al lanzamiento. | fbb5a69 |
 | 1.4 | `sql/04_ventas_eda.sql` (corte y `store_closed`), `sql/10-19` (10 consultas de análisis), `demandcast.features.consultas_analisis` y tests con mini-dataset. | 3b8bc41 |
 | 1.5 | `notebooks/01_exploracion.ipynb` (10 secciones + resumen, con salidas), grupo `notebooks` (jupyter, matplotlib), `nbclient` en dev y test `datos_reales` del notebook. Cierra la fase 1. | 26f4bee, aa76beb |
-| 2.1 | `demandcast.evaluation.backtesting`: ventanas W1-W4, `resolve_window_dates` (valida tramo completo de 29 días), `split_window`/`split_by_origin` (historia ≤ origen, reales 28 días). 22 tests con mini-dataset y base real. | 8f95542, 3dd2eeb |
+| 2.1 | `demandcast.evaluation.backtesting`: ventanas W1-W4, `resolve_window_dates` (valida tramo completo de 29 días), `split_window`/`split_by_origin` (historia ≤ origen, reales 28 días). 22 tests con mini-dataset y base real. | 8f95542, 3dd2eeb, 4969c7d (auditoría) |
+| 2.2 | `demandcast.evaluation.metricas` (`global_metrics`, `metrics_by_group`, `metrics_by_class`) y `evaluation/fechas.py`. Métricas estrictas tras la auditoría: real sin predicción y forecast/sales NaN dan error, fila `sin_clase`, fechas normalizadas antes de validar duplicados, identificadores en inglés. 21 tests de métricas + 6 de fechas. Sin pasar por el agente Revisor, por indicación del usuario (verificado con auditoría del usuario, tests de mutación y humo con datos reales). | 737caa3, aca9845 |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -67,7 +67,8 @@ preguntas de entrevista, ver `docs/diario/DIARIO_TECNICO.md`; aquí va solo lo o
 | 2026-11-20 | **Fase 2 D6**: métricas solo sobre (id, fecha) con real observado (join inner). La serie lanzada a mitad de horizonte (FOODS_3_595 en W1, 16 días) queda marcada; sin ceros pre-lanzamiento inventados ni exclusiones. |
 | 2026-11-20 | **Fase 2 D7**: el mapeo id → clase ADI/CV² para el runner saldrá de una **consulta auxiliar nueva `sql/20_clase_por_serie.sql`** (misma fórmula que la 16, sobre `sales_eda`, sin fuga). No se modifican las 10 consultas aprobadas ni el notebook. Pendiente de implementar en el 2.4. |
 | 2026-11-20 | **Auditoría del usuario (2.1/2.2)**: tipo de fecha único `datetime64[ns]`; columnas mínimas en el split; `_split_by_origin` privada; simplificación de ventanas y validación; tests sin duplicidades. Aplicada en 4969c7d. |
-| 2026-11-20 | **Pausa del proyecto** tras el 2.2 + correcciones, hasta nuevo aviso. |
+| 2026-11-20 | **Auditoría del 2.2 (usuario)**: D6 es asimétrica: se evalúan los días con real, pero **todo real debe tener predicción** (error si falta); forecast NaN = error; identificadores en inglés (`global_metrics`, `predictions`, `actuals`); ids sin clase ADI/CV² en una fila `sin_clase`; fechas normalizadas antes de validar duplicados; una sola función de normalización (`fechas.py`). Aplicada en aca9845, sin subagentes por indicación del usuario. |
+| 2026-11-20 | Pausa tras el 2.2 (levantada el mismo día al cerrar el bloque). |
 
 ## 4. Datos (cifras verificadas)
 
@@ -147,40 +148,47 @@ construyen tablas, 10+ son de análisis) · `src/demandcast/{features,models,eva
   El runner del 2.4 debe usar exclusivamente `BACKTEST_WINDOWS`. `BacktestWindow` guarda
   solo name y origin_d (horizonte derivado con HORIZON_DAYS=28). `resolve_window_dates`
   valida anclas consecutivas + tramo completo de 29 días y nombra los días que falten.
-- **Contrato de fecha: `datetime64[ns]` de punta a punta.** El split normaliza `date` y
-  metricas también. En pandas 3.1, `date` de Python vs `datetime64` compara/une **en
-  silencio mal** (False o merge vacío): nunca mezclar tipos; hay test que lo vigila.
+- **Contrato de fecha: `datetime64[ns]` de punta a punta.** `normalize_dates` (`fechas.py`) es
+  la única función que lo fija; el split y las métricas la usan. En pandas 3.1, `date` de
+  Python vs `datetime64` compara/une **en silencio mal** (False o merge vacío): nunca mezclar
+  tipos; hay tests que lo vigilan. Las métricas normalizan ANTES de buscar duplicados.
 - **Columnas del split**: por defecto `MINIMUM_COLUMNS = (id, date, sales, cat_id, dept_id)`;
   más columnas con `columns=` (validadas con isidentifier, sin duplicados; contrato
-  id/date/sales obligatorio). cat_id/dept_id van en el mínimo porque metricas_por_grupo
+  id/date/sales obligatorio). cat_id/dept_id van en el mínimo porque metrics_by_group
   los lee de reales. Fase 3 (LightGBM) pedirá precio/calendario con `columns=`.
 - **Rendimiento W4 con base real** (auditoría → corrección): split 27,0 s caliente (40 frío)
   → **10,25 s**; historia 2,719 GB → **0,956 GB** (−65 %); pico RSS 3,5 GB → **1,76 GB**.
-- **API de métricas** (para el runner): `metricas_globales(pred, reales) -> Series[wape,mae,rmse]`;
-  `metricas_por_grupo(pred, reales, columna_grupo) -> DataFrame[n_obs,wape,mae,rmse]`;
-  `metricas_por_clase(pred, reales, clases: Series indexada por id)`. pred=[id,date,forecast],
-  reales=[id,date,sales(+cat_id,dept_id)]. WAPE NaN si Σy=0; join vacío → tres NaN; grupo
-  vacío → fila ausente; ids sin clase no entran en ningún grupo (auditable con Σn_obs).
-  Fail-loud ante columnas ausentes y claves (id,date) o ids de clase duplicados.
+- **API de métricas** (para el runner): `global_metrics(predictions, actuals) -> Series[wape,mae,rmse]`;
+  `metrics_by_group(predictions, actuals, group_column) -> DataFrame[n_obs,wape,mae,rmse]`;
+  `metrics_by_class(predictions, actuals, classes: Series indexada por id)`.
+  predictions=[id,date,forecast], actuals=[id,date,sales(+cat_id,dept_id)].
+  - **D6 estricta**: se evalúan solo los días con real; las predicciones sin real se ignoran,
+    pero un real SIN predicción es `ValueError` (con ejemplos). `forecast` o `sales` NaN y
+    etiquetas de grupo NaN también son `ValueError`. Columnas ausentes, claves (id,date)
+    duplicadas (tras normalizar fechas) e ids duplicados en `classes` → `ValueError`.
+  - WAPE NaN si Σy=0; sin ningún real → tres NaN y resultado por grupo vacío con sus columnas.
+  - Los ids que `classes` no conoce forman la fila **`sin_clase`** (p. ej. FOODS_3_595 en W1):
+    Σ n_obs siempre = total evaluado (85.360 en W1).
+  - **Consecuencia para el 2.3**: los baselines deben devolver predicción para TODO (id, date)
+    de los reales, también las series sin historia (D2: media de lo disponible, 0 si nada).
+    Humo en W1: un naive que ignora FOODS_3_595 falla con error nombrando sus 16 días.
 - **sql/16 devuelve agregado** (cat_id, demand_class, n_series), NO pares id→clase: el runner
   necesita la consulta auxiliar sql/20 aprobada en D7 (aún sin escribir).
 
-## 6. Próximos pasos (EN PAUSA hasta nuevo aviso del usuario)
+## 6. Próximos pasos (propuesta, pendiente de aprobación)
 
-- **Al reanudar, en este orden:**
-  1. Revisor sobre el 2.2 + correcciones de auditoría (737caa3, 4969c7d), con los puntos de
-     la auditoría como criterios explícitos (tipo de fecha, columnas, privacidad, simplificación,
-     tests). Correcciones si las hay.
-  2. Cierre del 2.2: ficha en el diario local + fila en "Bloques cerrados" de MEMORY.md.
-  3. **2.3 Baselines**: naive, naive estacional 7, media móvil 28 (D1), interfaz común
+- **Fase 2, bloques restantes** (decisiones D1-D7 ya aprobadas, ver sección 3):
+  1. **2.3 Baselines**: naive, naive estacional 7, media móvil 28 (D1), interfaz común
      `predict(history, horizon=28) -> DataFrame[id, date, forecast]` (fechas datetime64[ns])
-     que reutilizará LightGBM. Fallback D2 para series sin historia, con marca en resultados.
-  4. **2.4 Runner**: `python -m demandcast.evaluation.ejecutar_backtesting`, 4 ventanas × 3
+     que reutilizará LightGBM. Debe predecir TODO (id, date) de los reales (ver API de métricas);
+     fallback D2 para series sin historia, con marca en resultados. Identificadores en inglés.
+  2. **2.4 Runner**: `python -m demandcast.evaluation.ejecutar_backtesting`, 4 ventanas × 3
      baselines, **sql/20_clase_por_serie.sql nueva (D7)** con test, predicciones y métricas en
      parquet vía DuckDB (D5) en `data/interim/backtesting/`, tabla WAPE/MAE/RMSE por modelo y
-     ventana + media de las 4 WAPE (D4). Test de integración.
-  5. **2.5 Resultados**: tabla final en MEMORY.md y diario (por modelo, ventana, categoría y
-     clase ADI/CV²). Solo describir; el análisis de cuándo gana el naive estacional es fase 4.
+     ventana + media de las 4 WAPE (D4). Test de integración. Usar solo `BACKTEST_WINDOWS`.
+  3. **2.5 Resultados**: tabla final en MEMORY.md y diario (por modelo, ventana, categoría y
+     clase ADI/CV², con la fila `sin_clase`). Solo describir; el análisis de cuándo gana el
+     naive estacional es fase 4.
 - Al empezar la fase 3: añadir `lightgbm` (y `scikit-learn` si se usa su API sklearn) con
   `uv add` y comprobar `import lightgbm` en el `.venv` del proyecto. Recordar D3: los días de
   tienda cerrada (25/12/2015) los alcanzan lags ≥ 56 y medias móviles sobre el lag 28 en W1.
