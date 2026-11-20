@@ -183,7 +183,7 @@ def test_it_fulfils_the_forecaster_interface(con: duckdb.DuckDBPyConnection) -> 
     model = LightGBMForecaster(con)
 
     assert isinstance(model, Forecaster)
-    assert model.name == "lightgbm"
+    assert model.name == "lightgbm_lag28"
 
 
 def test_duplicate_ids_are_requested_once(con: duckdb.DuckDBPyConnection, rows: list[dict]) -> None:

@@ -155,7 +155,7 @@ def _feature_matrix(
 class LightGBMForecaster:
     """LightGBM global que cumple la interfaz Forecaster y se reentrena en cada predict."""
 
-    name = "lightgbm"
+    name = "lightgbm_lag28"
 
     def __init__(
         self,
