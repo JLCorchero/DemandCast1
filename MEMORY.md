@@ -82,11 +82,10 @@ preguntas de entrevista, ver `docs/DIARIO_TECNICO.md`; aquí va solo lo operativ
 
 ```bash
 export PATH="$HOME/.local/bin:$PATH"                  # uv está en ~/.local/bin
-uv sync --all-extras                                  # entorno .venv con Python 3.12.16
+uv sync --all-extras                                  # .venv con Python 3.12.16 (incluye notebooks)
 uv run python data/descargar_m5.py                    # descarga (token en ~/.kaggle/kaggle.json) y filtra
 uv run python -m demandcast.features.cargar_duckdb    # construye data/demandcast.duckdb (~20 s)
 uv run python -m demandcast.features.consultas_analisis  # imprime las 10 consultas de análisis
-uv sync --all-extras                                  # incluye el grupo notebooks (jupyter, matplotlib)
 uv run jupyter nbconvert --to notebook --execute --inplace notebooks/01_exploracion.ipynb
 uv run ruff check . && uv run pytest
 ```
@@ -113,8 +112,9 @@ construyen tablas, 10+ son de análisis) · `src/demandcast/{features,models,eva
 - Equipo de agentes opencode en `.opencode/agents/`. Los permisos del revisor (formato v2,
   donde manda la última regla que coincide) aún no se han probado en una sesión real.
 - Al re-ejecutar el notebook, DuckDB 2.0 detecta el kernel de IPython y cuela un output de
-  barra de progreso (widget `FloatProgress`) en la consulta 17. Es cosmético; para evitarlo,
-  añadir `con.execute("SET enable_progress_bar = false")` tras abrir la conexión.
+  barra de progreso (widget `FloatProgress`). El notebook lo evita con
+  `con.execute("SET enable_progress_bar = false")` tras abrir la conexión; repetirlo en
+  cualquier notebook nuevo que use DuckDB.
 - El notebook resuelve la raíz del repo subiendo directorios (nbconvert ejecuta con cwd en
   `notebooks/`). No usar rutas absolutas de la máquina.
 

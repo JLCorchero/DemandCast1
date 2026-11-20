@@ -550,7 +550,9 @@ datos = [
     { name = "six" },
 ]
 dev = [
+    { name = "ipykernel" },
     { name = "nbclient" },
+    { name = "nbformat" },
     { name = "pytest" },
     { name = "ruff" },
 ]
@@ -562,10 +564,12 @@ notebooks = [
 [package.metadata]
 requires-dist = [
     { name = "duckdb", specifier = ">=1.1" },
+    { name = "ipykernel", marker = "extra == 'dev'", specifier = ">=6.29" },
     { name = "jupyter", marker = "extra == 'notebooks'", specifier = ">=1.1.1" },
     { name = "kaggle", marker = "extra == 'datos'", specifier = ">=1.6" },
     { name = "matplotlib", marker = "extra == 'notebooks'", specifier = ">=3.11.2" },
     { name = "nbclient", marker = "extra == 'dev'", specifier = ">=0.11.0" },
+    { name = "nbformat", marker = "extra == 'dev'", specifier = ">=5.10" },
     { name = "pandas", specifier = ">=2.2" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6" },
