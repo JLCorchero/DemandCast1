@@ -5,7 +5,7 @@ Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloq
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
 **Última actualización:** 2026-11-20, tras cerrar el bloque 2.5 y con él la **fase 2**.
-Fase 3 en curso: 3.1 y 3.2 cerradas; 3.3 encargada.
+Fase 3 en curso: 3.1-3.3 cerradas; 3.4 encargada.
 
 ---
 
@@ -22,7 +22,7 @@ Fase 3 en curso: 3.1 y 3.2 cerradas; 3.3 encargada.
   - `evaluation.ejecutar_backtesting`: runner; resultados en
     `data/interim/backtesting/{predictions,metrics}.parquet` (fuera de Git).
   - `evaluation.informe_baselines`: genera `docs/resultados/baselines.md` (commiteado).
-- ruff check + ruff format --check limpios; pytest en verde: **161 tests** (los `datos_reales`
+- ruff check + ruff format --check limpios; pytest en verde: **179 tests** (los `datos_reales`
   se omiten si no hay base).
 - **Resultados de los baselines** (`docs/resultados/baselines.md`), media de las 4 WAPE:
   media móvil 28 **0,748** · naive estacional 7 0,875 · naive 1,034. La media móvil gana en las
@@ -45,6 +45,7 @@ Fase 3 en curso: 3.1 y 3.2 cerradas; 3.3 encargada.
 | 2.4 | `sql/20` y `evaluation.ejecutar_backtesting` (parquet, resumen D4). | a91b9d8, ef24746 |
 | 3.1 | `sql/05_features.sql` → `features_daily` (lags ≥ 28, medias y desviación sobre el lag 28, precio, calendario, antigüedad, `store_closed`). | c6e2eba, 2c1ec42 |
 | 3.2 | `models.lightgbm_model.LightGBMForecaster` (lags ≥ 28, Tweedie, reentreno por origen). W1: WAPE 0,761, **no bate** a la media móvil 28 (0,747). | 60bafd9, 4ed74fc |
+| 3.3 | `sql/21_features_origen.sql` + `features.features_origen` (`build_origin_dataset`, `training_origins`): filas (origen, serie, h) con features hasta el origen. W1 + 52 orígenes: 4,5 M filas, 14 s, 721 MB. | 8f068e2, 94487c2 |
 | 2.5 | `evaluation.informe_baselines` y `docs/resultados/baselines.md`. Cierra la fase 2. Primera tarea del flujo Arquitecto/Ejecutor (`docs/tareas/2.5.md`). | e9cc7eb, 06f8872 |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
@@ -153,6 +154,14 @@ Dos equipos: Mac Intel y PC con Windows 11; se sincronizan por GitHub (`git pull
   rstd_28_lag28`. Ventanas por fecha (`RANGE`); días cerrados = NULL; NULL al inicio de la serie.
   **`sales` es el objetivo y `store_closed` solo filtra filas de entrenamiento: ninguno es feature**
   (`store_closed` usa información del propio día).
+- **Conjunto desde el origen** (`build_origin_dataset(con, origins, ids=None)`, `sql/21`):
+  columnas `origin, id, item_id, dept_id, cat_id, date, h, sales, store_closed` + features de
+  ventas hasta el origen (`last_sales, mean_7/28/56, std_28, zero_share_28, days_since_last_sale,
+  same_wday_last, same_wday_mean_4, history_days`) + covariables del día objetivo (de
+  `features_daily`) + `days_since_launch`. Solo filas cuyo día objetivo existe (series lanzadas).
+  `training_origins(origin, n_origins=52, step_days=7)`: el más reciente es `origin − 28`, así
+  ningún objetivo de entrenamiento pasa del origen. `same_wday_last` = previsión del naive
+  estacional; `mean_28` en h = 28 = media móvil 28 (verificados).
 - Mini-dataset de los tests en `tests/mini_dataset.py`.
 - **LightGBM en el Mac Intel** necesita `libomp` de MacPorts (ya instalado). En Windows y Linux
   no hace falta.
@@ -161,9 +170,8 @@ Dos equipos: Mac Intel y PC con Windows 11; se sincronizan por GitHub (`git pull
 
 **Fase 3 (en curso)** — tareas en `docs/tareas/`:
 1. ~~3.1 Features en SQL~~ y ~~3.2 LightGBM con lags ≥ 28~~ (cerradas).
-2. **3.3 Features desde el origen**: conjunto de datos (origen, serie, h) con features de ventas
-   hasta el origen y covariables del día objetivo (encargada).
-3. **3.4 LightGBM directo** sobre ese conjunto, con la interfaz de previsión; comparar en W1.
+2. ~~3.3 Features desde el origen~~ (cerrada).
+3. **3.4 LightGBM directo** sobre ese conjunto, con la interfaz de previsión; comparar en W1 (encargada).
 4. **3.5 MLflow y runner** (LightGBM directo y `lightgbm_lag28` en el runner).
 5. **3.6 Resultados**: informe frente a la media móvil 28 (0,748).
 
