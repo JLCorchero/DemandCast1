@@ -4,14 +4,14 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-20, tras cerrar el bloque 2.4 y adoptar el flujo
-Arquitecto/Ejecutor. Siguiente paso: el 2.5.
+**Última actualización:** 2026-11-20, tras cerrar el bloque 2.5 y con él la **fase 2**.
+Siguiente paso: planificar la fase 3.
 
 ---
 
 ## 1. Estado actual
 
-- **Fase 1 CERRADA** (1.1–1.5). **Fase 2 en curso**: 2.1–2.4 cerrados; siguiente, el 2.5.
+- **Fases 1 y 2 CERRADAS** (1.1–1.5, 2.1–2.5). Siguiente: fase 3 (LightGBM y MLflow).
 - `data/demandcast.duckdb`: `sales_daily` (todo el periodo) y `sales_eda` (hasta el corte).
   Consultas de análisis `sql/10-19` y notebook `notebooks/01_exploracion.ipynb` (con salidas).
 - Fase 2 en código:
@@ -21,10 +21,13 @@ Arquitecto/Ejecutor. Siguiente paso: el 2.5.
   - `models.baselines`: `Naive`, `SeasonalNaive7`, `MovingAverage28` (tupla `BASELINES`).
   - `evaluation.ejecutar_backtesting`: runner; resultados en
     `data/interim/backtesting/{predictions,metrics}.parquet` (fuera de Git).
-- ruff check + ruff format --check limpios; pytest en verde: **115 tests** (los `datos_reales`
+  - `evaluation.informe_baselines`: genera `docs/resultados/baselines.md` (commiteado).
+- ruff check + ruff format --check limpios; pytest en verde: **128 tests** (los `datos_reales`
   se omiten si no hay base).
-- Primer resultado (oficial en el 2.5): media de las 4 WAPE → media móvil 28 **0,748**,
-  naive estacional 7 0,875, naive 1,034.
+- **Resultados de los baselines** (`docs/resultados/baselines.md`), media de las 4 WAPE:
+  media móvil 28 **0,748** · naive estacional 7 0,875 · naive 1,034. La media móvil gana en las
+  4 ventanas y en todas las categorías, departamentos y clases (mejor: `smooth` 0,486; peor:
+  HOBBIES_2 1,405). Sin las series con fallback no cambia nada a 3 decimales (≤ 44 obs. de 85.360).
 
 ## 2. Bloques cerrados
 
@@ -40,6 +43,7 @@ Arquitecto/Ejecutor. Siguiente paso: el 2.5.
 | 2.2 | `evaluation.metricas` y `evaluation.fechas` (métricas estrictas). | 737caa3, aca9845 |
 | 2.3 | `models.baselines` con interfaz común y fallback D2. | 181194a |
 | 2.4 | `sql/20` y `evaluation.ejecutar_backtesting` (parquet, resumen D4). | a91b9d8, ef24746 |
+| 2.5 | `evaluation.informe_baselines` y `docs/resultados/baselines.md`. Cierra la fase 2. Primera tarea del flujo Arquitecto/Ejecutor (`docs/tareas/2.5.md`). | e9cc7eb, 06f8872 |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -95,6 +99,7 @@ uv run python data/descargar_m5.py                           # descarga y filtra
 uv run python -m demandcast.features.cargar_duckdb           # construye la base (~20 s)
 uv run python -m demandcast.features.consultas_analisis      # 10 consultas de análisis
 uv run python -m demandcast.evaluation.ejecutar_backtesting  # backtesting de baselines (~30 s)
+uv run python -m demandcast.evaluation.informe_baselines     # regenera docs/resultados/baselines.md
 uv run ruff check . && uv run ruff format --check . && uv run pytest
 ```
 
@@ -128,7 +133,9 @@ Dos equipos: Mac Intel y PC con Windows 11; se sincronizan por GitHub (`git pull
 
 ## 7. Próximos pasos
 
-1. **2.5 Resultados de baselines**: tabla final por modelo, ventana, categoría y clase ADI/CV²
-   (con `sin_clase`), en `MEMORY.md` y en el diario. Solo describir; el análisis de cuándo gana
-   el naive estacional es de la fase 4. Cierra la fase 2.
-2. **Fase 3**: añadir `lightgbm` (y `scikit-learn` si se usa su API) con `uv add`; recordar D3.
+1. **Planificar la fase 3** (Arquitecto, con decisiones al usuario): features (lags, medias
+   móviles, precio, cambios de precio, calendario, eventos; respetar D3), modelo global LightGBM
+   con la interfaz de previsión, MLflow y comparación contra la media móvil 28 (0,748).
+   Añadir `lightgbm` (y `scikit-learn` si se usa su API) con `uv add`.
+2. **Fase 4**: el análisis de "en qué productos gana el naive estacional" debe hacerse por serie:
+   a nivel de grupo la media móvil 28 gana siempre.
