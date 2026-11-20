@@ -84,9 +84,12 @@ construyen tablas, 10+ son de análisis) · `src/demandcast/{features,models,eva
 
 **Cosas que conviene saber:**
 - **DuckDB 2.0:** las relaciones ya no tienen `fetchone()`. Usa `con.sql(...).fetchall()`.
-- **LightGBM en macOS** necesita `libomp` (`brew install libomp`). A 2026-11-20 Homebrew no está
-  instalado y `lightgbm` aún no está en las dependencias. Resolver antes de la fase 3; en Linux
-  no hace falta.
+- **LightGBM en macOS** necesita `libomp`. El Mac de desarrollo es **Intel** (x86_64) y Homebrew
+  ya no admite Intel, así que se instaló con **MacPorts** (`sudo port install libomp`, queda en
+  `/opt/local/lib/libomp/`, ruta que LightGBM busca por defecto). Verificado el 2026-11-20:
+  LightGBM 4.7.0 entrena en un entorno temporal. `lightgbm` aún no está en las dependencias
+  (se añade en la fase 3; `lightgbm.sklearn` necesita además `scikit-learn`). En Linux no hace
+  falta nada de esto.
 - Las consultas de análisis leen de **`sales_eda`**, nunca de `sales_daily`: así no se mira el
   periodo de backtesting. La fecha llega a SQL como `getvariable('eda_cutoff')`.
 - Se descubrió que la propuesta del 2026-11-19 tenía mal la fecha (d_1829 es el 2016-01-31, no
@@ -104,5 +107,5 @@ construyen tablas, 10+ son de análisis) · `src/demandcast/{features,models,eva
 - **Fase 2**: baselines (naive, naive estacional de 7 días, media móvil) y esqueleto del
   backtesting con las 4 ventanas aprobadas. Del 1.4 salen dos cosas a tener en cuenta: las 3
   series con < 56 días de historia y las 337 que acaban con ≥ 28 días sin ventas.
-- Pendiente del usuario: instalar Homebrew y `libomp`, y después añadir `lightgbm` y comprobar
-  `import lightgbm` (antes de la fase 3).
+- Al empezar la fase 3: añadir `lightgbm` (y `scikit-learn` si se usa su API sklearn) con
+  `uv add` y comprobar `import lightgbm` en el `.venv` del proyecto.
