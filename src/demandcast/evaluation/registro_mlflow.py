@@ -88,6 +88,42 @@ def feature_importance_table(trainings: Mapping[str, TrainingSummary]) -> pd.Dat
     return pd.DataFrame(rows, columns=["backtest_window", "feature", "gain"])
 
 
+def load_feature_importance(model: str, tracking_uri: str = DEFAULT_TRACKING_URI) -> pd.DataFrame:
+    """Importancias (gain) del run más reciente llamado `model` en MLflow.
+
+    Devuelve `[backtest_window, feature, gain]`. Busca por `runName`, ordenando por inicio
+    descendente, y descarga `feature_importance.csv`. Falla con un mensaje claro si falta MLflow,
+    el experimento, un run del modelo o su artefacto.
+    """
+    require_mlflow()
+    import mlflow
+    from mlflow.exceptions import MlflowException
+
+    client = mlflow.MlflowClient(tracking_uri=tracking_uri)
+    experiment = client.get_experiment_by_name(EXPERIMENT_NAME)
+    if experiment is None:
+        raise ValueError(
+            f"No existe el experimento {EXPERIMENT_NAME!r} en MLflow. "
+            "Ejecuta antes el backtesting con MLflow."
+        )
+    runs = client.search_runs(
+        [experiment.experiment_id],
+        filter_string=f"attributes.run_name = '{model}'",
+        order_by=["attributes.start_time DESC"],
+        max_results=1,
+    )
+    if not runs:
+        raise ValueError(f"No hay ningún run de {model!r} en MLflow. Ejecuta antes el backtesting.")
+    run = runs[0]
+    try:
+        path = client.download_artifacts(run.info.run_id, "feature_importance.csv")
+    except (MlflowException, OSError) as error:
+        raise ValueError(
+            f"El run más reciente de {model!r} ({run.info.run_id}) no tiene feature_importance.csv."
+        ) from error
+    return pd.read_csv(path)
+
+
 def register_runs(
     metrics: pd.DataFrame,
     trainings: Mapping[str, Mapping[str, TrainingSummary]],

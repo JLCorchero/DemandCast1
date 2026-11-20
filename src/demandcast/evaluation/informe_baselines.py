@@ -96,12 +96,12 @@ def markdown_table(headers: list[str], rows: list[list[str]]) -> str:
     return "\n".join([line(headers), line(separator), *(line(row) for row in rows)])
 
 
-def _ordered_models(model_means: pd.DataFrame) -> list[str]:
+def ordered_models(model_means: pd.DataFrame) -> list[str]:
     """Modelos de mejor a peor media de WAPE; a igualdad, por nombre."""
     return list(model_means.sort_values(["wape", "model"])["model"])
 
 
-def _main_table(per_window: pd.DataFrame, model_means: pd.DataFrame) -> str:
+def main_table(per_window: pd.DataFrame, model_means: pd.DataFrame) -> str:
     """WAPE por ventana, media de las WAPE, y media de MAE y de RMSE; una fila por modelo."""
     windows = sorted(per_window["backtest_window"].unique())
     wape = per_window.pivot(index="model", columns="backtest_window", values="wape")
@@ -119,7 +119,7 @@ def _main_table(per_window: pd.DataFrame, model_means: pd.DataFrame) -> str:
             *(format_metric(wape.loc[model, window]) for window in windows),
             *(format_metric(means.loc[model, name]) for name in METRIC_NAMES),
         ]
-        for model in _ordered_models(model_means)
+        for model in ordered_models(model_means)
     ]
     return markdown_table(headers, rows)
 
@@ -144,7 +144,7 @@ def _excluded_lines(all_series: pd.DataFrame, without_fallback: pd.DataFrame) ->
     return lines
 
 
-def _group_table(group_means: pd.DataFrame, model_order: list[str], label: str) -> str:
+def group_table(group_means: pd.DataFrame, model_order: list[str], label: str) -> str:
     """Media de WAPE por modelo, ventanas en las que aparece y n_obs medio por ventana."""
     wape = group_means.pivot(index="group", columns="model", values="wape")
     info = group_means.groupby("group").agg(windows=("windows", "max"), n_obs=("n_obs", "mean"))
@@ -227,20 +227,20 @@ def build_report(con: duckdb.DuckDBPyConnection, generated_on: date) -> str:
         "WAPE de cada ventana, media de las WAPE y media de MAE y de RMSE, de mejor a peor "
         "media de WAPE.",
         "",
-        _main_table(all_series, all_means),
+        main_table(all_series, all_means),
         "",
         "## Sin las series con fallback (D2)",
         "",
         "La misma tabla sin las series con fallback.",
         "",
-        _main_table(without_fallback, kept_means),
+        main_table(without_fallback, kept_means),
         "",
         "Observaciones (serie × día) excluidas por modelo y ventana:",
         "",
         *_excluded_lines(all_series, without_fallback),
     ]
 
-    model_order = _ordered_models(all_means)
+    model_order = ordered_models(all_means)
     for scope, title, label in GROUP_SECTIONS:
         parts += [
             "",
@@ -250,7 +250,7 @@ def build_report(con: duckdb.DuckDBPyConnection, generated_on: date) -> str:
             "`Ventanas` es el número de esas ventanas y `n_obs medio`, las observaciones "
             "(serie × día) evaluadas por ventana.",
             "",
-            _group_table(load_group_means(con, scope), model_order, label),
+            group_table(load_group_means(con, scope), model_order, label),
         ]
     return "\n".join(parts) + "\n"
 

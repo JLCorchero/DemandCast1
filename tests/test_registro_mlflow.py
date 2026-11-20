@@ -11,6 +11,7 @@ from demandcast.evaluation.registro_mlflow import (
     build_run_metrics,
     feature_importance_table,
     git_tags,
+    load_feature_importance,
     register_runs,
 )
 from demandcast.models.lightgbm_model import TrainingSummary
@@ -202,3 +203,48 @@ def test_metrics_share_one_current_timestamp(tmp_path) -> None:
     }
     assert len(stamps) == 1  # El mismo instante para todas las métricas y runs.
     assert before <= stamps.pop() <= after  # Y es el actual, no 1970.
+
+
+def test_load_feature_importance_returns_the_latest_run(tmp_path) -> None:
+    """Dos runs con el mismo nombre: se lee feature_importance.csv del más reciente."""
+    uri = f"sqlite:///{(tmp_path / 'mlruns' / 'mlflow.db').as_posix()}"
+    for gain in (5.0, 7.0):
+        trainings = make_trainings()
+        trainings["W1"].feature_importance["h"] = gain
+        register_runs(
+            make_metrics(),
+            {"lgbm": trainings},
+            tracking_uri=uri,
+            artifact_root=tmp_path / "mlruns" / "artifacts",
+            tags=TAGS,
+        )
+        time.sleep(0.02)  # start_time está en milisegundos.
+
+    table = load_feature_importance("lgbm", uri)
+
+    assert list(table.columns) == ["backtest_window", "feature", "gain"]
+    assert (
+        table.loc[(table["backtest_window"] == "W1") & (table["feature"] == "h"), "gain"].item()
+        == 7.0
+    )
+
+
+def test_load_feature_importance_without_a_run_has_a_clear_error(tmp_path) -> None:
+    uri = f"sqlite:///{(tmp_path / 'mlruns' / 'mlflow.db').as_posix()}"
+    register_runs(
+        make_metrics(),
+        {},
+        tracking_uri=uri,
+        artifact_root=tmp_path / "mlruns" / "artifacts",
+        tags=TAGS,
+    )
+
+    with pytest.raises(ValueError, match="No hay ningún run de 'otro'"):
+        load_feature_importance("otro", uri)
+
+
+def test_load_feature_importance_without_an_experiment_has_a_clear_error(tmp_path) -> None:
+    uri = f"sqlite:///{(tmp_path / 'mlruns' / 'mlflow.db').as_posix()}"
+
+    with pytest.raises(ValueError, match="No existe el experimento"):
+        load_feature_importance("lgbm", uri)
