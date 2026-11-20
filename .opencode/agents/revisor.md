@@ -1,7 +1,7 @@
 ---
 description: Revisa en solo lectura los bloques de DemandCast. Ejecuta ruff y pytest, busca fugas temporales, desviaciones de alcance y problemas de claridad. Reporta hallazgos; no modifica archivos.
 mode: subagent
-model: opencode-go/gemini-4-argon#high
+model: opencode-go/kimi-k3.1-pro#high
 permissions:
   - action: edit
     resource: "*"

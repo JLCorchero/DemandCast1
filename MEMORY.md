@@ -48,7 +48,7 @@ preguntas de entrevista, ver `docs/DIARIO_TECNICO.md`; aquí va solo lo operativ
 | 2026-11-20 | **D1**: grupo opcional `notebooks = [jupyter, matplotlib]` (estático, se ve en GitHub); `nbclient` en dev. Descartado plotly (GitHub no lo renderiza). |
 | 2026-11-20 | **D2**: notebook commiteado **con salidas** (tablas `head()` si son largas, sin datos sensibles). |
 | 2026-11-20 | **D3**: test `datos_reales` que ejecuta el notebook en memoria con `nbclient`, skip sin DB. |
-| 2026-11-20 | **Diario técnico personal**: `docs/DIARIO_TECNICO.md` en `.gitignore`, solo en local. Antes de hacer público el repo hay que limpiarlo también del historial. |
+| 2026-11-20 | **Diario técnico personal**: `docs/DIARIO_TECNICO.md` en `.gitignore`, solo en local. Ya eliminado también del historial de Git (git filter-repo + push forzado, 2026-11-20). |
 
 ## 4. Datos (cifras verificadas)
 

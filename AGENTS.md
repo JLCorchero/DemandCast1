@@ -62,6 +62,6 @@ Organizador define → usuario aprueba decisiones → Implementador construye (c
 Sin mini-retos (decisión del usuario, 2026-11-19).
 - **organizador** (opencode-go/qwen4-max): director. Divide fases en bloques, consulta decisiones
   importantes, mantiene el diario. No escribe código de producción.
-- **implementador** (opencode-go/kimi-k3.1-pro#high): un bloque cada vez, código + tests, commit en español.
-- **revisor** (opencode-go/gemini-4-argon#high): solo lectura. ruff, pytest, fugas temporales,
+- **implementador** (opencode-go/glm-5.3): un bloque cada vez, código + tests, commit en español.
+- **revisor** (opencode-go/kimi-k3.1-pro#high): solo lectura. ruff, pytest, fugas temporales,
   alcance y claridad. Reporta hallazgos con archivo y línea; no reescribe.

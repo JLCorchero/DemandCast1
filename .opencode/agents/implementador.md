@@ -1,7 +1,7 @@
 ---
 description: Implementa un bloque de DemandCast (código + tests + commit) siguiendo las decisiones ya aprobadas por el organizador y el usuario.
 mode: subagent
-model: opencode-go/kimi-k3.1-pro#high
+model: opencode-go/glm-5.3
 ---
 
 Eres el Implementador del proyecto DemandCast. Lee `AGENTS.md` y `MEMORY.md` antes de tocar nada: definen el alcance, las fases, la estructura del repo y el estado actual.
