@@ -5,7 +5,7 @@ Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloq
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
 **Última actualización:** 2026-11-20, tras cerrar el bloque 3.5 (MLflow y LightGBM en el runner).
-Fase 3 en curso: 3.1-3.5 cerradas; falta la 3.6 (informe de resultados).
+Fase 3 en curso: 3.1-3.5 cerradas; 3.6 encargada (informe de resultados).
 
 ---
 
@@ -186,7 +186,7 @@ Dos equipos: Mac Intel y PC con Windows 11; se sincronizan por GitHub (`git pull
 2. ~~3.3 Features desde el origen~~ (cerrada).
 3. ~~3.4 LightGBM directo~~ (cerrada: W1 0,735 frente a 0,747).
 4. ~~3.5 MLflow y runner~~ (cerrada).
-5. **3.6 Resultados**: informe frente a la media móvil 28 (0,748), a partir de `metrics.parquet`. Anotar que `item_id` es la 3.ª
+5. **3.6 Resultados** (encargada a OpenCode): `docs/resultados/modelos.md` con los 5 modelos. Anotar que `item_id` es la 3.ª
    feature por ganancia (posible memorización por serie) y que ambos infraprevén (Σŷ/Σy ≈ 0,94).
 
 Fase 4: el análisis de "en qué productos gana el naive estacional" debe hacerse por serie (a nivel
