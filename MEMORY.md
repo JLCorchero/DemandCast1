@@ -4,13 +4,13 @@ Documento de traspaso para que cualquier modelo o persona retome el proyecto sin
 Se actualiza al cerrar cada bloque (regla en `AGENTS.md`). Para el detalle de cada pieza y las
 preguntas de entrevista, ver `docs/diario/DIARIO_TECNICO.md`; aquí va solo lo operativo.
 
-**Última actualización:** 2026-11-20, tras cerrar el bloque 2.3 (baselines). Siguiente paso: el 2.4.
+**Última actualización:** 2026-11-20, tras cerrar el bloque 2.4 (runner de backtesting). Siguiente paso: el 2.5.
 
 ---
 
 ## 1. Estado actual
 
-- **Fase 1 CERRADA** (1.1–1.5). **Fase 2 en curso**: 2.1, 2.2 y 2.3 cerrados; siguiente, el 2.4.
+- **Fase 1 CERRADA** (1.1–1.5). **Fase 2 en curso**: 2.1, 2.2, 2.3 y 2.4 cerrados; siguiente, el 2.5.
 - `data/demandcast.duckdb` tiene `sales_daily` (todo el periodo) y `sales_eda` (hasta el corte),
   las 10 consultas `sql/10_*`–`19_*` funcionan sobre la base real y
   `notebooks/01_exploracion.ipynb` las ejecuta y grafica (commiteado con salidas, se ve en GitHub).
@@ -24,9 +24,11 @@ preguntas de entrevista, ver `docs/diario/DIARIO_TECNICO.md`; aquí va solo lo o
   error; sin E/S ni DuckDB.
 - `demandcast.models.baselines`: `Naive`, `SeasonalNaive7`, `MovingAverage28` (tupla
   `BASELINES`) con la interfaz común `predict(history, ids, origin, horizon=28)` y fallback D2.
-- ruff check + ruff format --check limpios y pytest en verde: **103 tests**, incluidos
+- ruff check + ruff format --check limpios y pytest en verde: **115 tests**, incluidos
   `datos_reales` que se omiten si no hay datos (suite completa ~30 s con base real).
-- **Siguiente paso:** bloque 2.4, runner de backtesting (ver sección 6).
+- `demandcast.evaluation.ejecutar_backtesting`: runner 4 ventanas × 3 baselines; resultados en
+  `data/interim/backtesting/{predictions,metrics}.parquet` (fuera de Git).
+- **Siguiente paso:** bloque 2.5, documentar los resultados de los baselines (ver sección 6).
 
 ## 2. Bloques cerrados
 
@@ -41,6 +43,7 @@ preguntas de entrevista, ver `docs/diario/DIARIO_TECNICO.md`; aquí va solo lo o
 | 2.1 | `demandcast.evaluation.backtesting`: ventanas W1-W4, `resolve_window_dates` (valida tramo completo de 29 días), `split_window`/`split_by_origin` (historia ≤ origen, reales 28 días). 22 tests con mini-dataset y base real. | 8f95542, 3dd2eeb, 4969c7d (auditoría) |
 | 2.2 | `demandcast.evaluation.metricas` (`global_metrics`, `metrics_by_group`, `metrics_by_class`) y `evaluation/fechas.py`. Métricas estrictas tras la auditoría: real sin predicción y forecast/sales NaN dan error, fila `sin_clase`, fechas normalizadas antes de validar duplicados, identificadores en inglés. 21 tests de métricas + 6 de fechas. Sin pasar por el agente Revisor, por indicación del usuario (verificado con auditoría del usuario, tests de mutación y humo con datos reales). | 737caa3, aca9845 |
 | 2.3 | `demandcast.models.baselines`: naive, naive estacional 7 y media móvil 28 (D1), `Protocol` `Forecaster`, salida `[id, date, forecast, is_fallback]`, fallback D2, error si la historia pasa del origen. Vectorizado sobre los últimos 28 días (~1,2 s por baseline en W4). 15 tests. Implementado por Claude Sonnet 5.5; revisado por el usuario con Claude Opus (cálculos contrastados con datos reales), sin agente Revisor. | 181194a |
+| 2.4 | `sql/20_clase_por_serie.sql` (D7) y `demandcast.evaluation.ejecutar_backtesting` (`load_demand_classes`, `run_backtest`, `summarize`, `save_results`, `main`): métricas global, sin fallback (D2), por cat_id, dept_id y clase; media de las 4 WAPE (D4); parquet con DuckDB (D5). `ANALYSIS_PATTERN` restringido a 10-19. Mini-dataset de tests en `tests/mini_dataset.py`. 12 tests. ~28 s con la base real. Implementado por Claude Sonnet 5.5; revisado por el usuario con Claude Opus (WAPE recalculada en SQL de forma independiente: coincide), sin agente Revisor. | a91b9d8, ef24746 |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -116,6 +119,7 @@ uv sync --all-extras                                  # .venv con Python 3.12.16
 uv run python data/descargar_m5.py                    # descarga (token en ~/.kaggle/kaggle.json) y filtra
 uv run python -m demandcast.features.cargar_duckdb    # construye data/demandcast.duckdb (~20 s)
 uv run python -m demandcast.features.consultas_analisis  # imprime las 10 consultas de análisis
+uv run python -m demandcast.evaluation.ejecutar_backtesting  # backtesting de baselines (~30 s)
 uv run jupyter nbconvert --to notebook --execute --inplace notebooks/01_exploracion.ipynb
 uv run ruff check . && uv run pytest
 ```
@@ -182,19 +186,20 @@ construyen tablas, 10+ son de análisis) · `src/demandcast/{features,models,eva
   `global_metrics` ignora la columna extra. `is_fallback` = menos historia de la necesaria
   (1/7/28 días); sirve para el WAPE con y sin series marcadas (D2). En W1 marcan 1, 1 y 2
   series. Historia con fechas > origen → `ValueError`.
-- `tests/test_baselines.py` importa `write_mini_dataset` desde `test_backtesting` (funciona por
-  el modo de importación de pytest, pero es frágil): si se añade un `conftest.py`, moverlo allí.
-- **sql/16 devuelve agregado** (cat_id, demand_class, n_series), NO pares id→clase: el runner
-  necesita la consulta auxiliar sql/20 aprobada en D7 (aún sin escribir).
+- **Runner (2.4)**: `metrics.parquet` en formato largo `[model, backtest_window, scope, group,
+  n_obs, wape, mae, rmse]` con scopes `global`, `global_without_fallback`, `cat_id`, `dept_id`
+  y `demand_class` (con `sin_clase`); `predictions.parquet` = `[model, backtest_window, id, date,
+  forecast, is_fallback]` con TODO el horizonte (también días sin real). La columna se llama
+  `backtest_window` porque `window` es palabra reservada en DuckDB. Σ n_obs por scope = reales
+  de la ventana (verificado). `summarize` añade la fila `backtest_window="media"`.
+- `sql/20` repite la fórmula de la 16 a propósito (la 16 devuelve agregados); un test compara
+  ambas. Las consultas de análisis son SOLO 10-19 (`ANALYSIS_PATTERN = "1[0-9]_*.sql"`); 20+
+  son auxiliares. Los helpers del mini-dataset viven en `tests/mini_dataset.py`.
 
 ## 6. Próximos pasos (propuesta, pendiente de aprobación)
 
 - **Fase 2, bloques restantes** (decisiones D1-D7 e interfaz de previsión aprobadas, ver sección 3):
-  1. **2.4 Runner**: `python -m demandcast.evaluation.ejecutar_backtesting`, 4 ventanas × 3
-     baselines, **sql/20_clase_por_serie.sql nueva (D7)** con test, predicciones y métricas en
-     parquet vía DuckDB (D5) en `data/interim/backtesting/`, tabla WAPE/MAE/RMSE por modelo y
-     ventana + media de las 4 WAPE (D4). Test de integración. Usar solo `BACKTEST_WINDOWS`.
-  2. **2.5 Resultados**: tabla final en MEMORY.md y diario (por modelo, ventana, categoría y
+  1. **2.5 Resultados**: tabla final en MEMORY.md y diario (por modelo, ventana, categoría y
      clase ADI/CV², con la fila `sin_clase`). Solo describir; el análisis de cuándo gana el
      naive estacional es fase 4.
 - Al empezar la fase 3: añadir `lightgbm` (y `scikit-learn` si se usa su API sklearn) con
