@@ -74,12 +74,58 @@ def _calendar_date(con: duckdb.DuckDBPyConnection, d_value: str) -> date:
     return rows[0][0]
 
 
+def _d_number(d_value: str) -> int:
+    """Parte numérica de un día d de M5: 'd_1829' -> 1829."""
+    return int(d_value.removeprefix("d_"))
+
+
+def _expected_stretch_days(window: BacktestWindow) -> list[str]:
+    """Identificadores d que deben existir en el tramo origen..fin de una ventana.
+
+    Son el origen más los 28 días del horizonte. En M5 el número del día d avanza
+    de uno en uno con la fecha, así que el tramo completo se deriva del origen:
+    d_1829, d_1830, ..., d_1857.
+    """
+    origin_number = _d_number(window.origin_d)
+    return [f"d_{origin_number + offset}" for offset in range(HORIZON_DAYS + 1)]
+
+
+def _check_stretch_is_complete(
+    con: duckdb.DuckDBPyConnection, window: BacktestWindow, dates: WindowDates
+) -> None:
+    """Comprueba que el calendario tenga TODOS los días del tramo origen..fin.
+
+    Con solo mirar los extremos, un día interior borrado pasa inadvertido: los tres
+    anclas existen y sus distancias cuadran, pero el corte por fechas de
+    split_by_origin cubriría menos de 28 días sin fallar en ningún otro sitio. Se
+    pide el tramo entero ordenado por fecha y se compara con los días d esperados.
+    """
+    rows = con.execute(
+        "SELECT d FROM raw_calendar WHERE date BETWEEN ? AND ? ORDER BY date",
+        [dates.origin, dates.horizon_end],
+    ).fetchall()
+    found = [row[0] for row in rows]
+    expected = _expected_stretch_days(window)
+    if found != expected:
+        missing = [day for day in expected if day not in found]
+        if missing:
+            raise ValueError(
+                f"El calendario no cubre el tramo de {window.name} sin huecos: "
+                f"faltan {', '.join(missing)} entre {expected[0]} y {expected[-1]}."
+            )
+        raise ValueError(
+            f"Los días d del calendario entre {expected[0]} y {expected[-1]} no coinciden "
+            f"con el tramo de {window.name}: el calendario está desalineado."
+        )
+
+
 def resolve_window_dates(con: duckdb.DuckDBPyConnection, window: BacktestWindow) -> WindowDates:
     """Resuelve las tres fechas de una ventana contra raw_calendar.
 
-    Comprueba además que el calendario sea diario y consecutivo en el tramo de la
-    ventana: si no lo fuera, el corte por fechas de split_by_origin se desalinearía
-    del horizonte aprobado en días d.
+    Comprueba TODO el tramo origen..fin, no solo sus extremos: el calendario debe
+    tener los 29 días de la ventana (origen + 28 de horizonte) con sus
+    identificadores d, sin huecos interiores. Si faltara alguno, el corte por
+    fechas de split_by_origin se desalinearía del horizonte aprobado en días d.
     """
     dates = WindowDates(
         origin=_calendar_date(con, window.origin_d),
@@ -93,6 +139,7 @@ def resolve_window_dates(con: duckdb.DuckDBPyConnection, window: BacktestWindow)
             f"Las fechas de {window.name} no son consecutivas: origen {dates.origin}, "
             f"horizonte {dates.horizon_start} a {dates.horizon_end}."
         )
+    _check_stretch_is_complete(con, window, dates)
     return dates
 
 

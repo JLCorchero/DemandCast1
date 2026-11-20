@@ -6,14 +6,19 @@ blindan el aviso de MEMORY (d_1829 es el 2016-01-31, no el 2016-02-28 de la
 propuesta errónea).
 
 Series del mini-dataset:
-- FOODS_1_001 y HOUSEHOLD_1_001: a la venta desde d_1, con ventas todos los días.
+- FOODS_1_001 y HOUSEHOLD_1_001: a la venta desde d_1. FOODS_1_001 lleva además tres
+  días a 0 tras su lanzamiento (ZERO_DAYS), porque en M5 más de la mitad de las filas
+  son ceros y el split tiene que dejarlas pasar sin filtrarlas ni tocarlas.
 - FOODS_2_001: se lanza la semana del d_1842 (2016-02-13), dentro del horizonte de W1.
-  Reproduce el caso real de la única serie nueva tras el corte (FOODS_3_595, también
-  de FOODS y también con 16 días de reales en W1).
+  Antes de su lanzamiento tiene ventas anotadas pero ningún precio: el recorte del
+  pipeline elimina esas filas lleven las ventas que lleven. Reproduce el caso real de
+  la única serie nueva tras el corte (FOODS_3_595, también de FOODS y también con 16
+  días de reales en W1).
 """
 
 from datetime import date, timedelta
 from itertools import pairwise
+from pathlib import Path
 
 import duckdb
 import pandas as pd
@@ -37,6 +42,10 @@ WEEKDAYS = ["Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", 
 ALWAYS_ON_ITEMS = ("FOODS_1_001_CA_1_evaluation", "HOUSEHOLD_1_001_CA_1_evaluation")
 LATE_ITEM = "FOODS_2_001_CA_1_evaluation"
 LATE_LAUNCH_D = 1842  # Sábado 2016-02-13: primera semana con precio de la serie tardía.
+# Serie con días de ventas 0 POST-lanzamiento (no confundir con los pre-precio, que
+# recorta el pipeline): uno en historia profunda y los dos extremos del horizonte de W1.
+ZERO_ITEM = "FOODS_1_001_CA_1_evaluation"
+ZERO_DAYS = (100, 1830, 1857)
 
 # Fechas verificadas contra raw_calendar de la base real (decisión del 2026-11-20).
 VERIFIED_DATES = {
@@ -79,8 +88,11 @@ def build_calendar() -> pd.DataFrame:
 def build_sales() -> pd.DataFrame:
     """Ventas en ancho: una fila por serie y una columna d_n por día.
 
-    FOODS_2_001 lleva ceros antes de su lanzamiento (como en M5); el recorte del
-    pipeline los elimina porque no tiene precio hasta la semana del d_1842.
+    FOODS_1_001 lleva algunos días a 0 tras su lanzamiento (ZERO_DAYS) para probar
+    que el split deja pasar los ceros post-lanzamiento tal cual. FOODS_2_001 anota
+    ventas desde d_1 aunque no tenga precio hasta la semana del d_1842: que sus
+    filas previas lleven ventas (y no ceros) demuestra que el recorte del pipeline
+    elimina filas por falta de precio, no por valor de ventas.
     """
     units = {"FOODS_1_001": 2, "HOUSEHOLD_1_001": 3, "FOODS_2_001": 1}
     rows = []
@@ -94,7 +106,10 @@ def build_sales() -> pd.DataFrame:
             "store_id": "CA_1",
             "state_id": "CA",
         }
-        row.update({f"d_{n}": daily_units for n in range(1, N_DAYS + 1)})
+        sales_by_day = {f"d_{n}": daily_units for n in range(1, N_DAYS + 1)}
+        if item == "FOODS_1_001":
+            sales_by_day.update({f"d_{n}": 0 for n in ZERO_DAYS})
+        row.update(sales_by_day)
         rows.append(row)
     return pd.DataFrame(rows)
 
@@ -230,6 +245,38 @@ def test_late_launch_series_is_not_in_history_but_is_in_actuals(
     assert len(history_w2[history_w2["id"] == LATE_ITEM]) == 16
 
 
+def test_post_launch_zero_sales_days_pass_through_the_split(
+    con: duckdb.DuckDBPyConnection,
+) -> None:
+    """Los días con sales=0 tras el lanzamiento atraviesan el split tal cual: sin
+    filtrarse (la fila está) ni transformarse (sales sigue en 0), en historia o en
+    reales según su fecha. Decidir qué hacer con los ceros es cosa de los baselines,
+    no del split."""
+    zero_dates = {FIRST_DAY + timedelta(days=n - 1) for n in ZERO_DAYS}
+    deep_zero = FIRST_DAY + timedelta(days=ZERO_DAYS[0] - 1)  # d_100: historia profunda.
+    horizon_zeros = zero_dates - {deep_zero}  # d_1830 y d_1857: extremos del horizonte de W1.
+
+    history_w1, actuals_w1 = split_window(con, BACKTEST_WINDOWS[0])
+    item_history = history_w1[history_w1["id"] == ZERO_ITEM]
+    item_actuals = actuals_w1[actuals_w1["id"] == ZERO_ITEM]
+
+    # El cero de historia profunda está en la historia con su fecha y su 0.
+    deep_rows = item_history[day_series(item_history) == deep_zero]
+    assert deep_rows["sales"].tolist() == [0]
+
+    # Los ceros del horizonte están en los reales, incluidos el primer y el último día.
+    zeros_in_actuals = item_actuals[day_series(item_actuals).isin(horizon_zeros)]
+    assert day_series(zeros_in_actuals).tolist() == sorted(horizon_zeros)
+    assert (zeros_in_actuals["sales"] == 0).all()
+
+    # En W2 esos mismos días ya son historia y siguen en 0: nada se filtró ni transformó.
+    history_w2, _ = split_window(con, BACKTEST_WINDOWS[1])
+    item_history_w2 = history_w2[history_w2["id"] == ZERO_ITEM]
+    zeros_in_w2 = item_history_w2[day_series(item_history_w2).isin(zero_dates)]
+    assert day_series(zeros_in_w2).tolist() == sorted(zero_dates)
+    assert (zeros_in_w2["sales"] == 0).all()
+
+
 def test_split_keeps_all_sales_daily_columns(con: duckdb.DuckDBPyConnection) -> None:
     """Historia y reales conservan todas las columnas de sales_daily: la interfaz que
     consumirán los baselines (id, date y sales como mínimo)."""
@@ -281,6 +328,28 @@ def test_resolve_window_dates_rejects_a_gap_in_the_calendar(
 
     with pytest.raises(ValueError, match="consecutivas"):
         resolve_window_dates(con, gapped)
+
+
+def test_resolve_window_dates_rejects_a_missing_interior_day(tmp_path: Path) -> None:
+    """Borrar un día interior del calendario no puede pasar inadvertido: los tres
+    anclas de W1 (d_1829, d_1830 y d_1857) siguen existiendo y sus distancias cuadran,
+    así que solo la validación del tramo completo lo detecta. Va en una conexión propia
+    para borrar el día sin ensuciar el calendario del fixture compartido."""
+    sources = SourcePaths(
+        sales=tmp_path / "ventas.csv",
+        prices=tmp_path / "precios.csv",
+        calendar=tmp_path / "calendario.csv",
+    )
+    build_sales().to_csv(sources.sales, index=False)
+    build_prices().to_csv(sources.prices, index=False)
+    build_calendar().to_csv(sources.calendar, index=False)
+
+    with duckdb.connect() as isolated:
+        run_pipeline(isolated, sources)
+        isolated.execute("DELETE FROM raw_calendar WHERE d = ?", ["d_1840"])
+
+        with pytest.raises(ValueError, match="d_1840"):
+            resolve_window_dates(isolated, BACKTEST_WINDOWS[0])
 
 
 # --- Base real -----------------------------------------------------------------------------
