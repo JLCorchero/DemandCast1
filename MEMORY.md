@@ -4,17 +4,19 @@ Documento de traspaso para que cualquier modelo o persona retome el proyecto sin
 Se actualiza al cerrar cada bloque (regla en `AGENTS.md`). Para el detalle de cada pieza y las
 preguntas de entrevista, ver `docs/DIARIO_TECNICO.md`; aquí va solo lo operativo.
 
-**Última actualización:** 2026-11-20, tras el bloque 1.4.
+**Última actualización:** 2026-11-20, tras el bloque 1.5 (cierre de la fase 1).
 
 ---
 
 ## 1. Estado actual
 
-- **Fase 1 (datos y SQL) en curso.** Bloques cerrados: 1.1, 1.2, 1.2b, 1.3 y 1.4.
+- **Fase 1 (datos y SQL) CERRADA.** Bloques cerrados: 1.1, 1.2, 1.2b, 1.3, 1.4 y 1.5.
 - `data/demandcast.duckdb` tiene `sales_daily` (todo el periodo) y `sales_eda` (hasta el corte),
-  y las 10 consultas de análisis `sql/10_*`–`19_*` funcionan sobre la base real.
-- ruff limpio y pytest en verde: 31 tests, incluidos 3 `datos_reales` que se omiten si no hay datos.
-- **Siguiente paso:** bloque 1.5, el notebook que ejecuta y grafica las 10 consultas (ver sección 6).
+  las 10 consultas `sql/10_*`–`19_*` funcionan sobre la base real y
+  `notebooks/01_exploracion.ipynb` las ejecuta y grafica (commiteado con salidas, se ve en GitHub).
+- ruff limpio y pytest en verde: 32 tests, incluidos 4 `datos_reales` que se omiten si no hay
+  datos (el del notebook tarda ~25 s porque lo ejecuta entero en memoria con nbclient).
+- **Siguiente paso:** fase 2, baselines y esqueleto de backtesting (ver sección 6).
 
 ## 2. Bloques cerrados
 
@@ -25,6 +27,7 @@ preguntas de entrevista, ver `docs/DIARIO_TECNICO.md`; aquí va solo lo operativ
 | 1.2b | Auditoría: paquete `src/demandcast/`, ventas de `evaluation`, separación `raw/` e `interim/`, `kaggle` como extra opcional, Python 3.12 + `uv.lock`, revisor con terminal limitada. | 989ba6e, 95899fe, 48eb181, 1b498b8, 8144287 |
 | 1.3 | `sql/01-03` + `demandcast.features.cargar_duckdb`: carga en DuckDB, unpivot y `sales_daily` con recorte previo al lanzamiento. | 92713c1 |
 | 1.4 | `sql/04_ventas_eda.sql` (corte y `store_closed`), `sql/10-19` (10 consultas de análisis), `demandcast.features.consultas_analisis` y tests con mini-dataset. | 6dd3b69 |
+| 1.5 | `notebooks/01_exploracion.ipynb` (10 secciones + resumen, con salidas), grupo `notebooks` (jupyter, matplotlib), `nbclient` en dev y test `datos_reales` del notebook. Cierra la fase 1. | 9865308 |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -42,6 +45,9 @@ preguntas de entrevista, ver `docs/DIARIO_TECNICO.md`; aquí va solo lo operativ
 | 2026-11-20 | **Backtesting con 4 ventanas** de 28 días: d_1830-1857, 1858-1885, 1886-1913, 1914-1941. |
 | 2026-11-20 | **10 preguntas de análisis**: categoría, Pareto, tendencia, día de la semana, eventos, SNAP, ADI/CV², rachas sin ventas, cambios de precio y lanzamientos. Fuera: elasticidad (SHAP en fase 5) y variabilidad semanal. |
 | 2026-11-20 | **Reparto**: 1.4 = consultas SQL con tests; 1.5 = notebook que las ejecuta y grafica. |
+| 2026-11-20 | **D1**: grupo opcional `notebooks = [jupyter, matplotlib]` (estático, se ve en GitHub); `nbclient` en dev. Descartado plotly (GitHub no lo renderiza). |
+| 2026-11-20 | **D2**: notebook commiteado **con salidas** (tablas `head()` si son largas, sin datos sensibles). |
+| 2026-11-20 | **D3**: test `datos_reales` que ejecuta el notebook en memoria con `nbclient`, skip sin DB. |
 
 ## 4. Datos (cifras verificadas)
 
@@ -62,10 +68,15 @@ preguntas de entrevista, ver `docs/DIARIO_TECNICO.md`; aquí va solo lo operativ
 - Los precios no tienen huecos desde la semana de lanzamiento de cada producto hasta el final.
 - `sales_eda`: **4.446.791 filas** hasta 2016-01-31, 3.048 series (1 de FOODS se lanza después
   del corte), columnas de `sales_daily` + `store_closed`. **5 días de tienda cerrada** (Navidades).
-- Hallazgos de la EDA (detalle en el diario, bloque 1.4): el 39 % de los productos hace el 80 %
-  de los ingresos; fin de semana +25-34 %; SNAP +12 % en FOODS; los eventos bajan las ventas
-  (salvo Sporting en FOODS); 58-87 % de series intermitentes; 337 series acaban con ≥ 28 días
-  sin ventas; 3 series de FOODS tienen < 56 días de historia.
+- Hallazgos de la EDA (detalle en el diario, bloques 1.4 y 1.5): el 39,44 % de los productos
+  hace el 80 % de los ingresos; SNAP +11,98 % en FOODS (+4,06-4,71 % en el resto); los eventos
+  bajan las ventas (salvo Sporting en FOODS, +1,7 %); 58-87 % de series intermitentes;
+  337 series acaban con ≥ 28 días sin ventas (FOODS 175, HOUSEHOLD 111, HOBBIES 51);
+  3 series de FOODS tienen < 56 días de historia (mínimo 16).
+- **Fin de semana, con matiz** (no usar un "+25-34 %" genérico): sábado +24,8-27,6 %;
+  domingo +28,6 % en FOODS y +34,1 % en HOUSEHOLD, pero solo **+10,4 % en HOBBIES**.
+- Precio: 60,27-74,23 % de las series cambian de precio (mediana del cambio 6,44-7,76 %;
+  3.558 subidas vs 2.372 bajadas). 1.844 series lanzadas tras el primer día; 31 con < 365 días.
 
 ## 5. Entorno y comandos
 
@@ -75,6 +86,8 @@ uv sync --all-extras                                  # entorno .venv con Python
 uv run python data/descargar_m5.py                    # descarga (token en ~/.kaggle/kaggle.json) y filtra
 uv run python -m demandcast.features.cargar_duckdb    # construye data/demandcast.duckdb (~20 s)
 uv run python -m demandcast.features.consultas_analisis  # imprime las 10 consultas de análisis
+uv sync --all-extras                                  # incluye el grupo notebooks (jupyter, matplotlib)
+uv run jupyter nbconvert --to notebook --execute --inplace notebooks/01_exploracion.ipynb
 uv run ruff check . && uv run pytest
 ```
 
@@ -99,13 +112,20 @@ construyen tablas, 10+ son de análisis) · `src/demandcast/{features,models,eva
 - Las rutas de los CSV llegan al SQL como variables de DuckDB (`getvariable('sales_path')`).
 - Equipo de agentes opencode en `.opencode/agents/`. Los permisos del revisor (formato v2,
   donde manda la última regla que coincide) aún no se han probado en una sesión real.
+- Al re-ejecutar el notebook, DuckDB 2.0 detecta el kernel de IPython y cuela un output de
+  barra de progreso (widget `FloatProgress`) en la consulta 17. Es cosmético; para evitarlo,
+  añadir `con.execute("SET enable_progress_bar = false")` tras abrir la conexión.
+- El notebook resuelve la raíz del repo subiendo directorios (nbconvert ejecuta con cwd en
+  `notebooks/`). No usar rutas absolutas de la máquina.
 
 ## 6. Próximos pasos (propuesta, pendiente de aprobación)
 
-- **1.5 Notebook de exploración** en `notebooks/`: ejecuta las 10 consultas con
-  `consultas_analisis` y grafica los resultados, con conclusiones breves. Cierra la fase 1.
-- **Fase 2**: baselines (naive, naive estacional de 7 días, media móvil) y esqueleto del
-  backtesting con las 4 ventanas aprobadas. Del 1.4 salen dos cosas a tener en cuenta: las 3
-  series con < 56 días de historia y las 337 que acaban con ≥ 28 días sin ventas.
+- **Fase 2: baselines y esqueleto de backtesting.** Naive, naive estacional de 7 días y
+  media móvil, con las 4 ventanas aprobadas (d_1830-1857, 1858-1885, 1886-1913, 1914-1941)
+  y origen móvil. Métricas: WAPE, MAE, RMSE (MAPE descartado por la intermitencia).
+  Cosas a tener en cuenta que salen de la EDA: las 3 series con < 56 días de historia
+  (necesitan fallback), las 337 que acaban con ≥ 28 días sin ventas (el naive puede ganar
+  ahí; analizar en fase 4) y los 5 días de tienda cerrada (`store_closed`, tratarlos aparte).
+  El organizador dividirá la fase en bloques y consultará las decisiones antes de implementar.
 - Al empezar la fase 3: añadir `lightgbm` (y `scikit-learn` si se usa su API sklearn) con
   `uv add` y comprobar `import lightgbm` en el `.venv` del proyecto.
