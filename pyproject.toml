@@ -22,8 +22,13 @@ datos = [
     "six",  # Requerido en runtime por kaggle 2.2.5, que no lo declara en sus metadatos.
 ]
 dev = [
+    "nbclient>=0.11.0",
     "pytest>=8",
     "ruff>=0.6",
+]
+notebooks = [
+    "jupyter>=1.1.1",
+    "matplotlib>=3.11.2",
 ]
 
 [tool.setuptools.packages.find]
@@ -42,5 +47,5 @@ testpaths = ["tests"]
 # La raíz se añade para importar los scripts de data/ (no forman parte del paquete).
 pythonpath = ["."]
 markers = [
-    "datos_reales: comprueba los CSV reales de M5; se omite si no se han descargado.",
+    "datos_reales: usa los datos reales de M5; se omite si no están disponibles.",
 ]
