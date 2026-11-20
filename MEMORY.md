@@ -23,11 +23,11 @@ preguntas de entrevista, ver `docs/DIARIO_TECNICO.md`; aquí va solo lo operativ
 | Bloque | Qué dejó | Commits |
 |---|---|---|
 | 1.1 | Esqueleto del repo, `pyproject.toml`, `.gitignore` (datos fuera de Git). | 7ec73ec |
-| 1.2 | `data/descargar_m5.py`: descarga de Kaggle y filtrado a CA_1 + FOODS/HOUSEHOLD/HOBBIES. | 3ce78d0, d090168 |
-| 1.2b | Auditoría: paquete `src/demandcast/`, ventas de `evaluation`, separación `raw/` e `interim/`, `kaggle` como extra opcional, Python 3.12 + `uv.lock`, revisor con terminal limitada. | 989ba6e, 95899fe, 48eb181, 1b498b8, 8144287 |
-| 1.3 | `sql/01-03` + `demandcast.features.cargar_duckdb`: carga en DuckDB, unpivot y `sales_daily` con recorte previo al lanzamiento. | 92713c1 |
-| 1.4 | `sql/04_ventas_eda.sql` (corte y `store_closed`), `sql/10-19` (10 consultas de análisis), `demandcast.features.consultas_analisis` y tests con mini-dataset. | 6dd3b69 |
-| 1.5 | `notebooks/01_exploracion.ipynb` (10 secciones + resumen, con salidas), grupo `notebooks` (jupyter, matplotlib), `nbclient` en dev y test `datos_reales` del notebook. Cierra la fase 1. | 9865308 |
+| 1.2 | `data/descargar_m5.py`: descarga de Kaggle y filtrado a CA_1 + FOODS/HOUSEHOLD/HOBBIES. | fecc1b1, 7172665 |
+| 1.2b | Auditoría: paquete `src/demandcast/`, ventas de `evaluation`, separación `raw/` e `interim/`, `kaggle` como extra opcional, Python 3.12 + `uv.lock`, revisor con terminal limitada. | f1a1ee4, b157c9b, 850c7f3, 7142462, c6251a8 |
+| 1.3 | `sql/01-03` + `demandcast.features.cargar_duckdb`: carga en DuckDB, unpivot y `sales_daily` con recorte previo al lanzamiento. | fbb5a69 |
+| 1.4 | `sql/04_ventas_eda.sql` (corte y `store_closed`), `sql/10-19` (10 consultas de análisis), `demandcast.features.consultas_analisis` y tests con mini-dataset. | 3b8bc41 |
+| 1.5 | `notebooks/01_exploracion.ipynb` (10 secciones + resumen, con salidas), grupo `notebooks` (jupyter, matplotlib), `nbclient` en dev y test `datos_reales` del notebook. Cierra la fase 1. | 26f4bee, aa76beb |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
