@@ -5,13 +5,13 @@ Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloq
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
 **Última actualización:** 2026-11-20, tras cerrar el bloque 2.5 y con él la **fase 2**.
-Siguiente paso: planificar la fase 3.
+Fase 3 planificada; tarea 3.1 encargada.
 
 ---
 
 ## 1. Estado actual
 
-- **Fases 1 y 2 CERRADAS** (1.1–1.5, 2.1–2.5). Siguiente: fase 3 (LightGBM y MLflow).
+- **Fases 1 y 2 CERRADAS** (1.1–1.5, 2.1–2.5). **Fase 3 en curso** (LightGBM y MLflow).
 - `data/demandcast.duckdb`: `sales_daily` (todo el periodo) y `sales_eda` (hasta el corte).
   Consultas de análisis `sql/10-19` y notebook `notebooks/01_exploracion.ipynb` (con salidas).
 - Fase 2 en código:
@@ -80,6 +80,18 @@ Siguiente paso: planificar la fase 3.
 - **Interfaz de previsión**: `predict(history, ids, origin, horizon=28) -> [id, date, forecast,
   is_fallback]`; `ids` = catálogo de la ventana (ids de los reales). LightGBM la reutilizará.
 
+**Fase 3** (aprobadas el 2026-11-20)
+- **Horizonte**: un solo modelo con **features de lag ≥ 28 días**; predice los 28 días de una vez
+  (sin recursión). Así la tabla de features no depende del origen y no puede haber fuga.
+- **Covariables futuras conocidas**: precio (y su cambio) y calendario/eventos/SNAP del día
+  predicho se pueden usar (la tienda los fija de antemano, como en M5).
+- **Tienda cerrada (D3)**: esos días no son filas de entrenamiento y en lags/medias móviles sus
+  ventas cuentan como NULL.
+- **Hiperparámetros fijos y razonables** (Tweedie, sin ajuste sobre W1-W4); ajuste fino solo si
+  sobra tiempo y en una ventana anterior a W1.
+- Por defecto del Arquitecto (sin objeción del usuario): modelo **global** único, objetivo
+  Tweedie, features en SQL (DuckDB), MLflow local en `mlruns/`.
+
 ## 4. Datos (cifras verificadas)
 
 - `sales_daily`: **4.788.267 filas**, 3.049 series (FOODS 1.437, HOUSEHOLD 1.047, HOBBIES 565),
@@ -133,9 +145,11 @@ Dos equipos: Mac Intel y PC con Windows 11; se sincronizan por GitHub (`git pull
 
 ## 7. Próximos pasos
 
-1. **Planificar la fase 3** (Arquitecto, con decisiones al usuario): features (lags, medias
-   móviles, precio, cambios de precio, calendario, eventos; respetar D3), modelo global LightGBM
-   con la interfaz de previsión, MLflow y comparación contra la media móvil 28 (0,748).
-   Añadir `lightgbm` (y `scikit-learn` si se usa su API) con `uv add`.
-2. **Fase 4**: el análisis de "en qué productos gana el naive estacional" debe hacerse por serie:
-   a nivel de grupo la media móvil 28 gana siempre.
+**Fase 3 (en curso)** — tareas en `docs/tareas/`:
+1. **3.1 Features en SQL**: `sql/05_features.sql` → tabla `features_daily` (encargada).
+2. **3.2 Modelo LightGBM** con la interfaz de previsión; reentreno por ventana (dependencia `lightgbm`).
+3. **3.3 MLflow y runner**: LightGBM en el runner y registro de parámetros, métricas e importancias.
+4. **3.4 Resultados**: informe LightGBM frente a la media móvil 28 (0,748).
+
+Fase 4: el análisis de "en qué productos gana el naive estacional" debe hacerse por serie (a nivel
+de grupo la media móvil 28 gana siempre).
