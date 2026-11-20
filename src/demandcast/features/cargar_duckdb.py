@@ -5,6 +5,7 @@ Uso: uv run python -m demandcast.features.cargar_duckdb
 
 import logging
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 import duckdb
@@ -13,7 +14,15 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_SQL_DIR = PROJECT_ROOT / "sql"
 DEFAULT_DB_PATH = PROJECT_ROOT / "data" / "demandcast.duckdb"
 # Solo las consultas de construcción de tablas; las de análisis se numeran a partir de 10.
-PIPELINE_QUERIES = ("01_cargar_tablas.sql", "02_ventas_largo.sql", "03_ventas_diarias.sql")
+PIPELINE_QUERIES = (
+    "01_cargar_tablas.sql",
+    "02_ventas_largo.sql",
+    "03_ventas_diarias.sql",
+    "04_ventas_eda.sql",
+)
+# Último día que se mira al explorar (d_1829). Los 112 días siguientes son las 4 ventanas
+# de backtesting de 28 días (decisión aprobada el 2026-11-20).
+EDA_CUTOFF = date(2016, 1, 31)
 
 
 @dataclass(frozen=True)
@@ -48,6 +57,7 @@ def run_pipeline(
     con: duckdb.DuckDBPyConnection,
     sources: SourcePaths,
     sql_dir: Path = DEFAULT_SQL_DIR,
+    eda_cutoff: date = EDA_CUTOFF,
 ) -> None:
     """Ejecuta las consultas del pipeline sobre una conexión abierta.
 
@@ -60,6 +70,7 @@ def run_pipeline(
     con.execute("SET VARIABLE sales_path = ?", [str(sources.sales)])
     con.execute("SET VARIABLE prices_path = ?", [str(sources.prices)])
     con.execute("SET VARIABLE calendar_path = ?", [str(sources.calendar)])
+    con.execute("SET VARIABLE eda_cutoff = ?::DATE", [eda_cutoff])
 
     for filename in PIPELINE_QUERIES:
         logging.info("Ejecutando %s.", filename)
@@ -83,6 +94,16 @@ def log_summary(con: duckdb.DuckDBPyConnection) -> None:
         "Recorte previo al lanzamiento: %d filas eliminadas (%.1f %%).",
         trimmed,
         100 * trimmed / long_rows,
+    )
+    [(eda_rows, eda_last_date, closed_days)] = con.sql(
+        "SELECT COUNT(*), MAX(date), COUNT(DISTINCT date) FILTER (WHERE store_closed) "
+        "FROM sales_eda"
+    ).fetchall()
+    logging.info(
+        "sales_eda: %d filas hasta %s, %d días de tienda cerrada.",
+        eda_rows,
+        eda_last_date,
+        closed_days,
     )
 
 
