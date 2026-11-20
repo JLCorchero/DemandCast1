@@ -30,6 +30,8 @@ from datetime import date, timedelta
 import duckdb
 import pandas as pd
 
+from demandcast.evaluation.fechas import normalize_dates
+
 # Horizonte de predicción aprobado: 28 días por ventana.
 HORIZON_DAYS = 28
 
@@ -181,27 +183,16 @@ def _validate_columns(columns: Sequence[str]) -> tuple[str, ...]:
       puntos y coma. Una columna que no exista en sales_daily la rechaza
       DuckDB con un error que la nombra: ruido claro sin consulta extra.
     """
-    columnas = tuple(columns)
-    faltan = [columna for columna in ("id", "date", "sales") if columna not in columnas]
-    if faltan:
-        raise ValueError(f"columns debe incluir {faltan}: son el contrato del split.")
-    invalidas = [columna for columna in columnas if not columna.isidentifier()]
-    if invalidas:
-        raise ValueError(f"columns tiene nombres que no son identificadores: {invalidas}.")
-    if len(set(columnas)) != len(columnas):
-        raise ValueError(f"columns tiene nombres duplicados: {columnas}.")
-    return columnas
-
-
-def _dates_datetime64(df: pd.DataFrame) -> pd.DataFrame:
-    """El DataFrame con date como datetime64[ns]: el tipo único de las salidas.
-
-    DuckDB .df() devuelve datetime64[us] (según versión) y pandas 3 rompe el
-    merge entre tipos de fecha distintos, así que la resolución se fija aquí.
-    metricas normaliza igual antes de su join: la defensa sigue ahí por si un
-    DataFrame llega de otra fuente.
-    """
-    return df.assign(date=pd.to_datetime(df["date"]).astype("datetime64[ns]"))
+    names = tuple(columns)
+    missing = [name for name in ("id", "date", "sales") if name not in names]
+    if missing:
+        raise ValueError(f"columns debe incluir {missing}: son el contrato del split.")
+    invalid = [name for name in names if not name.isidentifier()]
+    if invalid:
+        raise ValueError(f"columns tiene nombres que no son identificadores: {invalid}.")
+    if len(set(names)) != len(names):
+        raise ValueError(f"columns tiene nombres duplicados: {names}.")
+    return names
 
 
 def _split_by_origin(
@@ -219,18 +210,17 @@ def _split_by_origin(
     desalinearía este corte por fechas. La entrada pública es split_window,
     que resuelve y valida la ventana antes de llegar aquí.
     """
-    columnas = _validate_columns(columns)
-    seleccion = ", ".join(columnas)
+    selection = ", ".join(_validate_columns(columns))
     horizon_end = origin + timedelta(days=HORIZON_DAYS)
     # Orden determinista (id, date) para inspeccionar y comparar splits.
     history = con.execute(
-        f"SELECT {seleccion} FROM sales_daily WHERE date <= ? ORDER BY id, date", [origin]
+        f"SELECT {selection} FROM sales_daily WHERE date <= ? ORDER BY id, date", [origin]
     ).df()
     actuals = con.execute(
-        f"SELECT {seleccion} FROM sales_daily WHERE date > ? AND date <= ? ORDER BY id, date",
+        f"SELECT {selection} FROM sales_daily WHERE date > ? AND date <= ? ORDER BY id, date",
         [origin, horizon_end],
     ).df()
-    return _dates_datetime64(history), _dates_datetime64(actuals)
+    return normalize_dates(history), normalize_dates(actuals)
 
 
 def split_window(

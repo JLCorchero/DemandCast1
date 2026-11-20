@@ -305,7 +305,7 @@ def test_post_launch_zero_sales_days_pass_through_the_split(
 def test_split_brings_the_minimum_columns_by_default(con: duckdb.DuckDBPyConnection) -> None:
     """Por defecto el split trae solo el mínimo: con la base real, la historia de
     W4 con las 19 columnas de sales_daily ocupa ~2,7 GB. cat_id y dept_id viajan
-    en el mínimo porque metricas_por_grupo los lee de los reales."""
+    en el mínimo porque metrics_by_group los lee de los reales."""
     history, actuals = split_window(con, BACKTEST_WINDOWS[0])
 
     assert list(history.columns) == list(MINIMUM_COLUMNS)
