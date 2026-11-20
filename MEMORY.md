@@ -5,7 +5,7 @@ Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloq
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
 **Última actualización:** 2026-11-20, tras cerrar el bloque 2.5 y con él la **fase 2**.
-Fase 3 planificada; tarea 3.1 encargada.
+Fase 3 en curso: 3.1 cerrada; 3.2 encargada.
 
 ---
 
@@ -22,7 +22,7 @@ Fase 3 planificada; tarea 3.1 encargada.
   - `evaluation.ejecutar_backtesting`: runner; resultados en
     `data/interim/backtesting/{predictions,metrics}.parquet` (fuera de Git).
   - `evaluation.informe_baselines`: genera `docs/resultados/baselines.md` (commiteado).
-- ruff check + ruff format --check limpios; pytest en verde: **128 tests** (los `datos_reales`
+- ruff check + ruff format --check limpios; pytest en verde: **144 tests** (los `datos_reales`
   se omiten si no hay base).
 - **Resultados de los baselines** (`docs/resultados/baselines.md`), media de las 4 WAPE:
   media móvil 28 **0,748** · naive estacional 7 0,875 · naive 1,034. La media móvil gana en las
@@ -43,6 +43,7 @@ Fase 3 planificada; tarea 3.1 encargada.
 | 2.2 | `evaluation.metricas` y `evaluation.fechas` (métricas estrictas). | 737caa3, aca9845 |
 | 2.3 | `models.baselines` con interfaz común y fallback D2. | 181194a |
 | 2.4 | `sql/20` y `evaluation.ejecutar_backtesting` (parquet, resumen D4). | a91b9d8, ef24746 |
+| 3.1 | `sql/05_features.sql` → `features_daily` (lags ≥ 28, medias y desviación sobre el lag 28, precio, calendario, antigüedad, `store_closed`). | c6e2eba, 2c1ec42 |
 | 2.5 | `evaluation.informe_baselines` y `docs/resultados/baselines.md`. Cierra la fase 2. Primera tarea del flujo Arquitecto/Ejecutor (`docs/tareas/2.5.md`). | e9cc7eb, 06f8872 |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
@@ -108,7 +109,7 @@ Fase 3 planificada; tarea 3.1 encargada.
 uv sync --all-extras                                         # .venv con Python 3.12
 uv run kaggle auth login                                     # OAuth de Kaggle (una vez por equipo)
 uv run python data/descargar_m5.py                           # descarga y filtra
-uv run python -m demandcast.features.cargar_duckdb           # construye la base (~20 s)
+uv run python -m demandcast.features.cargar_duckdb           # construye la base con features (~35 s; 449 MB)
 uv run python -m demandcast.features.consultas_analisis      # 10 consultas de análisis
 uv run python -m demandcast.evaluation.ejecutar_backtesting  # backtesting de baselines (~30 s)
 uv run python -m demandcast.evaluation.informe_baselines     # regenera docs/resultados/baselines.md
@@ -139,6 +140,13 @@ Dos equipos: Mac Intel y PC con Windows 11; se sincronizan por GitHub (`git pull
 - **DuckDB 2.0**: sin `fetchone()` en relaciones (usar `fetchall()`); en notebooks,
   `SET enable_progress_bar = false`.
 - `kaggle` es un extra opcional que se importa dentro de `create_kaggle_api()`.
+- **`features_daily`** (`sql/05`, la construye `cargar_duckdb`): misma clave y filas que
+  `sales_daily` (4.788.267). Features: `wday, month, year, day_of_month, week_of_year, snap_ca,
+  event_name_1, event_type_1, is_event, sell_price, price_change_pct` (%, vs semana Walmart
+  anterior), `price_rel_max, days_since_launch, lag_28/35/42/49/56, rmean_7/28/56_lag28,
+  rstd_28_lag28`. Ventanas por fecha (`RANGE`); días cerrados = NULL; NULL al inicio de la serie.
+  **`sales` es el objetivo y `store_closed` solo filtra filas de entrenamiento: ninguno es feature**
+  (`store_closed` usa información del propio día).
 - Mini-dataset de los tests en `tests/mini_dataset.py`.
 - **LightGBM en el Mac Intel** necesita `libomp` de MacPorts (ya instalado). En Windows y Linux
   no hace falta.
@@ -146,8 +154,8 @@ Dos equipos: Mac Intel y PC con Windows 11; se sincronizan por GitHub (`git pull
 ## 7. Próximos pasos
 
 **Fase 3 (en curso)** — tareas en `docs/tareas/`:
-1. **3.1 Features en SQL**: `sql/05_features.sql` → tabla `features_daily` (encargada).
-2. **3.2 Modelo LightGBM** con la interfaz de previsión; reentreno por ventana (dependencia `lightgbm`).
+1. ~~3.1 Features en SQL~~ (cerrada).
+2. **3.2 Modelo LightGBM** con la interfaz de previsión; reentreno por ventana (encargada).
 3. **3.3 MLflow y runner**: LightGBM en el runner y registro de parámetros, métricas e importancias.
 4. **3.4 Resultados**: informe LightGBM frente a la media móvil 28 (0,748).
 
