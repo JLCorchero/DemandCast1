@@ -4,19 +4,22 @@ Documento de traspaso para que cualquier modelo o persona retome el proyecto sin
 Se actualiza al cerrar cada bloque (regla en `AGENTS.md`). Para el detalle de cada pieza y las
 preguntas de entrevista, ver `docs/DIARIO_TECNICO.md`; aquí va solo lo operativo.
 
-**Última actualización:** 2026-11-20, tras el bloque 1.5 (cierre de la fase 1).
+**Última actualización:** 2026-11-20, tras el bloque 2.1 (fase 2 en curso).
 
 ---
 
 ## 1. Estado actual
 
-- **Fase 1 (datos y SQL) CERRADA.** Bloques cerrados: 1.1, 1.2, 1.2b, 1.3, 1.4 y 1.5.
+- **Fase 1 CERRADA** (1.1–1.5). **Fase 2 (baselines y backtesting) en curso**: bloque 2.1 cerrado.
 - `data/demandcast.duckdb` tiene `sales_daily` (todo el periodo) y `sales_eda` (hasta el corte),
   las 10 consultas `sql/10_*`–`19_*` funcionan sobre la base real y
   `notebooks/01_exploracion.ipynb` las ejecuta y grafica (commiteado con salidas, se ve en GitHub).
-- ruff limpio y pytest en verde: 32 tests, incluidos 4 `datos_reales` que se omiten si no hay
-  datos (el del notebook tarda ~25 s porque lo ejecuta entero en memoria con nbclient).
-- **Siguiente paso:** fase 2, baselines y esqueleto de backtesting (ver sección 6).
+- `demandcast.evaluation.backtesting`: 4 ventanas como constantes, fechas derivadas del
+  calendario con validación de tramo completo, y splits historia/reales sin fuga (verificado
+  contra la base real).
+- ruff check + ruff format --check limpios y pytest en verde: **55 tests**, incluidos 5
+  `datos_reales` que se omiten si no hay datos (el del notebook tarda ~25 s).
+- **Siguiente paso:** bloque 2.2, métricas WAPE/MAE/RMSE globales y por grupo (ver sección 6).
 
 ## 2. Bloques cerrados
 
@@ -28,6 +31,7 @@ preguntas de entrevista, ver `docs/DIARIO_TECNICO.md`; aquí va solo lo operativ
 | 1.3 | `sql/01-03` + `demandcast.features.cargar_duckdb`: carga en DuckDB, unpivot y `sales_daily` con recorte previo al lanzamiento. | fbb5a69 |
 | 1.4 | `sql/04_ventas_eda.sql` (corte y `store_closed`), `sql/10-19` (10 consultas de análisis), `demandcast.features.consultas_analisis` y tests con mini-dataset. | 3b8bc41 |
 | 1.5 | `notebooks/01_exploracion.ipynb` (10 secciones + resumen, con salidas), grupo `notebooks` (jupyter, matplotlib), `nbclient` en dev y test `datos_reales` del notebook. Cierra la fase 1. | 26f4bee, aa76beb |
+| 2.1 | `demandcast.evaluation.backtesting`: ventanas W1-W4, `resolve_window_dates` (valida tramo completo de 29 días), `split_window`/`split_by_origin` (historia ≤ origen, reales 28 días). 22 tests con mini-dataset y base real. | 8f95542, 3dd2eeb |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -49,6 +53,12 @@ preguntas de entrevista, ver `docs/DIARIO_TECNICO.md`; aquí va solo lo operativ
 | 2026-11-20 | **D2**: notebook commiteado **con salidas** (tablas `head()` si son largas, sin datos sensibles). |
 | 2026-11-20 | **D3**: test `datos_reales` que ejecuta el notebook en memoria con `nbclient`, skip sin DB. |
 | 2026-11-20 | **Diario técnico personal**: `docs/DIARIO_TECNICO.md` en `.gitignore`, solo en local. Ya eliminado también del historial de Git (git filter-repo + push forzado, 2026-11-20). |
+| 2026-11-20 | **Fase 2 D1**: media móvil de **28 días** (un solo baseline; MA7 descartada por solaparse con el naive estacional). |
+| 2026-11-20 | **Fase 2 D2**: series sin historia suficiente → media de los días disponibles, 0 si no hay ninguno; marcadas en resultados y WAPE con/sin ellas. El split no rellena ni filtra: el fallback es de los baselines. |
+| 2026-11-20 | **Fase 2 D3**: los 5 días de tienda cerrada (25/12 de 2011-2015) no caen en ventanas ni en la historia de 28 días (verificado). Sin tratamiento en fase 2; anotar para fase 3 (lags ≥ 56 en W1 alcanzan el 25/12/2015). |
+| 2026-11-20 | **Fase 2 D4**: WAPE por ventana (todas las series × días) y **media de las 4 WAPE** como cifra principal, no la combinada. |
+| 2026-11-20 | **Fase 2 D5**: predicciones y métricas en **parquet escrito con DuckDB** (COPY, sin pyarrow) en `data/interim/backtesting/`. MLflow entra en fase 3. |
+| 2026-11-20 | **Fase 2 D6**: métricas solo sobre (id, fecha) con real observado (join inner). La serie lanzada a mitad de horizonte (FOODS_3_595 en W1, 16 días) queda marcada; sin ceros pre-lanzamiento inventados ni exclusiones. |
 
 ## 4. Datos (cifras verificadas)
 
@@ -78,6 +88,11 @@ preguntas de entrevista, ver `docs/DIARIO_TECNICO.md`; aquí va solo lo operativ
   domingo +28,6 % en FOODS y +34,1 % en HOUSEHOLD, pero solo **+10,4 % en HOBBIES**.
 - Precio: 60,27-74,23 % de las series cambian de precio (mediana del cambio 6,44-7,76 %;
   3.558 subidas vs 2.372 bajadas). 1.844 series lanzadas tras el primer día; 31 con < 365 días.
+- Splits del backtesting (verificados por el revisor contra la base real):
+  - W1: historia 4.446.791 filas / 3.048 series (= `sales_eda`); reales 85.360 / 3.049 / 28 fechas.
+    Única serie nueva: `FOODS_3_595_CA_1_evaluation`, lanzada 2016-02-13, 16 días de reales.
+  - W2-W4: reales 85.372 = 3.049 × 28. Historias 4.532.151 / 4.617.523 / 4.702.895; tras W4,
+    total `sales_daily` = 4.788.267. Cada historia = la anterior + sus reales (expansiva exacta).
 
 ## 5. Entorno y comandos
 
@@ -118,15 +133,25 @@ construyen tablas, 10+ son de análisis) · `src/demandcast/{features,models,eva
   cualquier notebook nuevo que use DuckDB.
 - El notebook resuelve la raíz del repo subiendo directorios (nbconvert ejecuta con cwd en
   `notebooks/`). No usar rutas absolutas de la máquina.
+- Backtesting: `split_by_origin` acepta cualquier fecha (primitiva genérica); el runner del
+  bloque 2.4 debe usar exclusivamente `BACKTEST_WINDOWS` vía `split_window`. Los días d de M5
+  son consecutivos por fecha (convención nativa, verificada contra `raw_calendar`);
+  `resolve_window_dates` valida los 29 días del tramo y nombra los que falten.
 
 ## 6. Próximos pasos (propuesta, pendiente de aprobación)
 
-- **Fase 2: baselines y esqueleto de backtesting.** Naive, naive estacional de 7 días y
-  media móvil, con las 4 ventanas aprobadas (d_1830-1857, 1858-1885, 1886-1913, 1914-1941)
-  y origen móvil. Métricas: WAPE, MAE, RMSE (MAPE descartado por la intermitencia).
-  Cosas a tener en cuenta que salen de la EDA: las 3 series con < 56 días de historia
-  (necesitan fallback), las 337 que acaban con ≥ 28 días sin ventas (el naive puede ganar
-  ahí; analizar en fase 4) y los 5 días de tienda cerrada (`store_closed`, tratarlos aparte).
-  El organizador dividirá la fase en bloques y consultará las decisiones antes de implementar.
+- **Fase 2, bloques restantes** (decisiones D1-D6 ya aprobadas, ver sección 3):
+  - **2.2 Métricas**: `demandcast.evaluation.metricas` con WAPE (Σ|e|/Σy), MAE y RMSE,
+    globales y por grupo (cat_id, dept_id, clase ADI/CV² de la consulta 16). Tests con cifras
+    a mano, caso Σy=0, y join por días observados (D6). Cobertura y coste en €: fase 4.
+  - **2.3 Baselines**: naive, naive estacional 7, media móvil 28 (D1), interfaz común
+    `predict(history, horizon=28) -> DataFrame[id, date, forecast]` que reutilizará LightGBM.
+    Fallback D2 para series sin historia, con marca en los resultados.
+  - **2.4 Runner**: `python -m demandcast.evaluation.ejecutar_backtesting`, 4 ventanas × 3
+    baselines, predicciones y métricas en parquet vía DuckDB (D5) en `data/interim/backtesting/`,
+    tabla WAPE/MAE/RMSE por modelo y ventana + media de las 4 WAPE (D4). Test de integración.
+  - **2.5 Resultados**: tabla final en MEMORY.md y diario (por modelo, ventana, categoría y
+    clase ADI/CV²). Solo describir; el análisis de cuándo gana el naive estacional es fase 4.
 - Al empezar la fase 3: añadir `lightgbm` (y `scikit-learn` si se usa su API sklearn) con
-  `uv add` y comprobar `import lightgbm` en el `.venv` del proyecto.
+  `uv add` y comprobar `import lightgbm` en el `.venv` del proyecto. Recordar D3: los lags
+  ≥ 56 días en W1 alcanzan días de tienda cerrada (25/12/2015).
