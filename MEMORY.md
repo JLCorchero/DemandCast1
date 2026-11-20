@@ -4,8 +4,8 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-20, tras cerrar el bloque 3.4 (LightGBM directo).
-Fase 3 en curso: 3.1-3.4 cerradas; 3.5 encargada.
+**Última actualización:** 2026-11-20, tras cerrar el bloque 3.5 (MLflow y LightGBM en el runner).
+Fase 3 en curso: 3.1-3.5 cerradas; falta la 3.6 (informe de resultados).
 
 ---
 
@@ -22,7 +22,7 @@ Fase 3 en curso: 3.1-3.4 cerradas; 3.5 encargada.
   - `evaluation.ejecutar_backtesting`: runner; resultados en
     `data/interim/backtesting/{predictions,metrics}.parquet` (fuera de Git).
   - `evaluation.informe_baselines`: genera `docs/resultados/baselines.md` (commiteado).
-- ruff check + ruff format --check limpios; pytest en verde: **202 tests** (los `datos_reales`
+- ruff check + ruff format --check limpios; pytest en verde: **223 tests** (los `datos_reales`
   se omiten si no hay base).
 - **Resultados de los baselines** (`docs/resultados/baselines.md`), media de las 4 WAPE:
   media móvil 28 **0,748** · naive estacional 7 0,875 · naive 1,034. La media móvil gana en las
@@ -47,6 +47,7 @@ Fase 3 en curso: 3.1-3.4 cerradas; 3.5 encargada.
 | 3.2 | `models.lightgbm_model.LightGBMForecaster` (lags ≥ 28, Tweedie, reentreno por origen). W1: WAPE 0,761, **no bate** a la media móvil 28 (0,747). | 60bafd9, 4ed74fc |
 | 3.3 | `sql/21_features_origen.sql` + `features.features_origen` (`build_origin_dataset`, `training_origins`): filas (origen, serie, h) con features hasta el origen. W1 + 52 orígenes: 4,5 M filas, 14 s, 721 MB. Reabierta: tests de no-fuga multi-origen y cifras a mano del origen 42 (verificados con mutaciones). | 8f068e2, 94487c2, 2733ffc, c23da92 |
 | 3.4 | `models.lightgbm_direct.LightGBMDirectForecaster` (`lightgbm_direct`): reentreno por origen con 52 orígenes de `build_origin_dataset`, `h` como feature; `lightgbm_model` pasa a `name = "lightgbm_lag28"`. **W1: WAPE 0,735, bate a la media móvil 28 (0,747) en las 4 semanas**; gana en el 52 % de las series. | 14223c8, 8d74001 |
+| 3.5 | `evaluation.registro_mlflow` (MLflow local, un run por modelo) y runner con los 5 modelos (`--models`, `--no-mlflow`, fusión de parquet); `informe_baselines` filtra a los baselines. **Media de las 4 WAPE: `lightgbm_direct` 0,725 · `lightgbm_lag28` 0,743 · media móvil 28 0,748** (el directo gana en W1-W4). | 15ab0b8, d61d9aa, 746b85a, 5a9b046 |
 | 2.5 | `evaluation.informe_baselines` y `docs/resultados/baselines.md`. Cierra la fase 2. Primera tarea del flujo Arquitecto/Ejecutor (`docs/tareas/2.5.md`). | e9cc7eb, 06f8872 |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
@@ -77,7 +78,7 @@ Fase 3 en curso: 3.1-3.4 cerradas; 3.5 encargada.
 - **D3**: los 5 días de tienda cerrada (25/12) no afectan a la fase 2. **Para la fase 3**: los
   alcanzan los lags ≥ 56 y las medias móviles sobre el lag 28 en W1.
 - **D4**: cifra principal = **media de las 4 WAPE** por ventana, no la WAPE combinada.
-- **D5**: resultados en parquet escrito con DuckDB (`COPY`, sin pyarrow). MLflow en la fase 3.
+- **D5**: resultados en parquet escrito con DuckDB (`COPY`, sin pyarrow). MLflow desde la 3.5.
 - **D6 (asimétrica)**: solo se evalúan los días con real, pero **todo real debe tener
   predicción**; si falta o hay NaN → `ValueError`.
 - **D7**: mapeo id → clase ADI/CV² con `sql/20` (misma fórmula que la 16).
@@ -119,7 +120,9 @@ uv run kaggle auth login                                     # OAuth de Kaggle (
 uv run python data/descargar_m5.py                           # descarga y filtra
 uv run python -m demandcast.features.cargar_duckdb           # construye la base con features (~35 s; 449 MB)
 uv run python -m demandcast.features.consultas_analisis      # 10 consultas de análisis
-uv run python -m demandcast.evaluation.ejecutar_backtesting  # backtesting de baselines (~30 s)
+uv run python -m demandcast.evaluation.ejecutar_backtesting  # 5 modelos × 4 ventanas + MLflow (~14 min)
+#   --models naive lightgbm_direct ...  relanza solo esos (fusiona los parquet) · --no-mlflow
+uv run mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db  # ver los runs
 uv run python -m demandcast.evaluation.informe_baselines     # regenera docs/resultados/baselines.md
 uv run ruff check . && uv run ruff format --check . && uv run pytest
 ```
@@ -167,6 +170,12 @@ Dos equipos: Mac Intel y PC con Windows 11; se sincronizan por GitHub (`git pull
   solo, el filtro `date <= MAX(origen)` de `sql/21` oculta el futuro y el test no puede fallar. En la
   revisión, verificar con mutaciones (meter una fuga en el SQL y ver que algún test falla).
 - Mini-dataset de los tests en `tests/mini_dataset.py`.
+- **MLflow** (extra `experimentos`, 3.18): backend SQLite en `mlruns/mlflow.db`, artefactos en
+  `mlruns/artifacts` (fuera de Git). Se importa solo dentro de `registro_mlflow`. Un run por modelo
+  y ejecución: métricas por ventana (`wape_W1`...), medias D4 (`wape_mean`,
+  `wape_mean_without_fallback`), filas/tiempos de entrenamiento, `feature_importance.csv`,
+  `metrics.csv`, tags `git_commit`/`git_dirty`. El registro va después de guardar los parquet.
+  `cryptography<49` fijado en el extra: la 49+ no tiene rueda para Mac Intel.
 - **LightGBM en el Mac Intel** necesita `libomp` de MacPorts (ya instalado). En Windows y Linux
   no hace falta.
 
@@ -176,8 +185,8 @@ Dos equipos: Mac Intel y PC con Windows 11; se sincronizan por GitHub (`git pull
 1. ~~3.1 Features en SQL~~ y ~~3.2 LightGBM con lags ≥ 28~~ (cerradas).
 2. ~~3.3 Features desde el origen~~ (cerrada).
 3. ~~3.4 LightGBM directo~~ (cerrada: W1 0,735 frente a 0,747).
-4. **3.5 MLflow y runner** (LightGBM directo y `lightgbm_lag28` en el runner; encargada).
-5. **3.6 Resultados**: informe frente a la media móvil 28 (0,748). Anotar que `item_id` es la 3.ª
+4. ~~3.5 MLflow y runner~~ (cerrada).
+5. **3.6 Resultados**: informe frente a la media móvil 28 (0,748), a partir de `metrics.parquet`. Anotar que `item_id` es la 3.ª
    feature por ganancia (posible memorización por serie) y que ambos infraprevén (Σŷ/Σy ≈ 0,94).
 
 Fase 4: el análisis de "en qué productos gana el naive estacional" debe hacerse por serie (a nivel
