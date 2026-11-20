@@ -3,7 +3,7 @@
 import duckdb
 import pandas as pd
 import pytest
-from test_backtesting import write_mini_dataset  # mini-dataset compartido con el split
+from mini_dataset import write_mini_dataset
 
 from demandcast.evaluation.backtesting import BACKTEST_WINDOWS, split_window
 from demandcast.evaluation.metricas import global_metrics

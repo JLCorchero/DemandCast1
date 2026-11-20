@@ -1,4 +1,4 @@
-"""Ejecuta las consultas de análisis de sql/ (numeradas desde 10) sobre la tabla sales_eda.
+"""Ejecuta las consultas de análisis de sql/ (numeradas del 10 al 19) sobre la tabla sales_eda.
 
 Uso: uv run python -m demandcast.features.consultas_analisis
 """
@@ -11,8 +11,10 @@ import pandas as pd
 
 from demandcast.features.cargar_duckdb import DEFAULT_DB_PATH, DEFAULT_SQL_DIR
 
-# Las consultas de construcción de tablas van del 01 al 09; las de análisis, del 10 al 99.
-ANALYSIS_PATTERN = "[1-9][0-9]_*.sql"
+# Las consultas de construcción de tablas van del 01 al 09; las de análisis, del 10 al 19.
+# Del 20 en adelante son auxiliares del backtesting (p. ej. 20_clase_por_serie) y no
+# se ejecutan aquí.
+ANALYSIS_PATTERN = "1[0-9]_*.sql"
 
 
 def list_analysis_queries(sql_dir: Path = DEFAULT_SQL_DIR) -> list[Path]:
