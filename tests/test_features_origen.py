@@ -8,8 +8,8 @@ es día de tienda cerrada):
 - N: nunca vende (0 todos los días).
 - L: lanzada el día 90 (ventas = 100 + n): con origen 80 no existe todavía.
 
-Orígenes de los tests: día 80 (ventanas limpias) y día 42 (el día 40 cae dentro de las ventanas
-y es el ancla del naive estacional para h = 5).
+Orígenes de los tests: día 80 (ventanas limpias), día 42 (el día 40 cae dentro de las ventanas
+y es el ancla del naive estacional para h = 5) y día 43 (Z, impar, vendió por última vez el 42).
 """
 
 import duckdb
@@ -27,6 +27,7 @@ from demandcast.features.features_origen import (
 N_DAYS = 120
 ORIGIN_DAY = 80
 CLOSED_WINDOW_ORIGIN_DAY = 42
+ODD_ORIGIN_DAY = 43
 LATE_LAUNCH_DAY = 90
 ORIGIN = pd.Timestamp(day(ORIGIN_DAY))
 SALES_FEATURES = [
@@ -89,14 +90,14 @@ def sales_of(series_id: str, n: int) -> int:
     raise AssertionError(f"Serie desconocida: {series_id}")
 
 
-def build_rows(sales_after_origin: int | None = None) -> list[dict]:
-    """Filas de sales_daily; con sales_after_origin, las ventas posteriores al día 80 valen eso."""
+def build_rows(sales_after_day: int | None = None, value: int = 999) -> list[dict]:
+    """Filas de sales_daily; con sales_after_day = d, A/B/Z/N venden value tras el día d."""
     rows = []
     for series_id in ("A", "B", "Z", "N"):
         for n in range(1, N_DAYS + 1):
             sales = sales_of(series_id, n)
-            if sales_after_origin is not None and n > ORIGIN_DAY:
-                sales = sales_after_origin
+            if sales_after_day is not None and n > sales_after_day:
+                sales = value
             rows.append(make_row(series_id, n, sales))
     for n in range(LATE_LAUNCH_DAY, N_DAYS + 1):
         rows.append(make_row("L", n, sales_of("L", n)))
@@ -120,8 +121,9 @@ def con() -> duckdb.DuckDBPyConnection:
 
 @pytest.fixture(scope="module")
 def dataset(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
-    """El conjunto con los dos orígenes de los tests (días 42 y 80), una sola construcción."""
-    return build_origin_dataset(con, [pd.Timestamp(day(CLOSED_WINDOW_ORIGIN_DAY)), ORIGIN])
+    """El conjunto con los orígenes de los tests (días 42, 43 y 80), una sola construcción."""
+    origins = [pd.Timestamp(day(d)) for d in (CLOSED_WINDOW_ORIGIN_DAY, ODD_ORIGIN_DAY, ORIGIN_DAY)]
+    return build_origin_dataset(con, origins)
 
 
 def at(dataset: pd.DataFrame, series_id: str, origin_day: int, h: int) -> pd.Series:
@@ -141,11 +143,13 @@ def at(dataset: pd.DataFrame, series_id: str, origin_day: int, h: int) -> pd.Ser
 def test_columns_and_rows(dataset: pd.DataFrame) -> None:
     """Columnas exactas del encargo y filas solo donde existe el día objetivo: con origen 80,
     A/B/Z/N tienen 28 filas y L (lanzada el día 90) solo h = 10..28; con origen 42, L aún no
-    existe (42 + 28 = 70 < 90): 4 × 28 + 19 = 131 filas del origen 80, 4 × 28 = 112 del 42."""
+    existe (42 + 28 = 70 < 90): 4 × 28 + 19 = 131 filas del origen 80, 4 × 28 = 112 del 42
+    (y del 43: 43 + 28 = 71 < 90)."""
     assert list(dataset.columns) == EXPECTED_COLUMNS
     by_origin = dataset.groupby("origin").size()
     assert by_origin[pd.Timestamp(day(ORIGIN_DAY))] == 131
     assert by_origin[pd.Timestamp(day(CLOSED_WINDOW_ORIGIN_DAY))] == 112
+    assert by_origin[pd.Timestamp(day(ODD_ORIGIN_DAY))] == 112
 
     late = dataset[dataset["id"] == "L"]
     assert sorted(late["h"].unique()) == list(range(10, 29))
@@ -275,6 +279,33 @@ def test_closed_days_are_ignored_by_the_means(dataset: pd.DataFrame) -> None:
     assert closed_anchor["same_wday_mean_4"] == pytest.approx(26.0)
 
 
+def test_remaining_features_by_hand_with_a_closed_day_in_the_windows(
+    dataset: pd.DataFrame,
+) -> None:
+    """Origen 42, con el día 40 (cerrado) dentro de todas las ventanas.
+    - A mean_56 (ventana parcial: días 1..42 sin el 40): suma 1..42 = 903, menos 40 = 863, con
+      41 días abiertos → 863/41 ≈ 21,0488 (con el 40 como cero serían 42 días: 20,5476).
+    - A std_28 (días 15..42 sin el 40, 27 valores): suma = 798 − 40 = 758; suma de cuadrados =
+      (25585 − 1015) − 1600 = 22970 (25585 = Σ n² de 1..42, 1015 = Σ n² de 1..14); varianza
+      muestral = (22970 − 758²/27)/26 = 1689,8519/26 ≈ 64,9943 → std ≈ 8,0619.
+    - Z zero_share_28 (días 15..42; impares = ceros, pares = 3): 14 impares y 14 pares, pero el
+      40 (par) está cerrado → 27 días observados y 14 ceros: 14/27 ≈ 0,5185 (contar el día
+      cerrado como cero daría 15/28 ≈ 0,5357).
+    - days_since_last_sale: Z vende el 42 (par) → 0 en el origen 42; en el origen 43 (impar,
+      vende 0) la última venta fue el día 42 → 1. A vende el propio origen → 0."""
+    a = at(dataset, "A", CLOSED_WINDOW_ORIGIN_DAY, 1)
+    z = at(dataset, "Z", CLOSED_WINDOW_ORIGIN_DAY, 1)
+
+    assert a["mean_56"] == pytest.approx(863 / 41, rel=1e-6)
+    assert a["std_28"] == pytest.approx(8.061904, rel=1e-6)
+    assert a["zero_share_28"] == pytest.approx(0.0)
+    assert z["zero_share_28"] == pytest.approx(14 / 27, rel=1e-6)
+    assert a["days_since_last_sale"] == 0.0
+    assert z["days_since_last_sale"] == 0.0
+    assert at(dataset, "Z", ODD_ORIGIN_DAY, 1)["last_sales"] == 0.0
+    assert at(dataset, "Z", ODD_ORIGIN_DAY, 1)["days_since_last_sale"] == 1.0
+
+
 # --- Series lanzadas después del origen -----------------------------------------------------
 
 
@@ -295,11 +326,13 @@ def test_a_series_launched_after_the_origin_has_null_sales_features(
 
 
 def test_sales_after_the_origin_never_change_the_sales_features(
-    con: duckdb.DuckDBPyConnection, dataset: pd.DataFrame
+    dataset: pd.DataFrame,
 ) -> None:
-    """Se cambian las ventas de TODAS las series posteriores al día 80 (a 999) y el bloque de
-    features de ventas del origen 80 no cambia; el objetivo sí (h = 1 de A pasa a 999)."""
-    altered_con = build_connection(build_rows(sales_after_origin=999))
+    """Origen 80 solo: se cambian las ventas de TODAS las series posteriores al día 80 (a 999)
+    y el bloque de features de ventas no cambia; el objetivo sí (h = 1 de A pasa a 999).
+    Ojo: aquí open_sales (<= MAX(origen)) ya no tiene futuro, así que no basta (ver el test
+    multi-origen)."""
+    altered_con = build_connection(build_rows(sales_after_day=ORIGIN_DAY))
 
     altered = build_origin_dataset(altered_con, [ORIGIN])
     before = dataset[dataset["origin"] == pd.Timestamp(day(ORIGIN_DAY))]
@@ -310,6 +343,34 @@ def test_sales_after_the_origin_never_change_the_sales_features(
     )
     assert at(altered, "A", ORIGIN_DAY, 1)["sales"] == 999.0
     assert at(before, "A", ORIGIN_DAY, 1)["sales"] == 81.0
+
+
+def test_future_sales_do_not_leak_when_building_several_origins(
+    dataset: pd.DataFrame,
+) -> None:
+    """Orígenes 42 y 80 a la vez (como en el entrenamiento real) sobre una base cuyas ventas
+    posteriores al día 42 valen 999: el filtro de fechas de sql/21 solo protege al último origen,
+    así que aquí el futuro del origen 42 (días 43..80+) sí existe en la base. Las 10 features de
+    ventas de las filas del origen 42 deben coincidir con las de la base original; el objetivo
+    sí cambia (h = 1 de A: 43 → 999)."""
+    altered_con = build_connection(build_rows(sales_after_day=CLOSED_WINDOW_ORIGIN_DAY))
+    early = pd.Timestamp(day(CLOSED_WINDOW_ORIGIN_DAY))
+
+    altered = build_origin_dataset(altered_con, [early, ORIGIN])
+    altered_early = altered[altered["origin"] == early]
+    before_early = dataset[dataset["origin"] == early]
+
+    assert len(altered_early) == len(before_early) == 112
+    pd.testing.assert_frame_equal(
+        altered_early[["id", "h", *SALES_FEATURES]]
+        .astype({f: "float64" for f in SALES_FEATURES})
+        .reset_index(drop=True),
+        before_early[["id", "h", *SALES_FEATURES]]
+        .astype({f: "float64" for f in SALES_FEATURES})
+        .reset_index(drop=True),
+    )
+    assert at(altered, "A", CLOSED_WINDOW_ORIGIN_DAY, 1)["sales"] == 999.0
+    assert at(before_early, "A", CLOSED_WINDOW_ORIGIN_DAY, 1)["sales"] == 43.0
 
 
 # --- training_origins ------------------------------------------------------------------------
@@ -372,7 +433,7 @@ def test_duplicate_or_empty_ids_are_rejected(con: duckdb.DuckDBPyConnection) -> 
         build_origin_dataset(con, [ORIGIN], ids=["A", "A"])
 
 
-def test_missing_features_daily_is_reported(tmp_path) -> None:
+def test_missing_features_daily_is_reported() -> None:
     """Sin features_daily, mensaje claro que remite al pipeline de carga."""
     empty = duckdb.connect()
 
