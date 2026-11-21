@@ -4,14 +4,15 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-20, tras cerrar el bloque 3.6 y con él la **fase 3**.
-Fase 4 por planificar (coste en €, intervalos, bootstrap, análisis del naive estacional).
+**Última actualización:** 2026-11-22, tras cerrar el bloque 4.1. Fase 4 en curso: 4.2 (coste en
+€) encargada; intervalos y bootstrap por decidir con el usuario.
 
 ---
 
 ## 1. Estado actual
 
-- **Fases 1, 2 y 3 CERRADAS** (1.1–1.5, 2.1–2.5, 3.1–3.6). Siguiente: **fase 4**.
+- **Fases 1, 2 y 3 CERRADAS** (1.1–1.5, 2.1–2.5, 3.1–3.6). **Fase 4 en curso**: 4.1 cerrada,
+  4.2 encargada (`docs/tareas/4.2.md`, pendiente de que la implemente el Ejecutor).
 - `data/demandcast.duckdb`: `sales_daily` (todo el periodo) y `sales_eda` (hasta el corte).
   Consultas de análisis `sql/10-19` y notebook `notebooks/01_exploracion.ipynb` (con salidas).
 - Fase 2 en código:
@@ -22,7 +23,8 @@ Fase 4 por planificar (coste en €, intervalos, bootstrap, análisis del naive 
   - `evaluation.ejecutar_backtesting`: runner; resultados en
     `data/interim/backtesting/{predictions,metrics}.parquet` (fuera de Git).
   - `evaluation.informe_baselines`: genera `docs/resultados/baselines.md` (commiteado).
-- ruff check + ruff format --check limpios; pytest en verde: **233 tests** (los `datos_reales`
+- `evaluation.analisis_naive_estacional` + `sql/22_perfil_series.sql` → `docs/resultados/naive_estacional.md`.
+- ruff check + ruff format --check limpios; pytest en verde: **242 tests** (los `datos_reales`
   se omiten si no hay base).
 - **Resultados de los baselines** (`docs/resultados/baselines.md`), media de las 4 WAPE:
   media móvil 28 **0,748** · naive estacional 7 0,875 · naive 1,034. La media móvil gana en las
@@ -49,6 +51,7 @@ Fase 4 por planificar (coste en €, intervalos, bootstrap, análisis del naive 
 | 3.4 | `models.lightgbm_direct.LightGBMDirectForecaster` (`lightgbm_direct`): reentreno por origen con 52 orígenes de `build_origin_dataset`, `h` como feature; `lightgbm_model` pasa a `name = "lightgbm_lag28"`. **W1: WAPE 0,735, bate a la media móvil 28 (0,747) en las 4 semanas**; gana en el 52 % de las series. | 14223c8, 8d74001 |
 | 3.5 | `evaluation.registro_mlflow` (MLflow local, un run por modelo) y runner con los 5 modelos (`--models`, `--no-mlflow`, fusión de parquet); `informe_baselines` filtra a los baselines. **Media de las 4 WAPE: `lightgbm_direct` 0,725 · `lightgbm_lag28` 0,743 · media móvil 28 0,748** (el directo gana en W1-W4). | 15ab0b8, d61d9aa, 746b85a, 5a9b046 |
 | 3.6 | `evaluation.informe_modelos` → `docs/resultados/modelos.md` (commiteado): 5 modelos, mejora frente a la media móvil, WAPE por semana, grupos, % de series ganadas, sesgo e importancias (de MLflow, `registro_mlflow.load_feature_importance`). Cierra la fase 3. | 31bad70, 8e267e9, b13d68f |
+| 4.1 | `sql/22_perfil_series.sql` (perfil por serie desde `sales_eda`: nivel, ceros, ε² semanal, tendencia) + `evaluation.analisis_naive_estacional` → `docs/resultados/naive_estacional.md`. El naive estacional gana en el 23 % de las series frente a la media móvil, **por los ceros** (el pronóstico 0 también gana en el 91,5 % de ellas), no por el patrón semanal; ahorra solo el 1,8 % del error. Correcciones de la revisión aplicadas por el Arquitecto. | 720ff51, 9d15c21, 193b7b6 |
 | 2.5 | `evaluation.informe_baselines` y `docs/resultados/baselines.md`. Cierra la fase 2. Primera tarea del flujo Arquitecto/Ejecutor (`docs/tareas/2.5.md`). | e9cc7eb, 06f8872 |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
@@ -170,6 +173,11 @@ https://github.com/JLCorchero/DemandCast1-diario.git docs/diario`.
   Comprueba siempre los días M5 contra `raw_calendar`.
 - **DuckDB 2.0**: sin `fetchone()` en relaciones (usar `fetchall()`); en notebooks,
   `SET enable_progress_bar = false`.
+- **Comparar errores acumulados** (sumas de floats) siempre con tolerancia (`TIE_TOLERANCE = 1e-6`
+  en `analisis_naive_estacional`): con `==` hay empates que dependen del orden de suma.
+- **Fuerza semanal = ε²**, no η² (η² tiene sesgo ≈ (k − 1)/(n − 1) sin patrón).
+- **Efecto de la mediana**: con error absoluto, prever 0 en series intermitentes "gana"; redondear la
+  media móvil baja su WAPE de 0,748 a 0,727. Tenerlo presente al interpretar mejoras (4.2, cuantiles).
 - `kaggle` es un extra opcional que se importa dentro de `create_kaggle_api()`.
 - **`features_daily`** (`sql/05`, la construye `cargar_duckdb`): misma clave y filas que
   `sales_daily` (4.788.267). Features: `wday, month, year, day_of_month, week_of_year, snap_ca,
@@ -207,8 +215,8 @@ las series: FOODS 59 %, HOUSEHOLD 52 %, HOBBIES 48 %). Sesgo medio Σŷ/Σy: dir
 0,969 (en W1 era 0,935: no hay infraprevisión sistemática). `item_id` es la 3.ª feature por gain
 (16,5 %): posible memorización por serie.
 
-**Fase 4 (en curso)**: 4.1 (naive estacional) y 4.2 (coste en €, decisiones C1-C4) encargadas.
-Pendientes de consultar al usuario:
+**Fase 4 (en curso)**: **4.1 cerrada** (2026-11-22). **Siguiente: el Ejecutor implementa la 4.2**
+(coste en €, C1-C4; encargo listo en `docs/tareas/4.2.md`). Pendientes de consultar al usuario:
 1. ~~Coste de negocio en €~~ → decidido (C1-C4). Aviso: con esos cocientes (3 en FOODS, ~12-13 en
    HOUSEHOLD/HOBBIES) el stock óptimo es un cuantil alto (≈ 0,75 / 0,92 / 0,93), no la media:
    enlaza con los intervalos/cuantiles.
@@ -216,5 +224,4 @@ Pendientes de consultar al usuario:
    métrica de cobertura.
 3. **Bootstrap** de la diferencia de error `lightgbm_direct` − media móvil 28 (por serie o por
    bloques de días; nº de remuestreos).
-4. **En qué series gana el naive estacional y por qué** (por serie: a nivel de grupo la media móvil
-   gana siempre).
+4. ~~En qué series gana el naive estacional~~ → hecho en la 4.1.
