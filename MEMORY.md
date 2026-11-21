@@ -117,6 +117,18 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
   - **C3 granularidad diaria**: coste = c_rotura × max(y − ŷ, 0) + c_sobra × max(ŷ − y, 0) por día
     y serie (reposición diaria; los errores no se compensan entre días). Solo días con real (D6).
   - **C4 sensibilidad**: repetir con varios cocientes rotura/sobra y ver si cambia el ranking.
+- **Intervalos y pedido (I1-I6, aprobadas el 2026-11-22; encargo `docs/tareas/4.3.md`)**:
+  - **I1 método**: LightGBM cuantílico (mismas features y orígenes que `lightgbm_direct`) +
+    reordenación de cuantiles + límites enteros (floor abajo, ceil arriba) + **calibración
+    conformal CQR por categoría** con las previsiones del origen anterior (O − 28; W0 = origen de
+    W1 − 28, solo para calibrar).
+  - **I2 niveles**: 80 % (0,10-0,90) y 95 % (0,025-0,975).
+  - **I3 métricas**: cobertura (extremos incluidos), ancho medio y pinball por cuantil; media de las
+    4 ventanas.
+  - **I4 pedido por cuantil** en el mismo bloque: τ_c = margen / (margen + tasa) (FOODS 0,75,
+    HOUSEHOLD 0,921, HOBBIES 0,930), coste C3 frente a la previsión de media.
+  - **I5** (del Arquitecto): baseline cuantil empírico de 56 días; sin MAPIE (CQR a mano).
+  - **I6**: sin ajuste de hiperparámetros ni CQR por h o por serie.
 
 ## 4. Datos (cifras verificadas)
 
@@ -220,8 +232,9 @@ las series: FOODS 59 %, HOUSEHOLD 52 %, HOBBIES 48 %). Sesgo medio Σŷ/Σy: dir
 1. ~~Coste de negocio en €~~ → decidido (C1-C4). Aviso: con esos cocientes (3 en FOODS, ~12-13 en
    HOUSEHOLD/HOBBIES) el stock óptimo es un cuantil alto (≈ 0,75 / 0,92 / 0,93), no la media:
    enlaza con los intervalos/cuantiles.
-2. **Intervalos de predicción**: LightGBM cuantílico o conformal (MAPIE); niveles (p. ej. 80/95 %);
-   métrica de cobertura.
+2. ~~Intervalos de predicción~~ → decidido (I1-I6); encargo 4.3 listo, se ejecuta tras aprobar la 4.2.
+   **Bloqueo de la 4.2 (2026-11-22)**: en el clon de Windows no hay `.venv`, `uv`, datos, base ni
+   `mlruns/` (duda en `docs/tareas/4.2.md`); hay que preparar el entorno antes de relanzarla.
 3. **Bootstrap** de la diferencia de error `lightgbm_direct` − media móvil 28 (por serie o por
    bloques de días; nº de remuestreos).
 4. ~~En qué series gana el naive estacional~~ → hecho en la 4.1.
