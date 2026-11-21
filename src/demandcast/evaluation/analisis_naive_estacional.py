@@ -31,6 +31,11 @@ CLASS_SQL_PATH = PROJECT_ROOT / "sql" / "20_clase_por_serie.sql"
 NAIVE_MODEL = "seasonal_naive_7"
 RIVALS = ("moving_average_28", "lightgbm_direct")
 PROFILE_FEATURES = ("mean_sales", "zero_share", "weekly_strength", "trend_ratio")
+# Los errores son sumas de previsiones float: dos errores iguales en aritmética exacta pueden
+# diferir en ~1e-14 según el orden de suma. Por debajo de esta tolerancia se consideran empate.
+TIE_TOLERANCE = 1e-6
+# Umbral para decir que el naive estacional "prevé casi siempre 0" en una serie.
+MOSTLY_ZERO_SHARE = 0.8
 PROFILE_LABELS = {
     "mean_sales": "Nivel de ventas (`mean_sales`)",
     "zero_share": "Proporción de ceros (`zero_share`)",
@@ -71,7 +76,10 @@ def series_comparison(con: duckdb.DuckDBPyConnection, rival: str) -> pd.DataFram
         """
         WITH errors AS (
             SELECT backtest_window, id, cat_id, dept_id, model,
-                   sum(abs(sales - forecast)) AS abs_error
+                   sum(abs(sales - forecast)) AS abs_error,
+                   sum(abs(sales)) AS zero_error,
+                   count(*) FILTER (WHERE forecast = 0) AS zero_forecasts,
+                   count(*) AS n_days
             FROM evaluated
             WHERE model IN (?, ?)
             GROUP BY ALL
@@ -79,7 +87,10 @@ def series_comparison(con: duckdb.DuckDBPyConnection, rival: str) -> pd.DataFram
         paired AS (
             SELECT backtest_window, id, cat_id, dept_id,
                    max(abs_error) FILTER (WHERE model = ?) AS naive_error,
-                   max(abs_error) FILTER (WHERE model = ?) AS rival_error
+                   max(abs_error) FILTER (WHERE model = ?) AS rival_error,
+                   max(zero_error) FILTER (WHERE model = ?) AS zero_error,
+                   max(zero_forecasts) FILTER (WHERE model = ?) AS naive_zero_forecasts,
+                   max(n_days) FILTER (WHERE model = ?) AS n_days
             FROM errors
             GROUP BY ALL
         ),
@@ -87,26 +98,44 @@ def series_comparison(con: duckdb.DuckDBPyConnection, rival: str) -> pd.DataFram
             SELECT id, cat_id, dept_id,
                    sum(naive_error) AS naive_error,
                    sum(rival_error) AS rival_error,
+                   sum(zero_error) AS zero_error,
+                   sum(naive_zero_forecasts) / sum(n_days) AS naive_zero_share,
                    count(*) AS n_windows,
-                   count(*) FILTER (WHERE naive_error < rival_error) AS windows_won
+                   count(*) FILTER (WHERE naive_error < rival_error - ?) AS windows_won
             FROM paired
             GROUP BY ALL
         )
         SELECT * FROM total ORDER BY id
         """,
-        [NAIVE_MODEL, rival, NAIVE_MODEL, rival],
+        [
+            NAIVE_MODEL,
+            rival,
+            NAIVE_MODEL,
+            rival,
+            NAIVE_MODEL,
+            NAIVE_MODEL,
+            NAIVE_MODEL,
+            TIE_TOLERANCE,
+        ],
     ).df()
     if result[["naive_error", "rival_error"]].isna().any().any():
         missing = result.loc[result[["naive_error", "rival_error"]].isna().any(axis=1), "id"]
         raise ValueError(f"Faltan errores para una comparación: {', '.join(missing)}")
     result["rival"] = rival
-    result["outcome"] = "pierde"
-    result.loc[result["naive_error"] < result["rival_error"], "outcome"] = "gana"
-    result.loc[result["naive_error"] == result["rival_error"], "outcome"] = "empate"
+    result["outcome"] = _compare(result["naive_error"], result["rival_error"])
     result["relative_gain"] = (
         (result["rival_error"] - result["naive_error"]) / result["rival_error"]
     ).where(result["rival_error"] != 0)
     return result
+
+
+def _compare(naive_error: pd.Series, rival_error: pd.Series) -> pd.Series:
+    """'gana' / 'empate' / 'pierde' del naive frente al rival, con tolerancia TIE_TOLERANCE."""
+    difference = naive_error - rival_error
+    outcome = pd.Series("empate", index=naive_error.index)
+    outcome[difference < -TIE_TOLERANCE] = "gana"
+    outcome[difference > TIE_TOLERANCE] = "pierde"
+    return outcome
 
 
 def all_series_comparisons(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
@@ -136,7 +165,9 @@ def _outcome_summary(comparison: pd.DataFrame) -> pd.DataFrame:
         ties = int((frame["outcome"] == "empate").sum())
         losses = int((frame["outcome"] == "pierde").sum())
         total_rival_error = frame["rival_error"].sum()
-        winning_rival_error = frame.loc[frame["outcome"] == "gana", "rival_error"].sum()
+        winners = frame[frame["outcome"] == "gana"]
+        winning_rival_error = winners["rival_error"].sum()
+        saved_error = (winners["rival_error"] - winners["naive_error"]).sum()
         rows.append(
             {
                 "rival": rival,
@@ -148,6 +179,9 @@ def _outcome_summary(comparison: pd.DataFrame) -> pd.DataFrame:
                     ((frame["outcome"] == "gana") & (frame["windows_won"] == 4)).sum()
                 ),
                 "rival_error_share": winning_rival_error / total_rival_error
+                if total_rival_error
+                else float("nan"),
+                "saved_error_share": saved_error / total_rival_error
                 if total_rival_error
                 else float("nan"),
             }
@@ -251,14 +285,66 @@ def winner_loser_medians(
     return pd.DataFrame(records), pd.DataFrame(sizes)
 
 
+def zero_diagnostic(comparison: pd.DataFrame) -> pd.DataFrame:
+    """Diagnóstico de los ceros por rival, en las series que gana y en las que pierde el naive.
+
+    Compara con el pronóstico constante 0 (error = Σ ventas reales): si en las series que gana
+    el naive también gana el 0, la ventaja viene de prever ceros, no del patrón semanal.
+    """
+    rows = []
+    for (rival, outcome), frame in comparison.groupby(["rival", "outcome"], sort=False):
+        if outcome == "empate":
+            continue
+        rows.append(
+            {
+                "rival": rival,
+                "outcome": outcome,
+                "n_series": len(frame),
+                "zero_beats_rival": (
+                    _compare(frame["zero_error"], frame["rival_error"]) == "gana"
+                ).mean(),
+                "zero_not_worse_than_naive": (
+                    _compare(frame["zero_error"], frame["naive_error"]) != "pierde"
+                ).mean(),
+                "median_naive_zero_share": frame["naive_zero_share"].median(),
+                "mostly_zero": (frame["naive_zero_share"] > MOSTLY_ZERO_SHARE).mean(),
+            }
+        )
+    order = {"gana": 0, "pierde": 1}
+    result = pd.DataFrame(rows)
+    result["rival_order"] = result["rival"].map(RIVALS.index)
+    result["outcome_order"] = result["outcome"].map(order)
+    return (
+        result.sort_values(["rival_order", "outcome_order"])
+        .drop(columns=["rival_order", "outcome_order"])
+        .reset_index(drop=True)
+    )
+
+
 def _percent(value: float) -> str:
-    """Porcentaje con coma decimal y tres cifras; n/d si no está definido."""
-    return f"{format_metric(value * 100)} %" if pd.notna(value) else "n/d"
+    """Porcentaje con coma decimal y un decimal; n/d si no está definido."""
+    return f"{value * 100:.1f}".replace(".", ",") + " %" if pd.notna(value) else "n/d"
+
+
+def _format_error(value: float) -> str:
+    """Error absoluto acumulado: un decimal y punto de millar (p. ej. 1.686,0)."""
+    if pd.isna(value):
+        return "n/d"
+    return f"{value:,.1f}".replace(",", "_").replace(".", ",").replace("_", ".")
 
 
 def _outcome_table(summary: pd.DataFrame) -> str:
     return markdown_table(
-        ["Rival", "Gana", "Empata", "Pierde", "% victorias", "Gana 4/4", "Cuota del error"],
+        [
+            "Rival",
+            "Gana",
+            "Empata",
+            "Pierde",
+            "% victorias",
+            "Gana 4/4",
+            "Cuota del error",
+            "Error ahorrado",
+        ],
         [
             [
                 row.rival,
@@ -268,6 +354,7 @@ def _outcome_table(summary: pd.DataFrame) -> str:
                 _percent(row.win_rate),
                 format_count(row.wins_all_windows),
                 _percent(row.rival_error_share),
+                _percent(row.saved_error_share),
             ]
             for row in summary.itertuples()
         ],
@@ -310,6 +397,33 @@ def _quintile_table(summary: pd.DataFrame, rival: str) -> str:
                 _percent(row.win_rate),
             ]
             for row in rows.itertuples()
+        ],
+    )
+
+
+def _zero_table(diagnostic: pd.DataFrame) -> str:
+    labels = {"gana": "Gana el naive", "pierde": "Pierde el naive"}
+    return markdown_table(
+        [
+            "Rival",
+            "Series",
+            "Grupo",
+            "El 0 bate al rival",
+            "El 0 no es peor que el naive",
+            "Mediana de días con previsión 0 del naive",
+            f"Naive con > {int(MOSTLY_ZERO_SHARE * 100)} % de días a 0",
+        ],
+        [
+            [
+                row.rival,
+                format_count(row.n_series),
+                labels[row.outcome],
+                _percent(row.zero_beats_rival),
+                _percent(row.zero_not_worse_than_naive),
+                _percent(row.median_naive_zero_share),
+                _percent(row.mostly_zero),
+            ]
+            for row in diagnostic.itertuples()
         ],
     )
 
@@ -373,10 +487,10 @@ def _top_series_table(comparison: pd.DataFrame, profile: pd.DataFrame) -> str:
                 format_metric(row.zero_share),
                 format_metric(row.weekly_strength),
                 format_metric(row.trend_ratio),
-                format_metric(row.naive_error),
-                format_metric(row.rival_error),
-                format_metric(row.direct_error),
-                format_metric(row.error_saved),
+                _format_error(row.naive_error),
+                _format_error(row.rival_error),
+                _format_error(row.direct_error),
+                _format_error(row.error_saved),
                 f"{int(row.windows_won)}/{int(row.n_windows)}",
                 f"{int(row.direct_windows_won)}/4",
             ]
@@ -385,60 +499,117 @@ def _top_series_table(comparison: pd.DataFrame, profile: pd.DataFrame) -> str:
     )
 
 
-def _best_row(frame: pd.DataFrame, minimum_series: int = 1) -> pd.Series:
-    """Fila con mayor tasa entre grupos que tienen muestra suficiente."""
-    eligible = frame[(frame["n_series"] >= minimum_series) & frame["win_rate"].notna()]
-    return eligible.sort_values(["win_rate", "n_series"], ascending=[False, False]).iloc[0]
+def _quintile_rate(quintiles: dict[str, pd.DataFrame], feature: str, rival: str, q: str) -> float:
+    """Tasa de victorias del naive en un quintil concreto de una característica del perfil."""
+    summary = quintiles[feature]
+    row = summary[summary["rival"].eq(rival) & summary["quintile"].eq(q)]
+    return float(row["win_rate"].iloc[0]) if not row.empty else float("nan")
+
+
+def _direction(low: float, high: float) -> str:
+    """'sube' / 'baja' / 'no cambia' al pasar del primer al último quintil."""
+    if pd.isna(low) or pd.isna(high) or abs(high - low) < 0.005:
+        return "no cambia"
+    return "sube" if high > low else "baja"
 
 
 def _conclusions(
     comparison: pd.DataFrame,
-    profile: pd.DataFrame,
-    group_summaries: dict[str, pd.DataFrame],
     quintiles: dict[str, pd.DataFrame],
+    diagnostic: pd.DataFrame,
 ) -> list[str]:
-    """Conclusiones estrictamente descriptivas y calculadas a partir de las tablas."""
+    """Conclusiones descriptivas generadas a partir de las tablas (sin cifras fijas)."""
     counts = _outcome_summary(comparison).set_index("rival")
     moving = counts.loc["moving_average_28"]
     direct = counts.loc["lightgbm_direct"]
+    ma, lg = "moving_average_28", "lightgbm_direct"
 
-    category = group_summaries["cat_id"]
-    category = category[category["rival"].eq("moving_average_28")]
-    best_group = _best_row(category)
-
-    profile_peaks = []
-    for feature, summary in quintiles.items():
-        rows = summary[
-            (summary["rival"] == "moving_average_28") & (summary["quintile"] != "Sin perfil")
-        ]
-        row = _best_row(rows)
-        profile_peaks.append((row.win_rate, feature, row.quintile))
-    peak_rate, feature, quintile = max(profile_peaks)
-    if direct.win_rate < moving.win_rate:
-        capture = (
-            "La tasa baja, lo que es compatible con que `lightgbm_direct` capture parte del patrón."
+    def rates(feature: str, rival: str) -> tuple[float, float]:
+        return (
+            _quintile_rate(quintiles, feature, rival, "Q1"),
+            _quintile_rate(quintiles, feature, rival, "Q5"),
         )
-    elif direct.win_rate > moving.win_rate:
-        capture = (
-            "La tasa sube; en este conjunto no hay evidencia descriptiva de que el modelo directo "
-            "capture mejor ese patrón que la media móvil."
+
+    sales_q1, sales_q5 = rates("mean_sales", ma)
+    zero_q1, zero_q5 = rates("zero_share", ma)
+    week_q1, week_q5 = rates("weekly_strength", ma)
+    week_lg_q5 = _quintile_rate(quintiles, "weekly_strength", lg, "Q5")
+    sales_lg_q5 = _quintile_rate(quintiles, "mean_sales", lg, "Q5")
+    diag = diagnostic.set_index(["rival", "outcome"])
+    win_ma = diag.loc[(ma, "gana")]
+    lose_ma = diag.loc[(ma, "pierde")]
+
+    win_lg = diag.loc[(lg, "gana")]
+
+    def more_or_less(value: float, reference: float, more: str, less: str, same: str) -> str:
+        if pd.isna(value) or pd.isna(reference) or abs(value - reference) < 0.0005:
+            return same
+        return more if value > reference else less
+
+    small_series = sales_q5 < sales_q1 and zero_q5 > zero_q1
+    where_text = (
+        "gana sobre todo en series de poca venta e intermitentes"
+        if small_series
+        else "no se concentra claramente en las series pequeñas o intermitentes"
+    )
+    if week_q5 < week_q1:
+        weekly_text = (
+            "La estacionalidad semanal **no** explica la ventaja: cuanto más fuerte es el patrón "
+            "semanal, menos gana"
         )
     else:
-        capture = "La tasa no cambia entre rivales."
+        weekly_text = "La ventaja no baja con la fuerza del patrón semanal"
+    zero_effect = win_ma.zero_beats_rival > 0.5
+    if zero_effect:
+        why_text = (
+            "El error absoluto premia prever la mediana, que en una serie intermitente es 0; la "
+            "media móvil prevé la media (> 0) y paga ese sesgo cada día sin venta. El naive "
+            "estacional gana sobre todo porque copia los ceros, no por el patrón semanal."
+        )
+    else:
+        why_text = (
+            "El pronóstico 0 no explica la mayoría de sus victorias: la ventaja tiene otro origen."
+        )
+    direct_series = more_or_less(direct.win_rate, moving.win_rate, "más", "menos", "las mismas")
+    direct_saved = more_or_less(
+        direct.saved_error_share, moving.saved_error_share, "más", "menos", "lo mismo"
+    )
+    strong_week = more_or_less(week_lg_q5, week_q5, "más", "menos", "igual")
+    big_series = more_or_less(sales_lg_q5, sales_q5, "más", "menos", "igual")
+    if strong_week == "menos" and big_series == "menos":
+        direct_text = (
+            "el modelo directo, que también prevé una media, sufre igual o más el efecto de los "
+            "ceros en las series intermitentes, pero recoge mejor que la media móvil el patrón "
+            "semanal y el nivel de las series grandes"
+        )
+    else:
+        direct_text = (
+            "no hay indicios de que el modelo directo recoja mejor que la media móvil el patrón "
+            "semanal de las series grandes"
+        )
 
     return [
-        f"- Frente a `moving_average_28`, la mayor tasa por categoría aparece en "
-        f"`{best_group.cat_id}` ({_percent(best_group.win_rate)}, "
-        f"{format_count(best_group.n_series)} series). Es una concentración descriptiva, no una "
-        "regla de selección.",
-        f"- En los perfiles, el máximo frente a la media móvil está en {quintile} de "
-        f"`{feature}` ({_percent(peak_rate)}). El desglose completo puede verse en "
-        "la sección anterior; los empates quedan fuera del denominador.",
-        f"- Las series donde gana al baseline representan {_percent(moving.rival_error_share)} del "
-        "error total de la media móvil, por lo que su ventaja no se debe evaluar solo por número "
-        "de series.",
-        f"- Frente a `lightgbm_direct` gana en {_percent(direct.win_rate)} de las series sin "
-        f"empate, frente a {_percent(moving.win_rate)} con la media móvil. {capture}",
+        f"- **Dónde gana.** Frente a la media móvil, el naive estacional {where_text}: su tasa "
+        f"de victorias {_direction(sales_q1, sales_q5)} de {_percent(sales_q1)} en el Q1 de "
+        f"`mean_sales` a {_percent(sales_q5)} en el Q5, y {_direction(zero_q1, zero_q5)} de "
+        f"{_percent(zero_q1)} a {_percent(zero_q5)} del Q1 al Q5 de `zero_share`. {weekly_text} "
+        f"({_percent(week_q1)} en el Q1 de `weekly_strength` y {_percent(week_q5)} en el Q5).",
+        f"- **Por qué gana.** En las series que gana a la media móvil, el pronóstico constante 0 "
+        f"también la bate en el {_percent(win_ma.zero_beats_rival)} y no es peor que el naive "
+        f"estacional en el {_percent(win_ma.zero_not_worse_than_naive)}; la mediana de días que el "
+        f"naive prevé 0 es {_percent(win_ma.median_naive_zero_share)} (frente a "
+        f"{_percent(lose_ma.median_naive_zero_share)} en las que pierde). {why_text}",
+        f"- **Cuánto pesa.** Esas series suponen el {_percent(moving.rival_error_share)} del error "
+        f"de la media móvil, y lo que el naive ahorra en ellas es el "
+        f"{_percent(moving.saved_error_share)} de ese error total.",
+        f"- **Frente a `lightgbm_direct`.** Gana en {direct_series} series "
+        f"({_percent(direct.win_rate)} frente a {_percent(moving.win_rate)}) y ahorra "
+        f"{direct_saved} ({_percent(direct.saved_error_share)} del error del rival frente a "
+        f"{_percent(moving.saved_error_share)}); en esas victorias el 0 bate a LightGBM en el "
+        f"{_percent(win_lg.zero_beats_rival)}. En cambio, en el Q5 de `weekly_strength` gana "
+        f"{strong_week} ({_percent(week_lg_q5)} frente a {_percent(week_q5)}) y en el Q5 de "
+        f"`mean_sales` {big_series} ({_percent(sales_lg_q5)} frente a {_percent(sales_q5)}): "
+        f"{direct_text}.",
         "- Todo el análisis es descriptivo. No se realizó bootstrap, intervalo, contraste "
         "estadístico ni selector por serie; tampoco prueba causalidad.",
     ]
@@ -460,6 +631,7 @@ def build_report(
         ("demand_class", "Clase", "Clase de demanda (`demand_class`)"),
     )
     group_summaries = {column: _group_summary(enriched, column) for column, _, _ in group_specs}
+    diagnostic = zero_diagnostic(comparison)
     quintiles = {
         feature: quintile_summary(comparison, profile, feature) for feature in PROFILE_FEATURES
     }
@@ -483,17 +655,23 @@ def build_report(
         "",
         "- **Error de una serie y modelo** = Σ|real − previsión| en las cuatro ventanas, solo en "
         "días con real (D6).",
-        "- El naive **gana** si su error es estrictamente menor; **empata** si es igual; los "
-        "empates no entran en el % de victorias.",
+        "- El naive **gana** si su error es estrictamente menor; **empata** si es igual (con "
+        f"tolerancia {TIE_TOLERANCE:g} por el redondeo de las sumas); los empates no entran en el "
+        "% de victorias.",
         "- **Ganancia relativa** = (error rival − error naive) / error rival; es NaN si el rival "
         "tiene error 0.",
         "- El perfil usa los últimos 364 días de `sales_eda`, excluye `store_closed` y no usa días "
-        "de backtesting: η² semanal, proporción de ceros, nivel y ratio de tendencia.",
+        "de backtesting: fuerza semanal, proporción de ceros, nivel y ratio de tendencia.",
+        "- **Fuerza semanal** (`weekly_strength`) = ε², la varianza explicada por el día de la "
+        "semana corregida por su sesgo: η² sale > 0 aunque no haya patrón (≈ 6/363 con 364 días), "
+        "ε² resta ese sesgo y vale ≈ 0 sin patrón (puede ser algo negativo).",
         "",
         "## Recuento",
         "",
         "`Cuota del error` es la fracción de Σ|error del rival| que recae sobre las series donde "
-        "gana el naive. `% victorias` excluye empates.",
+        "gana el naive; `Error ahorrado`, la fracción de ese error total que el naive ahorra en "
+        "ellas (Σ(error rival − error naive) en las series que gana). `% victorias` excluye "
+        "empates.",
         "",
         _outcome_table(counts),
         "",
@@ -526,6 +704,13 @@ def build_report(
 
     parts += [
         "",
+        "## El efecto de los ceros",
+        "",
+        "Comparación con el pronóstico constante 0 (error = Σ ventas reales). Si el 0 también bate "
+        "al rival donde gana el naive, su ventaja viene de prever ceros en series intermitentes.",
+        "",
+        _zero_table(diagnostic),
+        "",
         "## Ganadoras frente a perdedoras",
         "",
         "Comparación frente a `moving_average_28`. Medianas del perfil fijo; los empates se "
@@ -542,7 +727,7 @@ def build_report(
         "",
         "## Conclusiones",
         "",
-        *_conclusions(comparison, profile, group_summaries, quintiles),
+        *_conclusions(comparison, quintiles, diagnostic),
         "",
     ]
     return "\n".join(parts).rstrip() + "\n"
@@ -557,8 +742,8 @@ def write_report(
     """Lee las fuentes en solo lectura y escribe el informe UTF-8 con saltos LF."""
     with duckdb.connect() as con:
         con.execute("SET enable_progress_bar = false")
-        # Fija el orden de reducción de SUM sobre previsiones float: los empates exactos no
-        # deben oscilar por diferencias de último bit entre particiones paralelas.
+        # Fija el orden de reducción de SUM para que las cifras sean idénticas entre ejecuciones;
+        # los empates no dependen de ello gracias a TIE_TOLERANCE.
         con.execute("SET threads = 1")
         register_predictions(con, predictions_path)
         target = db_path.as_posix().replace("'", "''")

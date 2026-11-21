@@ -10,6 +10,11 @@
 -- Las ventas de los días con store_closed no representan demanda y se excluyen de todos los
 -- cálculos. Las métricas de ventana miran los últimos 364 días de cada serie: 28 recientes y
 -- los 336 inmediatamente anteriores.
+--
+-- weekly_strength es ε² (épsilon cuadrado), no η²: η² = SSB / SST sale positivo aunque no haya
+-- patrón semanal (su esperanza sin efecto es (k − 1) / (n − 1) ≈ 6/363 con 364 días). ε² le
+-- resta ese sesgo: (SSB − (k − 1) · SSW / (n − k)) / SST, con k = días de la semana presentes.
+-- Vale 1 con un patrón semanal puro, ≈ 0 sin patrón, y puede ser ligeramente negativo.
 
 WITH history AS (
     SELECT id, sales, wday, date
@@ -56,6 +61,7 @@ weekday_means AS (
 weekly_explained AS (
     SELECT
         w.id,
+        COUNT(*) AS n_weekdays,
         SUM(w.n_days * (w.mean_sales - t.mean_sales) ^ 2) AS explained_variance
     FROM weekday_means AS w
     JOIN recent_totals AS t USING (id)
@@ -68,7 +74,11 @@ profile AS (
         t.zero_share,
         CASE
             WHEN t.n_days < 56 OR v.total_variance = 0 THEN NULL
-            ELSE w.explained_variance / v.total_variance
+            ELSE (
+                w.explained_variance
+                - (w.n_weekdays - 1)
+                * (v.total_variance - w.explained_variance) / (t.n_days - w.n_weekdays)
+            ) / v.total_variance
         END AS weekly_strength,
         CASE
             WHEN t.previous_mean = 0 THEN NULL

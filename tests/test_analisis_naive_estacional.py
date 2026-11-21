@@ -9,6 +9,7 @@ import pytest
 from demandcast.evaluation.analisis_naive_estacional import (
     NAIVE_MODEL,
     RIVALS,
+    TIE_TOLERANCE,
     all_series_comparisons,
     build_report,
     create_series_profile,
@@ -16,6 +17,7 @@ from demandcast.evaluation.analisis_naive_estacional import (
     quintile_summary,
     series_comparison,
     wape_by_window,
+    zero_diagnostic,
 )
 from demandcast.evaluation.informe_modelos import create_evaluated_view
 from demandcast.features.cargar_duckdb import PROJECT_ROOT
@@ -50,7 +52,23 @@ def _profile_sources() -> tuple[pd.DataFrame, pd.DataFrame]:
                 "store_closed": False,
             }
         )
-    # Este cero abierto no afecta al patrón, pero elevaría mean_sales y rompería η² si contase.
+        # NOISY: semanas alternas con una venta el lunes o el domingo. Weekday means 0,5 en dos
+        # días y 0 en cinco; media 1/7. SSB = 20/7, SST = 48/7, SSW = 4, n = 56, k = 7:
+        # η² = 20/48 = 0,4167 y ε² = (20/7 − 6 · 4/49) / (48/7) = 116/336 = 0,3452.
+        week, weekday = divmod(day, 7)
+        noisy_sale = (week % 2 == 0 and weekday == 0) or (week % 2 == 1 and weekday == 6)
+        rows.append(
+            {
+                "id": "NOISY",
+                "cat_id": "HOBBIES",
+                "dept_id": "HOBBIES_1",
+                "date": start + timedelta(days=day),
+                "sales": int(noisy_sale),
+                "wday": weekday + 1,
+                "store_closed": False,
+            }
+        )
+    # Día cerrado con 10.000 ventas: si contase, elevaría mean_sales y rompería la fuerza semanal.
     rows.append(
         {
             "id": "PATTERN",
@@ -67,6 +85,7 @@ def _profile_sources() -> tuple[pd.DataFrame, pd.DataFrame]:
             ("PATTERN", "FOODS", "FOODS_1"),
             ("CONSTANT", "HOUSEHOLD", "HOUSEHOLD_1"),
             ("NO_EDA", "HOBBIES", "HOBBIES_1"),
+            ("NOISY", "HOBBIES", "HOBBIES_1"),
         ],
         columns=["id", "cat_id", "dept_id"],
     )
@@ -99,6 +118,10 @@ def test_profile_figures_by_hand_and_null_catalog_series() -> None:
     assert pd.isna(profile.loc["CONSTANT", "zero_share"]) is False
     assert profile.loc["NO_EDA", ["mean_sales", "zero_share", "weekly_strength"]].isna().all()
     assert pd.isna(profile.loc["NO_EDA", "demand_class"])
+    # ε² corrige el sesgo de η² (que daría 20/48).
+    assert profile.loc["NOISY", "weekly_strength"] == pytest.approx(116 / 336)
+    assert profile.loc["NOISY", "mean_sales"] == pytest.approx(1 / 7)
+    assert profile.loc["NOISY", "zero_share"] == pytest.approx(48 / 56)
 
 
 def test_profile_only_uses_sales_eda_not_future_catalog_values() -> None:
@@ -201,6 +224,51 @@ def test_wins_ties_losses_relative_gain_windows_and_error_share_by_hand() -> Non
     assert winners / moving["rival_error"].sum() == pytest.approx(11 / 13)
 
 
+def test_float_rounding_differences_count_as_ties() -> None:
+    """0,1 + 0,2 = 0,30000000000000004 en coma flotante: frente a 0,3 debe ser empate."""
+    evaluated = pd.DataFrame(
+        {
+            "backtest_window": "W1",
+            "id": "X",
+            "cat_id": "FOODS",
+            "dept_id": "FOODS_1",
+            "model": [NAIVE_MODEL, NAIVE_MODEL, "moving_average_28", "moving_average_28"],
+            "date": [date(2020, 2, 1), date(2020, 2, 2)] * 2,
+            "sales": 0.0,
+            "forecast": [0.1, 0.2, 0.3, 0.0],
+        }
+    )
+    con = duckdb.connect()
+    con.register("evaluated", evaluated)
+    result = series_comparison(con, "moving_average_28").iloc[0]
+    assert result["naive_error"] != result["rival_error"]  # el caso sí tiene ruido de redondeo
+    assert abs(result["naive_error"] - result["rival_error"]) < TIE_TOLERANCE
+    assert result["outcome"] == "empate"
+    assert result["windows_won"] == 0
+
+
+def test_zero_diagnostic_and_saved_error_by_hand() -> None:
+    """Errores Σ|e| (naive, MA, LGBM, cero): A 2/10/4/20, B 0/0/2/0, C 4/2/6/20, D 0/1/0/10."""
+    comparison = all_series_comparisons(_comparison_connection())
+    moving = comparison[comparison["rival"].eq("moving_average_28")].set_index("id")
+    assert moving["zero_error"].to_dict() == {"A": 20, "B": 0, "C": 20, "D": 10}
+    assert moving["naive_zero_share"].to_dict() == {"A": 0, "B": 1, "C": 0, "D": 0}
+
+    diagnostic = zero_diagnostic(comparison).set_index(["rival", "outcome"])
+    # Frente a MA ganan A y D: el 0 no bate a MA (20 > 10, 10 > 1) ni iguala al naive.
+    assert diagnostic.loc[("moving_average_28", "gana"), "zero_beats_rival"] == 0
+    assert diagnostic.loc[("moving_average_28", "gana"), "zero_not_worse_than_naive"] == 0
+    # Frente a LGBM ganan A, B y C (D empata): el 0 bate a LGBM e iguala al naive solo en B.
+    assert diagnostic.loc[("lightgbm_direct", "gana"), "n_series"] == 3
+    assert diagnostic.loc[("lightgbm_direct", "gana"), "zero_beats_rival"] == pytest.approx(1 / 3)
+    assert diagnostic.loc[("lightgbm_direct", "gana"), "zero_not_worse_than_naive"] == (
+        pytest.approx(1 / 3)
+    )
+    assert diagnostic.loc[("lightgbm_direct", "gana"), "median_naive_zero_share"] == 0
+    assert diagnostic.loc[("lightgbm_direct", "gana"), "mostly_zero"] == pytest.approx(1 / 3)
+    assert ("lightgbm_direct", "empate") not in diagnostic.index
+
+
 def test_wape_recalculation_joins_only_days_with_actual() -> None:
     """W1 y W2 del seasonal: (errores 1+0+2+0) / ventas 30 = 0,1 en cada ventana evaluada."""
     values = wape_by_window(_comparison_connection()).set_index(["model", "backtest_window"])
@@ -277,6 +345,7 @@ def test_complete_report_sections_order_hand_figures_and_spanish_decimal() -> No
         "## Recuento",
         "## Por grupo",
         "## Por perfil",
+        "## El efecto de los ceros",
         "## Ganadoras frente a perdedoras",
         "## Top 15 por error absoluto ahorrado",
         "## Conclusiones",
@@ -284,8 +353,10 @@ def test_complete_report_sections_order_hand_figures_and_spanish_decimal() -> No
     assert [report.index(heading) for heading in headings] == sorted(
         report.index(heading) for heading in headings
     )
-    assert "| moving_average_28 | 2 | 1 | 1 | 66,667 % | 0 | 84,615 % |" in report
-    assert "84,615 %" in report
+    # Ahorro frente a MA en las ganadoras: (10 − 2) + (1 − 0) = 9 de 13 → 69,2 %.
+    assert "| moving_average_28 | 2 | 1 | 1 | 66,7 % | 0 | 84,6 % | 69,2 % |" in report
+    # Top 15: errores con un decimal (A: naive 2, MA 10, LGBM 4, ahorro 8).
+    assert "| 2,0 | 10,0 | 4,0 | 8,0 |" in report
     assert "Fecha de generación: 2026-11-21" in report
     assert "0.800" not in report
     assert report == build_report(
