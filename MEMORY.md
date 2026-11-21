@@ -157,8 +157,8 @@ uv run ruff check . && uv run ruff format --check . && uv run pytest
 ```
 
 Dos equipos: Mac Intel y PC con Windows 11; se sincronizan por GitHub (`git pull` al empezar,
-`git push` al terminar), en los dos repos (proyecto y `docs/diario`). **Desde el 2026-11-20 el
-usuario trabaja desde Windows.** Datos, base, parquet y `mlruns/` NO están en Git: en un equipo
+`git push` al terminar), en los dos repos (proyecto y `docs/diario`). Hasta el 2026-11-21 todo se
+hizo en el Mac; **el 2026-11-22 es el primer día en Windows** (clon sin entorno ni datos). Datos, base, parquet y `mlruns/` NO están en Git: en un equipo
 nuevo hay que regenerarlos, en este orden: `uv sync --all-extras` → `kaggle auth login` →
 `descargar_m5.py` → `cargar_duckdb` → `ejecutar_backtesting` (~15 min; crea parquet y runs de
 MLflow) → comprobar que `informe_baselines` e `informe_modelos` no cambian los `.md` (`git diff`):
@@ -233,7 +233,7 @@ las series: FOODS 59 %, HOUSEHOLD 52 %, HOBBIES 48 %). Sesgo medio Σŷ/Σy: dir
    HOUSEHOLD/HOBBIES) el stock óptimo es un cuantil alto (≈ 0,75 / 0,92 / 0,93), no la media:
    enlaza con los intervalos/cuantiles.
 2. ~~Intervalos de predicción~~ → decidido (I1-I6); encargo 4.3 listo, se ejecuta tras aprobar la 4.2.
-   **Bloqueo de la 4.2 (2026-11-22)**: en el clon de Windows no hay `.venv`, `uv`, datos, base ni
+   **Bloqueo de la 4.2 (2026-11-22)**: en el clon de Windows (primer uso de ese equipo) no hay `.venv`, `uv`, datos, base ni
    `mlruns/` (duda en `docs/tareas/4.2.md`); hay que preparar el entorno antes de relanzarla.
 3. **Bootstrap** de la diferencia de error `lightgbm_direct` − media móvil 28 (por serie o por
    bloques de días; nº de remuestreos).
