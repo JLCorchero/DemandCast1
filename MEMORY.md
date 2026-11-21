@@ -103,6 +103,18 @@ Fase 4 por planificar (coste en €, intervalos, bootstrap, análisis del naive 
 - Por defecto del Arquitecto (sin objeción del usuario): modelo **global** único, objetivo
   Tweedie, features en SQL (DuckDB), MLflow local en `mlruns/`.
 
+**Fase 4** (aprobadas el 2026-11-21)
+- **4.1**: análisis por serie del naive estacional frente a la media móvil 28 y `lightgbm_direct`
+  (error = Σ|e| de las 4 ventanas; gana si es estrictamente menor; perfil solo con `sales_eda`).
+- **Coste de negocio (C1-C4)**:
+  - **C1 rotura** (previsión < real): cada unidad que falta cuesta el margen bruto × `sell_price`
+    del día: FOODS 30 %, HOUSEHOLD 35 %, HOBBIES 40 %.
+  - **C2 sobrestock** (previsión > real): cada unidad sobrante cuesta merma + almacenaje = % del
+    `sell_price` del día: FOODS 10 %, HOUSEHOLD 3 %, HOBBIES 3 %.
+  - **C3 granularidad diaria**: coste = c_rotura × max(y − ŷ, 0) + c_sobra × max(ŷ − y, 0) por día
+    y serie (reposición diaria; los errores no se compensan entre días). Solo días con real (D6).
+  - **C4 sensibilidad**: repetir con varios cocientes rotura/sobra y ver si cambia el ranking.
+
 ## 4. Datos (cifras verificadas)
 
 - `sales_daily`: **4.788.267 filas**, 3.049 series (FOODS 1.437, HOUSEHOLD 1.047, HOBBIES 565),
@@ -195,9 +207,11 @@ las series: FOODS 59 %, HOUSEHOLD 52 %, HOBBIES 48 %). Sesgo medio Σŷ/Σy: dir
 0,969 (en W1 era 0,935: no hay infraprevisión sistemática). `item_id` es la 3.ª feature por gain
 (16,5 %): posible memorización por serie.
 
-**Fase 4 (por planificar con el usuario)** — decisiones críticas pendientes de consultarle:
-1. **Coste de negocio en €**: supuestos de coste de rotura y de sobrestock (margen, coste de
-   mantener stock; M5 solo da `sell_price`). Documentarlos.
+**Fase 4 (en curso)**: 4.1 (naive estacional) y 4.2 (coste en €, decisiones C1-C4) encargadas.
+Pendientes de consultar al usuario:
+1. ~~Coste de negocio en €~~ → decidido (C1-C4). Aviso: con esos cocientes (3 en FOODS, ~12-13 en
+   HOUSEHOLD/HOBBIES) el stock óptimo es un cuantil alto (≈ 0,75 / 0,92 / 0,93), no la media:
+   enlaza con los intervalos/cuantiles.
 2. **Intervalos de predicción**: LightGBM cuantílico o conformal (MAPIE); niveles (p. ej. 80/95 %);
    métrica de cobertura.
 3. **Bootstrap** de la diferencia de error `lightgbm_direct` − media móvil 28 (por serie o por
