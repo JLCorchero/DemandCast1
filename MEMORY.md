@@ -4,14 +4,14 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-22, tras cerrar el bloque 4.3b (arreglo posterior a la 4.5). **Fase 4 cerrada.** Siguiente:
-fase 5 (SHAP, API, Streamlit, tests), por planificar con el usuario.
+**Última actualización:** 2026-11-22, tras cerrar el bloque 4.3b (arreglo posterior a la 4.5). **Fase 4 cerrada.** Fase 5
+planificada (diseño en `docs/superpowers/specs/2026-11-22-fase5-design.md`); siguiente: encargo 5.1.
 
 ---
 
 ## 1. Estado actual
 
-- **Fases 1-4 CERRADAS** (1.1–1.5, 2.1–2.5, 3.1–3.6, 4.1–4.5). Fase 5 sin empezar.
+- **Fases 1-4 CERRADAS** (1.1–1.5, 2.1–2.5, 3.1–3.6, 4.1–4.5, 4.3b). Fase 5 planificada (5.1-5.6), sin empezar.
 - `evaluation.informe_comun`: formato, rutas, nombres de modelo (desde los `.name` de las clases),
   `evaluation_connection` (unión previsión + real con D6) y `run_report_main`; lo usan los 6 informes.
 - `data/demandcast.duckdb`: `sales_daily` (todo el periodo) y `sales_eda` (hasta el corte).
@@ -153,6 +153,23 @@ fase 5 (SHAP, API, Streamlit, tests), por planificar con el usuario.
     €), pedido cuantílico calibrado − `lightgbm_direct` (solo €).
   - **B4**: 10.000 remuestreos, semilla 42, IC 95 % percentil, % de remuestreos ganados.
 
+**Fase 5** (aprobadas el 2026-11-22; diseño completo en
+`docs/superpowers/specs/2026-11-22-fase5-design.md`)
+- **F1**: previsión del **futuro real** (origen d_1941, días d_1942-d_1969, 3.049 series) con
+  **inferencia real**: un script offline entrena y guarda artefactos pequeños (boosters de media y
+  cuantiles, desplazamientos CQR calibrados con W4, features del futuro); la API los carga y hace
+  `predict` por petición, **sin DuckDB**. Devuelve **media, intervalo del 80 % y pedido
+  recomendado** (τ_c calibrado y redondeado como en la 4.3). Descartados: tabla precalculada,
+  servir el backtesting, solo media.
+- **F2**: SHAP (TreeExplainer) sobre `lightgbm_direct` final: `docs/resultados/shap.md` global +
+  desglose por producto.
+- **F3**: demo Streamlit por producto (historia, previsión con banda 80 %, pedido, SHAP; pestaña de
+  backtesting) que **llama a la API**.
+- **F4**: la 5.2 (entrenamiento final) se ejecuta en el **PC con Windows**.
+- Restricción: las features del futuro no pueden cambiar `sales_daily`/`features_daily` ni ningún
+  resultado del backtesting. M5 trae calendario y precios hasta d_1969 para las 3.049 series
+  (verificado: semana Walmart 11621).
+
 ## 4. Datos (cifras verificadas)
 
 - `sales_daily`: **4.788.267 filas**, 3.049 series (FOODS 1.437, HOUSEHOLD 1.047, HOBBIES 565),
@@ -275,9 +292,7 @@ las series: FOODS 59 %, HOUSEHOLD 52 %, HOBBIES 48 %). Sesgo medio Σŷ/Σy: dir
 
 **Fase 4 cerrada** (2026-11-22). Resultado principal: **pedir el cuantil de coste óptimo ahorra
 19.854 € por ventana (−30,7 %) frente a `lightgbm_direct`**, mejora real según el bootstrap; el
-directo mejora a la media móvil un 3,1 % en WAPE y 2.173 € (real). **Siguiente: planificar la fase 5**
-con el usuario (SHAP, API FastAPI `/forecast`, demo Streamlit, tests; decidir qué sirve la API:
-previsión de media, cuantiles y/o pedido). Al final del proyecto, pasada corta de sobreingeniería
+directo mejora a la media móvil un 3,1 % en WAPE y 2.173 € (real). **Fase 5 planificada** (F1-F4). Al final del proyecto, pasada corta de sobreingeniería
 sobre lo nuevo. Historial de la fase 4:
 1. ~~Coste de negocio en €~~ → decidido (C1-C4). Aviso: con esos cocientes (3 en FOODS, ~12-13 en
    HOUSEHOLD/HOBBIES) el stock óptimo es un cuantil alto (≈ 0,75 / 0,92 / 0,93), no la media:
@@ -287,3 +302,9 @@ sobre lo nuevo. Historial de la fase 4:
 4. ~~En qué series gana el naive estacional~~ → hecho en la 4.1.
 5. ~~Revisión de sobreingeniería~~ → hecha en la 4.5 (puntos 1-5; el 6, conclusiones, descartado).
    Pendiente menor: mover `DEFAULT_OUT_DIR` a un módulo de rutas cuando se toquen los runners.
+
+**Fase 5 (siguiente).** Tareas, en orden: **5.1** features del futuro (d_1942-d_1969, sin tocar el
+backtesting) → **5.2** entrenamiento final + artefactos + MLflow (**en Windows**) → **5.3** SHAP e
+informe → **5.4** API FastAPI (`/health`, `POST /forecast`, `GET /explain/{id}`; puede empezar con
+artefactos de juguete) → **5.5** demo Streamlit → **5.6** tests y CI (GitHub Actions). Próxima
+sesión: escribir el encargo 5.1 (`docs/tareas/5.1.md`).
