@@ -16,22 +16,20 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 import pytest
+from informe_helpers import ORIGINS, views_connection
 
+from demandcast.evaluation.informe_comun import DIRECT_MODEL as DIRECT
+from demandcast.evaluation.informe_comun import LAG_MODEL as LAG
+from demandcast.evaluation.informe_comun import REFERENCE_MODEL as MOVING
 from demandcast.evaluation.informe_modelos import (
     bias_by_window,
     build_report,
-    create_evaluated_view,
     main,
     mean_gain_share,
     mean_weekly_wape,
     series_win_rates,
     weekly_wape,
 )
-
-ORIGINS = {"W1": date(2020, 1, 31), "W2": date(2020, 3, 1)}
-DIRECT = "lightgbm_direct"
-MOVING = "moving_average_28"
-LAG = "lightgbm_lag28"
 
 
 def make_sources() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -142,16 +140,7 @@ def importance(feature_b: float) -> pd.DataFrame:
 
 def make_connection() -> duckdb.DuckDBPyConnection:
     predictions, actuals, origins, metrics = make_sources()
-    con = duckdb.connect()
-    for name, frame in (
-        ("predictions", predictions),
-        ("actuals", actuals),
-        ("window_origins", origins),
-        ("metrics", metrics),
-    ):
-        con.register(name, frame)
-    create_evaluated_view(con)
-    return con
+    return views_connection(predictions, actuals, origins, metrics=metrics)
 
 
 @pytest.fixture
@@ -183,11 +172,7 @@ def test_a_day_without_actual_is_not_counted() -> None:
     """Se quita A del primer día: W1 semana 1 tiene 13 filas, no 14; su WAPE cambia de
     14/42 = 1/3 a 13/38 ≈ 0,3421. El día sin real no entra ni en el error ni en Σ real."""
     predictions, actuals, origins, _ = make_sources()
-    con = duckdb.connect()
-    con.register("predictions", predictions)
-    con.register("actuals", actuals.iloc[1:].reset_index(drop=True))
-    con.register("window_origins", origins)
-    create_evaluated_view(con)
+    con = views_connection(predictions, actuals.iloc[1:].reset_index(drop=True), origins)
 
     weekly = weekly_wape(con)
     first = weekly[(weekly["model"] == DIRECT) & (weekly["week"] == 1)].iloc[0]

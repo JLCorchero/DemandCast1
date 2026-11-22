@@ -19,15 +19,9 @@ import pytest
 from test_informe_intervalos import make_inputs
 from test_intervalos import ORIGINS as QUANTILE_ORIGINS
 
-from demandcast.evaluation.informe_bootstrap import (
-    DIRECT_MODEL,
-    LAG_MODEL,
-    MEAN_MODEL,
-    ORDER_MODEL,
-    build_report,
-    build_rows,
-)
+from demandcast.evaluation.informe_bootstrap import ORDER_MODEL, build_report, build_rows
 from demandcast.evaluation.informe_bootstrap import main as bootstrap_main
+from demandcast.evaluation.informe_comun import DIRECT_MODEL, LAG_MODEL, REFERENCE_MODEL
 from demandcast.evaluation.intervalos import build_evaluation
 
 ORIGINS = {"W1": pd.Timestamp("2020-01-31"), "W2": pd.Timestamp("2020-02-28")}
@@ -40,7 +34,7 @@ def make_report_rows() -> pd.DataFrame:
         for series in range(N_SERIES):
             for day in range(1, 29):
                 forecasts = {
-                    MEAN_MODEL: 9.0,
+                    REFERENCE_MODEL: 9.0,
                     DIRECT_MODEL: 10.0,
                     LAG_MODEL: 10.0 if series % 2 == 0 else 8.0,
                     ORDER_MODEL: 11.0,
@@ -166,7 +160,7 @@ def test_missing_results_return_exit_code_1(tmp_path: Path) -> None:
 
 
 def _with_forecasts(mean_forecasts: pd.DataFrame) -> pd.DataFrame:
-    lag = mean_forecasts[mean_forecasts["model"] == MEAN_MODEL].assign(model=LAG_MODEL)
+    lag = mean_forecasts[mean_forecasts["model"] == REFERENCE_MODEL].assign(model=LAG_MODEL)
     return pd.concat([mean_forecasts, lag], ignore_index=True)
 
 
@@ -185,7 +179,7 @@ def test_build_rows_uses_the_calibrated_order_of_the_quantile_report() -> None:
     order = rows[rows["model"] == ORDER_MODEL].reset_index(drop=True)
     assert len(order) == len(evaluation.rows) == 3 * 20 * 3  # W1-W3; W0 no se evalúa
     assert (order["forecast"].to_numpy() == evaluation.rows["order_cal"].to_numpy()).all()
-    assert set(rows["model"]) == {ORDER_MODEL, DIRECT_MODEL, LAG_MODEL, MEAN_MODEL}
+    assert set(rows["model"]) == {ORDER_MODEL, DIRECT_MODEL, LAG_MODEL, REFERENCE_MODEL}
     assert rows.groupby("model").size().nunique() == 1  # mismas filas para los cuatro
 
 

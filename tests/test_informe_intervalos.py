@@ -25,11 +25,11 @@ import pandas as pd
 import pytest
 from test_intervalos import CENTER, IDS, ORIGINS, make_pipeline_inputs
 
+from demandcast.evaluation.informe_comun import EMPIRICAL_MODEL as BASELINE
+from demandcast.evaluation.informe_comun import QUANTILE_MODEL as MODEL
 from demandcast.evaluation.informe_intervalos import build_report, main
 from demandcast.evaluation.intervalos import all_quantiles
 
-MODEL = "lightgbm_quantile"
-BASELINE = "empirical_quantile"
 SALES = {"FOODS": 6.0, "HOBBIES": 4.0}
 
 

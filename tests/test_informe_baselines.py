@@ -13,11 +13,8 @@ import pytest
 from demandcast.evaluation.ejecutar_backtesting import MEAN_WINDOW, summarize
 from demandcast.evaluation.informe_baselines import (
     build_report,
-    format_count,
-    format_metric,
     load_model_means,
     main,
-    markdown_table,
     register_metrics,
     write_report,
 )
@@ -84,35 +81,6 @@ def section(report: str, title: str) -> str:
     """Texto de una sección `## título` hasta la siguiente."""
     after = report.split(f"## {title}\n", 1)[1]
     return after.split("\n## ", 1)[0]
-
-
-# --- Formateador -----------------------------------------------------------------------------
-
-
-def test_markdown_table_has_header_separator_and_alignment() -> None:
-    """Primera columna a la izquierda (`:---`) y el resto a la derecha (`---:`)."""
-    table = markdown_table(["Modelo", "WAPE"], [["a", "0,500"], ["bb", "0,250"]])
-
-    assert table.splitlines() == [
-        "| Modelo | WAPE |",
-        "| :--- | ---: |",
-        "| a | 0,500 |",
-        "| bb | 0,250 |",
-    ]
-
-
-def test_markdown_table_escapes_pipes() -> None:
-    """Un `|` dentro de una celda rompería la tabla: se escapa."""
-    assert "a\\|b" in markdown_table(["x"], [["a|b"]])
-
-
-def test_number_formats_use_spanish_separators() -> None:
-    """Métricas con 3 decimales y coma; recuentos con punto de millar; NaN → n/d."""
-    assert format_metric(0.7481) == "0,748"
-    assert format_metric(float("nan")) == "n/d"
-    assert format_count(85360) == "85.360"
-    assert format_count(85369.5) == "85.369,5"
-    assert format_count(float("nan")) == "n/d"
 
 
 # --- Tabla principal -------------------------------------------------------------------------

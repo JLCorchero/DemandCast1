@@ -17,13 +17,24 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 import pytest
+from informe_helpers import views_connection
 
 from demandcast.evaluation.coste import daily_cost
+from demandcast.evaluation.informe_comun import (
+    DIRECT_MODEL as DIRECT,
+)
+from demandcast.evaluation.informe_comun import (
+    LAG_MODEL,
+    MODEL_NAMES,
+    NAIVE_MODEL,
+    SEASONAL_MODEL,
+    check_forecasts_cover_actuals,
+)
+from demandcast.evaluation.informe_comun import REFERENCE_MODEL as MOVING
 from demandcast.evaluation.informe_coste import (
     HORIZON_DAYS,
     build_report,
     category_costs,
-    format_euros,
     load_evaluated,
     mean_costs,
     per_window_costs,
@@ -32,11 +43,7 @@ from demandcast.evaluation.informe_coste import (
     sensitivity_table,
 )
 from demandcast.evaluation.informe_coste import main as coste_main
-from demandcast.evaluation.informe_modelos import MODEL_NAMES
 
-ORIGINS = {"W1": date(2020, 1, 31), "W2": date(2020, 3, 1)}
-MOVING = "moving_average_28"
-DIRECT = "lightgbm_direct"
 # (serie, categoría, fecha, precio, venta real)
 ACTUAL_DAYS = [
     ("F", "FOODS", "2020-02-01", 2.0, 10),
@@ -49,9 +56,9 @@ ACTUAL_DAYS = [
 FORECASTS = {
     MOVING: {"F": 6.0, "H": 7.0},
     DIRECT: {"F": 8.0, "H": 4.0},
-    "lightgbm_lag28": {"F": 6.0, "H": 7.0},
-    "naive": {"F": 10.0, "H": 4.0},
-    "seasonal_naive_7": {"F": 0.0, "H": 0.0},
+    LAG_MODEL: {"F": 6.0, "H": 7.0},
+    NAIVE_MODEL: {"F": 10.0, "H": 4.0},
+    SEASONAL_MODEL: {"F": 0.0, "H": 0.0},
 }
 
 
@@ -93,14 +100,7 @@ def make_connection(skip: tuple[str, str, str] | None = None) -> duckdb.DuckDBPy
                 "forecast": 100.0,
             }
         )
-    origins = pd.DataFrame(
-        [{"backtest_window": name, "origin": origin} for name, origin in ORIGINS.items()]
-    )
-    con = duckdb.connect()
-    con.register("predictions", pd.DataFrame(predictions))
-    con.register("actuals", actuals)
-    con.register("window_origins", origins)
-    return con
+    return views_connection(pd.DataFrame(predictions), actuals)
 
 
 @pytest.fixture
@@ -130,7 +130,7 @@ def test_mean_cost_and_split_by_hand(rows: pd.DataFrame) -> None:
     assert by_model.loc[MOVING, "overstock_cost"] == pytest.approx(1.35)
     assert by_model.loc[DIRECT, "cost"] == pytest.approx(2.4)
     # naive (F exacto, H exacto) cuesta 0 y va primero
-    assert means["model"].iloc[0] == "naive"
+    assert means["model"].iloc[0] == NAIVE_MODEL
 
 
 def test_price_is_the_one_of_the_predicted_day(rows: pd.DataFrame) -> None:
@@ -153,7 +153,7 @@ def test_savings_by_hand(rows: pd.DataFrame) -> None:
     assert direct["annual"] == pytest.approx(3.75 * 365 / 28)
     assert HORIZON_DAYS == 28
     # la estacional prevé 0: peor que la media móvil en las dos ventanas
-    assert savings.loc["seasonal_naive_7", "wins"] == 0
+    assert savings.loc[SEASONAL_MODEL, "wins"] == 0
     assert MOVING not in savings.index
 
 
@@ -207,12 +207,6 @@ def test_sensitivity_without_change(rows: pd.DataFrame) -> None:
     assert not changes
 
 
-def test_euro_format() -> None:
-    assert format_euros(12345.4) == "12.345 €"
-    assert format_euros(-1234567.6) == "-1.234.568 €"
-    assert format_euros(0) == "0 €"
-
-
 def test_complete_report_sections_and_figures(rows: pd.DataFrame) -> None:
     report = build_report(rows, date(2026, 11, 22))
     headings = [
@@ -255,6 +249,6 @@ def test_missing_predictions_returns_exit_code_1(tmp_path: Path) -> None:
 
 def test_actual_without_forecast_raises() -> None:
     """Se quita la previsión de H el 2/feb en W1 para `naive`: falta 1 fila con real."""
-    con = make_connection(skip=("naive", "H", "2020-02-02"))
+    con = make_connection(skip=(NAIVE_MODEL, "H", "2020-02-02"))
     with pytest.raises(ValueError, match="naive W1: 1 filas"):
-        load_evaluated(con)
+        check_forecasts_cover_actuals(con)

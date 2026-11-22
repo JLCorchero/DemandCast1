@@ -5,6 +5,7 @@ from datetime import date, timedelta
 import duckdb
 import pandas as pd
 import pytest
+from informe_helpers import ORIGINS, views_connection
 
 from demandcast.evaluation.analisis_naive_estacional import (
     NAIVE_MODEL,
@@ -19,10 +20,8 @@ from demandcast.evaluation.analisis_naive_estacional import (
     wape_by_window,
     zero_diagnostic,
 )
-from demandcast.evaluation.informe_modelos import create_evaluated_view
+from demandcast.evaluation.informe_comun import DIRECT_MODEL, REFERENCE_MODEL
 from demandcast.features.cargar_duckdb import PROJECT_ROOT
-
-ORIGINS = {"W1": date(2020, 1, 31), "W2": date(2020, 3, 1)}
 
 
 def _profile_sources() -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -147,17 +146,17 @@ def _comparison_sources() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     prediction_rows = []
     forecasts = {
         ("A", NAIVE_MODEL): 9,
-        ("A", "moving_average_28"): 5,
-        ("A", "lightgbm_direct"): 8,
+        ("A", REFERENCE_MODEL): 5,
+        ("A", DIRECT_MODEL): 8,
         ("B", NAIVE_MODEL): 0,
-        ("B", "moving_average_28"): 0,
-        ("B", "lightgbm_direct"): 1,
+        ("B", REFERENCE_MODEL): 0,
+        ("B", DIRECT_MODEL): 1,
         ("C", NAIVE_MODEL): 8,
-        ("C", "moving_average_28"): 9,
-        ("C", "lightgbm_direct"): 7,
+        ("C", REFERENCE_MODEL): 9,
+        ("C", DIRECT_MODEL): 7,
         ("D", NAIVE_MODEL): 10,
-        ("D", "moving_average_28"): 9,
-        ("D", "lightgbm_direct"): 10,
+        ("D", REFERENCE_MODEL): 9,
+        ("D", DIRECT_MODEL): 10,
     }
     for window in ("W1", "W2"):
         current = ORIGINS[window] + timedelta(days=1)
@@ -195,19 +194,14 @@ def _comparison_sources() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
 
 def _comparison_connection() -> duckdb.DuckDBPyConnection:
     predictions, actuals, origins = _comparison_sources()
-    con = duckdb.connect()
-    con.register("predictions", predictions)
-    con.register("actuals", actuals)
-    con.register("window_origins", origins)
-    create_evaluated_view(con)
-    return con
+    return views_connection(predictions, actuals, origins)
 
 
 def test_wins_ties_losses_relative_gain_windows_and_error_share_by_hand() -> None:
     """MA: A y D ganan, B empata, C pierde; cuota de errores ganadores = 11/13."""
     comparison = all_series_comparisons(_comparison_connection())
-    moving = series_comparison(_comparison_connection(), "moving_average_28").set_index("id")
-    direct = comparison[comparison["rival"].eq("lightgbm_direct")].set_index("id")
+    moving = series_comparison(_comparison_connection(), REFERENCE_MODEL).set_index("id")
+    direct = comparison[comparison["rival"].eq(DIRECT_MODEL)].set_index("id")
 
     assert (moving.loc["A", "naive_error"], moving.loc["A", "rival_error"]) == (2, 10)
     assert moving.loc["A", "outcome"] == "gana"
@@ -232,7 +226,7 @@ def test_float_rounding_differences_count_as_ties() -> None:
             "id": "X",
             "cat_id": "FOODS",
             "dept_id": "FOODS_1",
-            "model": [NAIVE_MODEL, NAIVE_MODEL, "moving_average_28", "moving_average_28"],
+            "model": [NAIVE_MODEL, NAIVE_MODEL, REFERENCE_MODEL, REFERENCE_MODEL],
             "date": [date(2020, 2, 1), date(2020, 2, 2)] * 2,
             "sales": 0.0,
             "forecast": [0.1, 0.2, 0.3, 0.0],
@@ -240,7 +234,7 @@ def test_float_rounding_differences_count_as_ties() -> None:
     )
     con = duckdb.connect()
     con.register("evaluated", evaluated)
-    result = series_comparison(con, "moving_average_28").iloc[0]
+    result = series_comparison(con, REFERENCE_MODEL).iloc[0]
     assert result["naive_error"] != result["rival_error"]  # el caso sí tiene ruido de redondeo
     assert abs(result["naive_error"] - result["rival_error"]) < TIE_TOLERANCE
     assert result["outcome"] == "empate"
@@ -250,23 +244,23 @@ def test_float_rounding_differences_count_as_ties() -> None:
 def test_zero_diagnostic_and_saved_error_by_hand() -> None:
     """Errores Σ|e| (naive, MA, LGBM, cero): A 2/10/4/20, B 0/0/2/0, C 4/2/6/20, D 0/1/0/10."""
     comparison = all_series_comparisons(_comparison_connection())
-    moving = comparison[comparison["rival"].eq("moving_average_28")].set_index("id")
+    moving = comparison[comparison["rival"].eq(REFERENCE_MODEL)].set_index("id")
     assert moving["zero_error"].to_dict() == {"A": 20, "B": 0, "C": 20, "D": 10}
     assert moving["naive_zero_share"].to_dict() == {"A": 0, "B": 1, "C": 0, "D": 0}
 
     diagnostic = zero_diagnostic(comparison).set_index(["rival", "outcome"])
     # Frente a MA ganan A y D: el 0 no bate a MA (20 > 10, 10 > 1) ni iguala al naive.
-    assert diagnostic.loc[("moving_average_28", "gana"), "zero_beats_rival"] == 0
-    assert diagnostic.loc[("moving_average_28", "gana"), "zero_not_worse_than_naive"] == 0
+    assert diagnostic.loc[(REFERENCE_MODEL, "gana"), "zero_beats_rival"] == 0
+    assert diagnostic.loc[(REFERENCE_MODEL, "gana"), "zero_not_worse_than_naive"] == 0
     # Frente a LGBM ganan A, B y C (D empata): el 0 bate a LGBM e iguala al naive solo en B.
-    assert diagnostic.loc[("lightgbm_direct", "gana"), "n_series"] == 3
-    assert diagnostic.loc[("lightgbm_direct", "gana"), "zero_beats_rival"] == pytest.approx(1 / 3)
-    assert diagnostic.loc[("lightgbm_direct", "gana"), "zero_not_worse_than_naive"] == (
+    assert diagnostic.loc[(DIRECT_MODEL, "gana"), "n_series"] == 3
+    assert diagnostic.loc[(DIRECT_MODEL, "gana"), "zero_beats_rival"] == pytest.approx(1 / 3)
+    assert diagnostic.loc[(DIRECT_MODEL, "gana"), "zero_not_worse_than_naive"] == (
         pytest.approx(1 / 3)
     )
-    assert diagnostic.loc[("lightgbm_direct", "gana"), "median_naive_zero_share"] == 0
-    assert diagnostic.loc[("lightgbm_direct", "gana"), "mostly_zero"] == pytest.approx(1 / 3)
-    assert ("lightgbm_direct", "empate") not in diagnostic.index
+    assert diagnostic.loc[(DIRECT_MODEL, "gana"), "median_naive_zero_share"] == 0
+    assert diagnostic.loc[(DIRECT_MODEL, "gana"), "mostly_zero"] == pytest.approx(1 / 3)
+    assert (DIRECT_MODEL, "empate") not in diagnostic.index
 
 
 def test_wape_recalculation_joins_only_days_with_actual() -> None:
@@ -275,7 +269,7 @@ def test_wape_recalculation_joins_only_days_with_actual() -> None:
     assert values.loc[(NAIVE_MODEL, "W1"), "wape"] == pytest.approx(0.1)
     # W2 tiene solo A, B y C: error 1 + 0 + 2 sobre 20 reales.
     assert values.loc[(NAIVE_MODEL, "W2"), "wape"] == pytest.approx(0.15)
-    assert values.loc[("moving_average_28", "W1"), "wape"] == pytest.approx(7 / 30)
+    assert values.loc[(REFERENCE_MODEL, "W1"), "wape"] == pytest.approx(7 / 30)
 
 
 def test_quintiles_have_correct_limits_assignment_and_null_row() -> None:
@@ -307,7 +301,7 @@ def test_quintiles_have_correct_limits_assignment_and_null_row() -> None:
         }
     )
     result = quintile_summary(comparison, profile, "mean_sales")
-    moving = result[result["rival"].eq("moving_average_28")].set_index("quintile")
+    moving = result[result["rival"].eq(REFERENCE_MODEL)].set_index("quintile")
 
     assert [moving.loc[f"Q{index}", "low"] for index in range(1, 6)] == list(range(1, 6))
     assert moving.loc["Sin perfil", "n_series"] == 1
