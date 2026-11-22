@@ -122,9 +122,12 @@ y pedido por cuantil) encargada; bootstrap por decidir con el usuario.
   - **C4 sensibilidad**: repetir con varios cocientes rotura/sobra y ver si cambia el ranking.
 - **Intervalos y pedido (I1-I6, aprobadas el 2026-11-22; encargo `docs/tareas/4.3.md`)**:
   - **I1 método**: LightGBM cuantílico (mismas features y orígenes que `lightgbm_direct`) +
-    reordenación de cuantiles + límites enteros (floor abajo, ceil arriba) + **calibración
-    conformal CQR por categoría** con las previsiones del origen anterior (O − 28; W0 = origen de
-    W1 − 28, solo para calibrar).
+    reordenación de cuantiles + **calibración conformal CQR por categoría** con las previsiones
+    del origen anterior (O − 28; W0 = origen de W1 − 28, solo para calibrar).
+    **Revisado el 2026-11-22**: intervalos y CQR sobre cuantiles **continuos** (floor/ceil inflaba
+    la cobertura del 78,8 % al 95,5 % y dejaba CQR inerte); los enteros solo como tabla
+    "operativa". Pedido: regla de redondeo (`ceil` o al más cercano) **elegida en W0**, aplicada
+    después de CQR.
   - **I2 niveles**: 80 % (0,10-0,90) y 95 % (0,025-0,975).
   - **I3 métricas**: cobertura (extremos incluidos), ancho medio y pinball por cuantil; media de las
     4 ventanas.
