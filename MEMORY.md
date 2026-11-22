@@ -253,4 +253,12 @@ las series: FOODS 59 %, HOUSEHOLD 52 %, HOBBIES 48 %). Sesgo medio Σŷ/Σy: dir
 2. ~~Intervalos de predicción~~ → decidido (I1-I6); encargo 4.3 listo. Entorno de Windows montado y
    resultados reproducidos el 2026-11-22.
 3. ~~Bootstrap~~ → decidido (B1-B4); encargo 4.4 listo, se ejecuta tras aprobar la 4.3.
+5. **Bloque 4.5: revisión de sobreingeniería** (aprobado por el usuario el 2026-11-22), tras cerrar la
+   4.4 y **antes de la fase 5**. El Arquitecto lee todo `src/`, `tests/` y `sql/` y busca
+   abstracciones de un solo uso, duplicados (p. ej. formato y unión con reales repetidos en los
+   informes `informe_*`), validaciones repetidas, parámetros que nunca cambian y tests redundantes.
+   Entrega una lista priorizada (qué quitar o unir, líneas ahorradas, riesgo) y **consulta al
+   usuario qué cambios entran antes de encargar nada**. Condición del encargo: resultados idénticos
+   (`docs/resultados/*.md` sin diff, salvo fecha). Al final del proyecto, pasada corta solo sobre
+   lo nuevo de las fases 5-6.
 4. ~~En qué series gana el naive estacional~~ → hecho en la 4.1.
