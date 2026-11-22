@@ -122,13 +122,13 @@ def mean_costs(per_window: pd.DataFrame) -> pd.DataFrame:
     return means.sort_values(["cost", "model"]).reset_index(drop=True)
 
 
-def savings_data(per_window: pd.DataFrame) -> pd.DataFrame:
+def savings_data(per_window: pd.DataFrame, reference_model: str = REFERENCE_MODEL) -> pd.DataFrame:
     """Ahorro de cada modelo frente a la referencia: por ventana, media, %, x/n y anual."""
     cost = per_window.pivot(index="model", columns="backtest_window", values="cost")
-    reference = cost.loc[REFERENCE_MODEL]
+    reference = cost.loc[reference_model]
     rows = []
     for model in cost.index:
-        if model == REFERENCE_MODEL:
+        if model == reference_model:
             continue
         saving = reference - cost.loc[model]
         mean_saving = saving.mean()

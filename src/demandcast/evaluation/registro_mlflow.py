@@ -188,3 +188,46 @@ def register_runs(
         run_ids.append(run_id)
         logging.info("Run de MLflow para %s: %s", model, run_id)
     return run_ids
+
+
+def register_value_runs(
+    runs: Mapping[str, tuple[Mapping[str, object], Mapping[str, float]]],
+    tracking_uri: str = DEFAULT_TRACKING_URI,
+    artifact_root: Path = DEFAULT_ARTIFACT_ROOT,
+    experiment_name: str = EXPERIMENT_NAME,
+    tags: Mapping[str, str] | None = None,
+) -> list[str]:
+    """Crea un run por modelo a partir de `{modelo: (parámetros, métricas)}` ya calculados.
+
+    Lo usa el runner de cuantiles (4.3), cuyas métricas (cobertura, ancho, pinball) no tienen el
+    formato largo de `metrics.parquet`. Mismo experimento y mismos tags que `register_runs`.
+    """
+    require_mlflow()
+    from mlflow import MlflowClient
+    from mlflow.entities import Metric, Param, RunTag
+
+    tags = git_tags() if tags is None else dict(tags)
+    client = MlflowClient(tracking_uri=tracking_uri)
+    experiment = client.get_experiment_by_name(experiment_name)
+    if experiment is None:
+        artifact_root.mkdir(parents=True, exist_ok=True)
+        experiment_id = client.create_experiment(
+            experiment_name, artifact_location=artifact_root.resolve().as_uri()
+        )
+    else:
+        experiment_id = experiment.experiment_id
+    timestamp = int(time.time() * 1000)
+    run_ids = []
+    for model, (params, metrics) in runs.items():
+        run = client.create_run(experiment_id, run_name=model, tags=dict(tags))
+        run_id = run.info.run_id
+        client.log_batch(
+            run_id,
+            metrics=[Metric(key, float(value), timestamp, 0) for key, value in metrics.items()],
+            params=[Param(key, str(value)) for key, value in {"model": model, **params}.items()],
+            tags=[RunTag(key, value) for key, value in tags.items()],
+        )
+        client.set_terminated(run_id)
+        run_ids.append(run_id)
+        logging.info("Run de MLflow para %s: %s", model, run_id)
+    return run_ids
