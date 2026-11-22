@@ -5,7 +5,7 @@ Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloq
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
 **Última actualización:** 2026-11-22, tras cerrar el bloque 4.3b (arreglo posterior a la 4.5). **Fase 4 cerrada.** Fase 5
-planificada (diseño en `docs/superpowers/specs/2026-11-22-fase5-design.md`); siguiente: encargo 5.1.
+planificada (diseño en `docs/superpowers/specs/2026-11-22-fase5-design.md`); siguiente: implementar la 5.1 (encargo publicado).
 
 ---
 
@@ -307,4 +307,4 @@ sobre lo nuevo. Historial de la fase 4:
 backtesting) → **5.2** entrenamiento final + artefactos + MLflow (**en Windows**) → **5.3** SHAP e
 informe → **5.4** API FastAPI (`/health`, `POST /forecast`, `GET /explain/{id}`; puede empezar con
 artefactos de juguete) → **5.5** demo Streamlit → **5.6** tests y CI (GitHub Actions). Próxima
-sesión: escribir el encargo 5.1 (`docs/tareas/5.1.md`).
+Encargo 5.1 publicado (`docs/tareas/5.1.md`): falta que lo implemente el Ejecutor.
