@@ -4,7 +4,7 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-22, tras cerrar el bloque 4.5. **Fase 4 cerrada.** Siguiente:
+**Última actualización:** 2026-11-22, tras cerrar el bloque 4.3b (arreglo posterior a la 4.5). **Fase 4 cerrada.** Siguiente:
 fase 5 (SHAP, API, Streamlit, tests), por planificar con el usuario.
 
 ---
@@ -29,10 +29,10 @@ fase 5 (SHAP, API, Streamlit, tests), por planificar con el usuario.
   `docs/resultados/coste.md` (generado en Windows).
 - `models.quantile_models` (`LightGBMQuantileForecaster`, `EmpiricalQuantileBaseline`),
   `evaluation.intervalos` (posproceso, CQR, métricas), `evaluation.ejecutar_cuantiles` (runner W0-W4,
-  ~24 min → `data/interim/backtesting/quantile_predictions.parquet`, brutos) e
+  ~24 min en Windows, ~50 en el Mac → `data/interim/backtesting/quantile_predictions.parquet`, brutos; pide `sell_price` en el split) e
   `evaluation.informe_intervalos` → `docs/resultados/intervalos.md` (generado en Windows).
 - `evaluation.bootstrap` + `evaluation.informe_bootstrap` → `docs/resultados/bootstrap.md` (~11 s).
-- ruff check + ruff format --check limpios; pytest en verde: **356 tests** (los `datos_reales`
+- ruff check + ruff format --check limpios; pytest en verde: **360 tests** (los `datos_reales`
   se omiten si no hay base).
 - **Resultados de los baselines** (`docs/resultados/baselines.md`), media de las 4 WAPE:
   media móvil 28 **0,748** · naive estacional 7 0,875 · naive 1,034. La media móvil gana en las
@@ -65,6 +65,7 @@ fase 5 (SHAP, API, Streamlit, tests), por planificar con el usuario.
 | 4.3 | LightGBM cuantílico (7 cuantiles) + baseline empírico, CQR por categoría con el origen anterior → `docs/resultados/intervalos.md`. **Pedido por cuantil τ_c: 44.797 € por ventana (−30,7 % frente a `lightgbm_direct`, −33,0 % frente a la media móvil)**, 4/4. Cobertura continua 87,2 % (80 %) / 96,3 % (95 %): sobrecobertura por la masa en 0 (53,6 % de ceros; `smooth` 82,9 %); CQR con Q̂ = 0. Pinball +8 % frente al baseline. Dos fallos de diseño del Arquitecto corregidos en revisión (redondeo floor/ceil; límites ≈ 1e-22). | 2321d82, 71c5041, eb84282, 3c48ea3, edb4f1c, 8c7f9cb |
 | 4.4 | `evaluation.bootstrap` + `informe_bootstrap` → `docs/resultados/bootstrap.md` (pareado, series + bloques semanales, 10.000, IC 95 %). **Mejora real**: directo − media móvil Δ WAPE −0,023 [−0,027; −0,019], 2.173 € [1.647; 2.780]; pedido cuantílico − directo 19.854 € [18.646; 21.098]. lag28 − media móvil: WAPE **no concluyente**, € real. | 9f5c6e9, de8cbbe, 8da26bc |
 | 4.5 | Refactor sin cambios de resultados: `evaluation.informe_comun` (formato, rutas, nombres de modelo, unión con D6 en los 6 informes, `main` común), MLflow sin duplicar, ayudantes de tests. Informes idénticos byte a byte (contrastado con worktree previo). Líneas: `src/` +71, `tests/` +364 (la estimación de −470 del Arquitecto era errónea). Cierra la fase 4. | a8a04b0, b0db149, bffc78c |
+| 4.3b | Arreglo: `ejecutar_cuantiles` pide `sell_price` en el split (`QUANTILE_SPLIT_COLUMNS`); fallaba en `run_metrics` desde `edb4f1c`. `tests/test_ejecutar_cuantiles.py` (4 tests: `run_quantiles` → `run_metrics` → `main` con MLflow). Ejecución real en el Mac: 50 min, parquet idéntico al previo, runs de MLflow registrados. Ejecutor: Claude Sonnet 5.5 (subagente). | cdc6dd8, 07fde34 |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -177,7 +178,7 @@ uv run python -m demandcast.evaluation.informe_baselines     # regenera docs/res
 uv run python -m demandcast.evaluation.informe_modelos       # regenera docs/resultados/modelos.md (lee MLflow)
 uv run python -m demandcast.evaluation.analisis_naive_estacional  # docs/resultados/naive_estacional.md
 uv run python -m demandcast.evaluation.informe_coste         # docs/resultados/coste.md
-uv run python -m demandcast.evaluation.ejecutar_cuantiles    # 2 modelos cuantílicos × W0-W4 + MLflow (~24 min en Windows)
+uv run python -m demandcast.evaluation.ejecutar_cuantiles    # 2 modelos cuantílicos × W0-W4 + MLflow (~24 min en Windows, ~50 en el Mac)
 uv run python -m demandcast.evaluation.informe_intervalos    # docs/resultados/intervalos.md
 uv run python -m demandcast.evaluation.informe_bootstrap     # docs/resultados/bootstrap.md (~11 s)
 uv run ruff check . && uv run ruff format --check . && uv run pytest
@@ -190,8 +191,9 @@ nuevo hay que regenerarlos, en este orden: `uv sync --all-extras` → `kaggle au
 `descargar_m5.py` → `cargar_duckdb` → `ejecutar_backtesting` (~15 min; crea parquet y runs de
 MLflow) → `ejecutar_cuantiles` (~24 min) → comprobar que los 6 informes no cambian los `.md`
 (`git diff`): es la prueba de que el equipo reproduce los resultados (LightGBM difiere entre Mac y
-Windows en el 3.er decimal y en unos euros). **El Mac no tiene aún `quantile_predictions.parquet`**
-(la 4.3 se ejecutó en Windows): al volver al Mac, `uv sync --all-extras` y `ejecutar_cuantiles`. Diario: `git clone
+Windows en el 3.er decimal y en unos euros). Los dos equipos tienen ya todos los parquet y runs de MLflow (el Mac,
+desde la 4.3b: el parquet de cuantiles relanzado es idéntico al que ya tenía; `intervalos.md` se
+reproduce salvo ~30 € en las filas de `lightgbm_direct`, la diferencia Mac/Windows conocida). Diario: `git clone
 https://github.com/JLCorchero/DemandCast1-diario.git docs/diario`.
 
 ## 6. Contratos y avisos técnicos
