@@ -4,15 +4,15 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-22, tras cerrar el bloque 4.3. Fase 4 en curso: 4.4 (bootstrap)
-encargada; después 4.5 (revisión de sobreingeniería).
+**Última actualización:** 2026-11-22, tras cerrar el bloque 4.4. Fase 4 en curso: queda la 4.5
+(revisión de sobreingeniería, la hace el Arquitecto).
 
 ---
 
 ## 1. Estado actual
 
-- **Fases 1, 2 y 3 CERRADAS** (1.1–1.5, 2.1–2.5, 3.1–3.6). **Fase 4 en curso**: 4.1, 4.2 y 4.3
-  cerradas, 4.4 encargada (`docs/tareas/4.4.md`, pendiente de que la implemente el Ejecutor).
+- **Fases 1, 2 y 3 CERRADAS** (1.1–1.5, 2.1–2.5, 3.1–3.6). **Fase 4 en curso**: 4.1-4.4 cerradas;
+  queda la 4.5 (revisión de sobreingeniería).
 - `data/demandcast.duckdb`: `sales_daily` (todo el periodo) y `sales_eda` (hasta el corte).
   Consultas de análisis `sql/10-19` y notebook `notebooks/01_exploracion.ipynb` (con salidas).
 - Fase 2 en código:
@@ -30,7 +30,8 @@ encargada; después 4.5 (revisión de sobreingeniería).
   `evaluation.intervalos` (posproceso, CQR, métricas), `evaluation.ejecutar_cuantiles` (runner W0-W4,
   ~24 min → `data/interim/backtesting/quantile_predictions.parquet`, brutos) e
   `evaluation.informe_intervalos` → `docs/resultados/intervalos.md` (generado en Windows).
-- ruff check + ruff format --check limpios; pytest en verde: **314 tests** (los `datos_reales`
+- `evaluation.bootstrap` + `evaluation.informe_bootstrap` → `docs/resultados/bootstrap.md` (~11 s).
+- ruff check + ruff format --check limpios; pytest en verde: **340 tests** (los `datos_reales`
   se omiten si no hay base).
 - **Resultados de los baselines** (`docs/resultados/baselines.md`), media de las 4 WAPE:
   media móvil 28 **0,748** · naive estacional 7 0,875 · naive 1,034. La media móvil gana en las
@@ -61,6 +62,7 @@ encargada; después 4.5 (revisión de sobreingeniería).
 | 4.1 | `sql/22_perfil_series.sql` (perfil por serie desde `sales_eda`: nivel, ceros, ε² semanal, tendencia) + `evaluation.analisis_naive_estacional` → `docs/resultados/naive_estacional.md`. El naive estacional gana en el 23 % de las series frente a la media móvil, **por los ceros** (el pronóstico 0 también gana en el 91,5 % de ellas), no por el patrón semanal; ahorra solo el 1,8 % del error. Correcciones de la revisión aplicadas por el Arquitecto. | 720ff51, 9d15c21, 193b7b6 |
 | 4.2 | `evaluation.coste` + `evaluation.informe_coste` → `docs/resultados/coste.md`. Coste medio por ventana: `lightgbm_direct` **64.652 €**, media móvil 28 66.825 € (**ahorro 2.173 €, 3,3 %**, 4/4 ventanas); rotura ≈ 85 % del coste; el ganador no cambia con cocientes 1-10 (C4). Ejecutor: Claude Sonnet 5.5 (subagente). | 673555e, b744672, 6228f4f, 37858cd |
 | 4.3 | LightGBM cuantílico (7 cuantiles) + baseline empírico, CQR por categoría con el origen anterior → `docs/resultados/intervalos.md`. **Pedido por cuantil τ_c: 44.797 € por ventana (−30,7 % frente a `lightgbm_direct`, −33,0 % frente a la media móvil)**, 4/4. Cobertura continua 87,2 % (80 %) / 96,3 % (95 %): sobrecobertura por la masa en 0 (53,6 % de ceros; `smooth` 82,9 %); CQR con Q̂ = 0. Pinball +8 % frente al baseline. Dos fallos de diseño del Arquitecto corregidos en revisión (redondeo floor/ceil; límites ≈ 1e-22). | 2321d82, 71c5041, eb84282, 3c48ea3, edb4f1c, 8c7f9cb |
+| 4.4 | `evaluation.bootstrap` + `informe_bootstrap` → `docs/resultados/bootstrap.md` (pareado, series + bloques semanales, 10.000, IC 95 %). **Mejora real**: directo − media móvil Δ WAPE −0,023 [−0,027; −0,019], 2.173 € [1.647; 2.780]; pedido cuantílico − directo 19.854 € [18.646; 21.098]. lag28 − media móvil: WAPE **no concluyente**, € real. | 9f5c6e9, de8cbbe, 8da26bc |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -260,14 +262,14 @@ las series: FOODS 59 %, HOUSEHOLD 52 %, HOBBIES 48 %). Sesgo medio Σŷ/Σy: dir
 0,969 (en W1 era 0,935: no hay infraprevisión sistemática). `item_id` es la 3.ª feature por gain
 (16,5 %): posible memorización por serie.
 
-**Fase 4 (en curso)**: **4.1, 4.2 y 4.3 cerradas** (2026-11-22). **Siguiente: el Ejecutor implementa
-la 4.4** (bootstrap, B1-B4; encargo listo en `docs/tareas/4.4.md`), después la 4.5. Pendientes:
+**Fase 4 (en curso)**: **4.1-4.4 cerradas** (2026-11-22). **Siguiente: 4.5** (revisión de
+sobreingeniería por el Arquitecto; lista al usuario antes de encargar). Después, fase 5. Pendientes:
 1. ~~Coste de negocio en €~~ → decidido (C1-C4). Aviso: con esos cocientes (3 en FOODS, ~12-13 en
    HOUSEHOLD/HOBBIES) el stock óptimo es un cuantil alto (≈ 0,75 / 0,92 / 0,93), no la media:
    enlaza con los intervalos/cuantiles.
 2. ~~Intervalos de predicción~~ → decidido (I1-I6); encargo 4.3 listo. Entorno de Windows montado y
    resultados reproducidos el 2026-11-22.
-3. ~~Bootstrap~~ → decidido (B1-B4); encargo 4.4 listo, se ejecuta tras aprobar la 4.3.
+3. ~~Bootstrap~~ → hecho en la 4.4.
 5. **Bloque 4.5: revisión de sobreingeniería** (aprobado por el usuario el 2026-11-22), tras cerrar la
    4.4 y **antes de la fase 5**. El Arquitecto lee todo `src/`, `tests/` y `sql/` y busca
    abstracciones de un solo uso, duplicados (p. ej. formato y unión con reales repetidos en los
