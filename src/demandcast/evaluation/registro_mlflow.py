@@ -124,6 +124,33 @@ def load_feature_importance(model: str, tracking_uri: str = DEFAULT_TRACKING_URI
     return pd.read_csv(path)
 
 
+def _open_experiment(
+    tracking_uri: str,
+    artifact_root: Path,
+    experiment_name: str,
+    tags: Mapping[str, str] | None,
+) -> tuple[object, str, dict[str, str]]:
+    """Cliente de MLflow, id del experimento (se crea si no existe) y tags de los runs.
+
+    Sin `tags` se usan los de git (`git_tags`). Lo comparten `register_runs` y
+    `register_value_runs`.
+    """
+    require_mlflow()
+    from mlflow import MlflowClient
+
+    run_tags = git_tags() if tags is None else dict(tags)
+    client = MlflowClient(tracking_uri=tracking_uri)
+    experiment = client.get_experiment_by_name(experiment_name)
+    if experiment is None:
+        artifact_root.mkdir(parents=True, exist_ok=True)
+        experiment_id = client.create_experiment(
+            experiment_name, artifact_location=artifact_root.resolve().as_uri()
+        )
+    else:
+        experiment_id = experiment.experiment_id
+    return client, experiment_id, run_tags
+
+
 def register_runs(
     metrics: pd.DataFrame,
     trainings: Mapping[str, Mapping[str, TrainingSummary]],
@@ -138,21 +165,11 @@ def register_runs(
     `trainings[modelo][ventana]` solo existe para los modelos con `last_training`;
     `extra_params[modelo]` añade parámetros propios (p. ej. n_training_origins).
     """
-    require_mlflow()
-    from mlflow import MlflowClient
-    from mlflow.entities import Metric, Param, RunTag
-
     extra_params = extra_params or {}
-    tags = git_tags() if tags is None else dict(tags)
-    client = MlflowClient(tracking_uri=tracking_uri)
-    experiment = client.get_experiment_by_name(experiment_name)
-    if experiment is None:
-        artifact_root.mkdir(parents=True, exist_ok=True)
-        experiment_id = client.create_experiment(
-            experiment_name, artifact_location=artifact_root.resolve().as_uri()
-        )
-    else:
-        experiment_id = experiment.experiment_id
+    client, experiment_id, tags = _open_experiment(
+        tracking_uri, artifact_root, experiment_name, tags
+    )
+    from mlflow.entities import Metric, Param, RunTag
 
     # Mismo instante (ms desde 1970) para todas las métricas de la ejecución.
     timestamp = int(time.time() * 1000)
@@ -202,20 +219,11 @@ def register_value_runs(
     Lo usa el runner de cuantiles (4.3), cuyas métricas (cobertura, ancho, pinball) no tienen el
     formato largo de `metrics.parquet`. Mismo experimento y mismos tags que `register_runs`.
     """
-    require_mlflow()
-    from mlflow import MlflowClient
+    client, experiment_id, tags = _open_experiment(
+        tracking_uri, artifact_root, experiment_name, tags
+    )
     from mlflow.entities import Metric, Param, RunTag
 
-    tags = git_tags() if tags is None else dict(tags)
-    client = MlflowClient(tracking_uri=tracking_uri)
-    experiment = client.get_experiment_by_name(experiment_name)
-    if experiment is None:
-        artifact_root.mkdir(parents=True, exist_ok=True)
-        experiment_id = client.create_experiment(
-            experiment_name, artifact_location=artifact_root.resolve().as_uri()
-        )
-    else:
-        experiment_id = experiment.experiment_id
     timestamp = int(time.time() * 1000)
     run_ids = []
     for model, (params, metrics) in runs.items():

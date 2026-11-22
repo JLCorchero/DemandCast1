@@ -7,79 +7,62 @@ importancias del último run de cada LightGBM en MLflow. Solo agrega resultados:
 no calcula intervalos ni costes. Escribe docs/resultados/modelos.md, que sí se versiona.
 """
 
-import logging
 from datetime import date
 from pathlib import Path
 
 import duckdb
 import pandas as pd
 
-from demandcast.evaluation.backtesting import BACKTEST_WINDOWS, resolve_window_dates
 from demandcast.evaluation.informe_baselines import (
     GLOBAL_SCOPE,
     GROUP_SECTIONS,
     WITHOUT_FALLBACK_SCOPE,
-    format_metric,
     group_table,
     load_group_means,
     load_model_means,
     load_per_window,
     main_table,
-    markdown_table,
     ordered_models,
     register_metrics,
+)
+from demandcast.evaluation.informe_comun import (
+    BACKTESTING_RUNNER,
+    DIRECT_MODEL,
+    LAG_MODEL,
+    METRICS_PATH,
+    MODEL_NAMES,
+    NAIVE_MODEL,
+    PREDICTIONS_PATH,
+    REFERENCE_MODEL,
+    SEASONAL_MODEL,
+    command,
+    evaluation_connection,
+    format_number,
+    format_percent,
+    format_share,
+    markdown_table,
+    report_path,
+    run_report_main,
+    write_markdown,
 )
 from demandcast.evaluation.registro_mlflow import (
     DEFAULT_TRACKING_URI,
     load_feature_importance,
 )
-from demandcast.features.cargar_duckdb import DEFAULT_DB_PATH, PROJECT_ROOT
+from demandcast.features.cargar_duckdb import DEFAULT_DB_PATH
 
-DEFAULT_METRICS_PATH = PROJECT_ROOT / "data" / "interim" / "backtesting" / "metrics.parquet"
-DEFAULT_PREDICTIONS_PATH = PROJECT_ROOT / "data" / "interim" / "backtesting" / "predictions.parquet"
-DEFAULT_REPORT_PATH = PROJECT_ROOT / "docs" / "resultados" / "modelos.md"
-REPORT_COMMAND = "uv run python -m demandcast.evaluation.informe_modelos"
-RUNNER_COMMAND = "uv run python -m demandcast.evaluation.ejecutar_backtesting"
-MODEL_NAMES = (
-    "naive",
-    "seasonal_naive_7",
-    "moving_average_28",
-    "lightgbm_lag28",
-    "lightgbm_direct",
-)
-REFERENCE_MODEL = "moving_average_28"
-CHALLENGER_MODEL = "lightgbm_direct"
+DEFAULT_REPORT_PATH = report_path("modelos")
+REPORT_COMMAND = command("informe_modelos")
 MODEL_DESCRIPTIONS = {
-    "naive": "`naive`: repite la última venta observada antes del origen.",
-    "seasonal_naive_7": "`seasonal_naive_7`: repite las ventas de la última semana.",
-    "moving_average_28": "`moving_average_28`: media de las ventas de los últimos 28 días.",
-    "lightgbm_lag28": "`lightgbm_lag28`: LightGBM global con features de lags ≥ 28 días.",
-    "lightgbm_direct": (
-        "`lightgbm_direct`: LightGBM global con features calculadas en el origen y el día del "
+    NAIVE_MODEL: f"`{NAIVE_MODEL}`: repite la última venta observada antes del origen.",
+    SEASONAL_MODEL: f"`{SEASONAL_MODEL}`: repite las ventas de la última semana.",
+    REFERENCE_MODEL: f"`{REFERENCE_MODEL}`: media de las ventas de los últimos 28 días.",
+    LAG_MODEL: f"`{LAG_MODEL}`: LightGBM global con features de lags ≥ 28 días.",
+    DIRECT_MODEL: (
+        f"`{DIRECT_MODEL}`: LightGBM global con features calculadas en el origen y el día del "
         "horizonte `h`; entrena con 52 orígenes anteriores al origen."
     ),
 }
-EVALUATED_QUERY = """
-SELECT p.model, p.backtest_window, p.id, p.date, p.forecast, a.sales,
-       a.cat_id, a.dept_id,
-       date_diff('day', o.origin, p.date) AS day,
-       ceil(date_diff('day', o.origin, p.date) / 7.0) AS week
-FROM predictions AS p
-JOIN window_origins AS o ON p.backtest_window = o.backtest_window
-JOIN actuals AS a ON p.id = a.id AND p.date = a.date
-WHERE p.date > o.origin AND p.date <= o.origin + INTERVAL 28 DAYS
-"""
-
-
-def create_evaluated_view(con: duckdb.DuckDBPyConnection) -> None:
-    """Vista de predicciones con real observado (D6); los demás días no entran."""
-    con.execute(f"CREATE OR REPLACE VIEW evaluated AS {EVALUATED_QUERY}")
-
-
-def register_predictions(con: duckdb.DuckDBPyConnection, predictions_path: Path) -> None:
-    """Crea la vista `predictions` sobre el parquet de predicciones."""
-    target = predictions_path.as_posix().replace("'", "''")
-    con.execute(f"CREATE OR REPLACE VIEW predictions AS SELECT * FROM read_parquet('{target}')")
 
 
 def weekly_wape(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
@@ -124,7 +107,7 @@ def bias_by_window(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
 
 def series_win_rates(
     con: duckdb.DuckDBPyConnection,
-    challenger: str = CHALLENGER_MODEL,
+    challenger: str = DIRECT_MODEL,
     reference: str = REFERENCE_MODEL,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """% de series en que el retador tiene menos Σ|e|, por ventana y por categoría."""
@@ -183,16 +166,16 @@ def improvement_table(per_window: pd.DataFrame) -> str:
         "Gana (x/4)",
     ]
     rows = []
-    for model in ("lightgbm_lag28", "lightgbm_direct"):
+    for model in (LAG_MODEL, DIRECT_MODEL):
         difference = wape.loc[model] - wape.loc[REFERENCE_MODEL]
         mean_reference = wape.loc[REFERENCE_MODEL].mean()
         relative = (wape.loc[model].mean() - mean_reference) / mean_reference * 100
         rows.append(
             [
                 model,
-                *(format_metric(difference[window]) for window in windows),
-                format_metric(difference.mean()),
-                f"{format_metric(relative)} %",
+                *(format_number(difference[window]) for window in windows),
+                format_number(difference.mean()),
+                format_percent(relative, 3),
                 f"{int((difference < 0).sum())}/{len(windows)}",
             ]
         )
@@ -208,12 +191,8 @@ def weekly_table(per_window: pd.DataFrame) -> str:
     headers = ["Modelo", *(f"Semana {int(week)}" for week in weeks)]
     return markdown_table(
         headers,
-        [[model, *(format_metric(values.loc[model, week]) for week in weeks)] for model in order],
+        [[model, *(format_number(values.loc[model, week]) for week in weeks)] for model in order],
     )
-
-
-def _percent(value: float) -> str:
-    return f"{format_metric(value * 100)} %"
 
 
 def win_rate_table(per_window: pd.DataFrame, by_category: pd.DataFrame) -> str:
@@ -235,18 +214,18 @@ def win_rate_table(per_window: pd.DataFrame, by_category: pd.DataFrame) -> str:
                 [
                     row.backtest_window,
                     f"{int(row.wins)} de {int(row.series)}",
-                    _percent(row.rate),
+                    format_share(row.rate, 3),
                 ]
                 for row in window_rates.itertuples()
             ]
-            + [["Media", "n/d", _percent(mean_rate)]],
+            + [["Media", "n/d", format_share(mean_rate, 3)]],
         ),
         "",
         "Media de las tasas por ventana, por categoría:",
         "",
         markdown_table(
             ["Categoría", "% de series ganadas"],
-            [[category_name, _percent(rate)] for category_name, rate in category.items()],
+            [[category_name, format_share(rate, 3)] for category_name, rate in category.items()],
         ),
     ]
     return "\n".join(parts)
@@ -262,8 +241,8 @@ def bias_table(bias: pd.DataFrame) -> str:
         [
             [
                 model,
-                *(format_metric(values.loc[model, window]) for window in windows),
-                format_metric(means[model]),
+                *(format_number(values.loc[model, window]) for window in windows),
+                format_number(means[model]),
             ]
             for model in means.index
         ],
@@ -276,7 +255,7 @@ def importance_table(importance: pd.DataFrame) -> str:
     return markdown_table(
         ["Posición", "Feature", "Cuota media de gain"],
         [
-            [str(position), row.feature, _percent(row.share)]
+            [str(position), row.feature, format_share(row.share, 3)]
             for position, row in enumerate(shares.itertuples(), start=1)
         ],
     )
@@ -288,7 +267,6 @@ def build_report(
     generated_on: date,
 ) -> str:
     """Compone el informe completo con las vistas metrics/predictions/actuals/window_origins."""
-    create_evaluated_view(con)
     all_series = load_per_window(con, GLOBAL_SCOPE)
     without_fallback = load_per_window(con, WITHOUT_FALLBACK_SCOPE)
     all_means = load_model_means(con, GLOBAL_SCOPE)
@@ -304,7 +282,7 @@ def build_report(
         "",
         f"- Fecha de generación: {generated_on.isoformat()}",
         f"- Para regenerarlo: `{REPORT_COMMAND}`. Si faltan resultados, ejecuta antes "
-        f"`{RUNNER_COMMAND}`.",
+        f"`{BACKTESTING_RUNNER}`.",
         "",
         "Definiciones:",
         "",
@@ -332,7 +310,7 @@ def build_report(
         "",
         "## Mejora frente a la media móvil 28",
         "",
-        "Diferencia de WAPE de cada LightGBM menos `moving_average_28` (negativo = mejora). "
+        f"Diferencia de WAPE de cada LightGBM menos `{REFERENCE_MODEL}` (negativo = mejora). "
         "La mejora relativa se calcula con las medias D4: (WAPE del modelo − WAPE de referencia) "
         "/ WAPE de referencia.",
         "",
@@ -360,7 +338,7 @@ def build_report(
     wins, category_wins = series_win_rates(con)
     parts += [
         "",
-        "## Por serie: `lightgbm_direct` frente a `moving_average_28`",
+        f"## Por serie: `{DIRECT_MODEL}` frente a `{REFERENCE_MODEL}`",
         "",
         "Porcentaje de series en las que el directo tiene menos error absoluto total (Σ|e|) "
         "en la ventana; los empates no cuentan como victoria.",
@@ -380,7 +358,7 @@ def build_report(
         "ventana y se promedia esa cuota en las cuatro ventanas.",
         "",
     ]
-    for model in ("lightgbm_direct", "lightgbm_lag28"):
+    for model in (DIRECT_MODEL, LAG_MODEL):
         parts += [f"### {model}", "", importance_table(importances[model]), ""]
     parts += [
         "## Limitaciones",
@@ -396,65 +374,38 @@ def build_report(
 
 
 def write_report(
-    metrics_path: Path = DEFAULT_METRICS_PATH,
-    predictions_path: Path = DEFAULT_PREDICTIONS_PATH,
+    metrics_path: Path = METRICS_PATH,
+    predictions_path: Path = PREDICTIONS_PATH,
     db_path: Path = DEFAULT_DB_PATH,
     output_path: Path = DEFAULT_REPORT_PATH,
     tracking_uri: str = DEFAULT_TRACKING_URI,
     generated_on: date | None = None,
 ) -> None:
     """Genera el informe desde los archivos existentes, sin modificar la base."""
-    importances = {
-        model: load_feature_importance(model, tracking_uri)
-        for model in ("lightgbm_direct", "lightgbm_lag28")
-    }
-    with duckdb.connect() as con:
-        con.execute("SET enable_progress_bar = false")
+    with evaluation_connection(predictions_path, db_path) as con:
+        importances = {
+            model: load_feature_importance(model, tracking_uri)
+            for model in (DIRECT_MODEL, LAG_MODEL)
+        }
         register_metrics(con, metrics_path, MODEL_NAMES)
-        register_predictions(con, predictions_path)
-        target = db_path.as_posix().replace("'", "''")
-        con.execute(f"ATTACH '{target}' AS real (READ_ONLY)")
-        con.execute(
-            "CREATE OR REPLACE VIEW actuals AS "
-            "SELECT id, date, sales, cat_id, dept_id FROM real.sales_daily"
-        )
-        con.execute("USE real")
-        origins = pd.DataFrame(
-            [
-                {
-                    "backtest_window": window.name,
-                    "origin": resolve_window_dates(con, window).origin,
-                }
-                for window in BACKTEST_WINDOWS
-            ]
-        )
-        con.execute("USE memory")
-        con.register("window_origins", origins)
         report = build_report(con, importances, generated_on or date.today())
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(report, encoding="utf-8", newline="\n")
+    write_markdown(output_path, report)
 
 
 def main(
-    metrics_path: Path = DEFAULT_METRICS_PATH,
-    predictions_path: Path = DEFAULT_PREDICTIONS_PATH,
+    metrics_path: Path = METRICS_PATH,
+    predictions_path: Path = PREDICTIONS_PATH,
     db_path: Path = DEFAULT_DB_PATH,
     output_path: Path = DEFAULT_REPORT_PATH,
     tracking_uri: str = DEFAULT_TRACKING_URI,
 ) -> int:
     """Genera el informe; código de salida 1 si faltan resultados."""
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
-    missing = [str(path) for path in (metrics_path, predictions_path) if not path.is_file()]
-    if missing:
-        logging.error(
-            "Faltan resultados (%s). Ejecuta antes python -m "
-            "demandcast.evaluation.ejecutar_backtesting.",
-            ", ".join(missing),
-        )
-        return 1
-    write_report(metrics_path, predictions_path, db_path, output_path, tracking_uri)
-    logging.info("Informe escrito en %s.", output_path)
-    return 0
+    return run_report_main(
+        [metrics_path, predictions_path],
+        BACKTESTING_RUNNER,
+        output_path,
+        lambda: write_report(metrics_path, predictions_path, db_path, output_path, tracking_uri),
+    )
 
 
 if __name__ == "__main__":

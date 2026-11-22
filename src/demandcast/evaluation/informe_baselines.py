@@ -12,10 +12,9 @@ Decisiones que aplica:
 - Las tablas por grupo promedian solo las ventanas en las que el grupo aparece (p. ej. la serie
   lanzada a mitad de horizonte, "sin_clase", solo cuenta en las ventanas donde hay datos) y la
   columna "Ventanas" dice cuántas son.
-- Sin dependencias nuevas: el formateador de tablas Markdown es propio.
+- Sin dependencias nuevas: el formateador de tablas Markdown es propio (`informe_comun`).
 """
 
-import logging
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
@@ -23,17 +22,24 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from demandcast.evaluation.ejecutar_backtesting import DEFAULT_OUT_DIR
+from demandcast.evaluation.informe_comun import (
+    BACKTESTING_RUNNER,
+    METRICS_PATH,
+    command,
+    format_count,
+    format_number,
+    markdown_table,
+    report_path,
+    run_report_main,
+    write_markdown,
+)
 from demandcast.evaluation.metricas import METRIC_NAMES
-from demandcast.features.cargar_duckdb import PROJECT_ROOT
 from demandcast.models.baselines import BASELINES
 
 BASELINE_NAMES = tuple(baseline.name for baseline in BASELINES)
 
-DEFAULT_METRICS_PATH = DEFAULT_OUT_DIR / "metrics.parquet"
-DEFAULT_REPORT_PATH = PROJECT_ROOT / "docs" / "resultados" / "baselines.md"
-REPORT_COMMAND = "uv run python -m demandcast.evaluation.informe_baselines"
-RUNNER_COMMAND = "uv run python -m demandcast.evaluation.ejecutar_backtesting"
+DEFAULT_REPORT_PATH = report_path("baselines")
+REPORT_COMMAND = command("informe_baselines")
 
 # Los dos scopes globales (todas las series y sin las series con fallback, D2).
 GLOBAL_SCOPE = "global"
@@ -65,37 +71,6 @@ GROUP BY "group", model
 """
 
 
-def _spanish_number(text: str) -> str:
-    """Pasa un número con formato inglés (1,234.5) a formato español (1.234,5)."""
-    return text.translate(str.maketrans(",.", ".,"))
-
-
-def format_metric(value: float | None) -> str:
-    """Métrica con 3 decimales y coma decimal; "n/d" si no está definida (WAPE con Σy = 0)."""
-    if pd.isna(value):
-        return "n/d"
-    return _spanish_number(f"{value:.3f}")
-
-
-def format_count(value: float | None) -> str:
-    """Recuento de observaciones: entero con puntos de millar; con un decimal si no es exacto."""
-    if pd.isna(value):
-        return "n/d"
-    if float(value).is_integer():
-        return _spanish_number(f"{int(value):,}")
-    return _spanish_number(f"{value:,.1f}")
-
-
-def markdown_table(headers: list[str], rows: list[list[str]]) -> str:
-    """Tabla Markdown mínima: la primera columna alineada a la izquierda y el resto a la derecha."""
-
-    def line(cells: list[str]) -> str:
-        return "| " + " | ".join(str(cell).replace("|", "\\|") for cell in cells) + " |"
-
-    separator = [":---"] + ["---:"] * (len(headers) - 1)
-    return "\n".join([line(headers), line(separator), *(line(row) for row in rows)])
-
-
 def ordered_models(model_means: pd.DataFrame) -> list[str]:
     """Modelos de mejor a peor media de WAPE; a igualdad, por nombre."""
     return list(model_means.sort_values(["wape", "model"])["model"])
@@ -116,8 +91,8 @@ def main_table(per_window: pd.DataFrame, model_means: pd.DataFrame) -> str:
     rows = [
         [
             model,
-            *(format_metric(wape.loc[model, window]) for window in windows),
-            *(format_metric(means.loc[model, name]) for name in METRIC_NAMES),
+            *(format_number(wape.loc[model, window]) for window in windows),
+            *(format_number(means.loc[model, name]) for name in METRIC_NAMES),
         ]
         for model in ordered_models(model_means)
     ]
@@ -152,7 +127,7 @@ def group_table(group_means: pd.DataFrame, model_order: list[str], label: str) -
     rows = [
         [
             str(group),
-            *(format_metric(wape.loc[group, model]) for model in model_order),
+            *(format_number(wape.loc[group, model]) for model in model_order),
             str(int(info.loc[group, "windows"])),
             format_count(info.loc[group, "n_obs"]),
         ]
@@ -210,7 +185,7 @@ def build_report(con: duckdb.DuckDBPyConnection, generated_on: date) -> str:
         "",
         f"- Fecha de generación: {generated_on.isoformat()}",
         f"- Para regenerarlo: `{REPORT_COMMAND}` (si no existen los resultados, ejecuta antes "
-        f"`{RUNNER_COMMAND}`).",
+        f"`{BACKTESTING_RUNNER}`).",
         "",
         "Definiciones:",
         "",
@@ -256,7 +231,7 @@ def build_report(con: duckdb.DuckDBPyConnection, generated_on: date) -> str:
 
 
 def write_report(
-    metrics_path: Path = DEFAULT_METRICS_PATH,
+    metrics_path: Path = METRICS_PATH,
     output_path: Path = DEFAULT_REPORT_PATH,
     generated_on: date | None = None,
     models: Sequence[str] = BASELINE_NAMES,
@@ -265,26 +240,21 @@ def write_report(
     with duckdb.connect() as con:
         register_metrics(con, metrics_path, models)
         report = build_report(con, generated_on or date.today())
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(report, encoding="utf-8", newline="\n")
+    write_markdown(output_path, report)
 
 
 def main(
-    metrics_path: Path = DEFAULT_METRICS_PATH,
+    metrics_path: Path = METRICS_PATH,
     output_path: Path = DEFAULT_REPORT_PATH,
     models: Sequence[str] = BASELINE_NAMES,
 ) -> int:
     """Genera el informe; código de salida 1 si faltan los resultados del backtesting."""
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
-    if not metrics_path.is_file():
-        logging.error(
-            "No existe %s. Ejecuta antes python -m demandcast.evaluation.ejecutar_backtesting.",
-            metrics_path,
-        )
-        return 1
-    write_report(metrics_path, output_path, models=models)
-    logging.info("Informe escrito en %s.", output_path)
-    return 0
+    return run_report_main(
+        [metrics_path],
+        BACKTESTING_RUNNER,
+        output_path,
+        lambda: write_report(metrics_path, output_path, models=models),
+    )
 
 
 if __name__ == "__main__":

@@ -3,34 +3,45 @@
 Uso: uv run python -m demandcast.evaluation.informe_intervalos
 
 Lee `quantile_predictions.parquet` (cuantiles brutos W0-W4), `predictions.parquet` (media móvil 28
-y `lightgbm_direct`) y `sales_daily` en SOLO LECTURA. No entrena nada: aplica el posproceso y la
+y modelo directo) y `sales_daily` en SOLO LECTURA. No entrena nada: aplica el posproceso y la
 calibración CQR de `intervalos.py` y calcula cobertura, ancho, pinball y coste en €. Escribe
 docs/resultados/intervalos.md, que sí se versiona.
 """
 
-import logging
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date
 from pathlib import Path
 
-import duckdb
 import numpy as np
 import pandas as pd
 
-from demandcast.evaluation.backtesting import (
-    HORIZON_DAYS,
-    resolve_window_dates,
-)
+from demandcast.evaluation.backtesting import HORIZON_DAYS
 from demandcast.evaluation.coste import OVERSTOCK_RATE, STOCKOUT_MARGIN, daily_cost
-from demandcast.evaluation.ejecutar_backtesting import DEFAULT_OUT_DIR, load_demand_classes
-from demandcast.evaluation.ejecutar_cuantiles import QUANTILE_PREDICTIONS_FILE
-from demandcast.evaluation.informe_baselines import markdown_table
-from demandcast.evaluation.informe_coste import (
-    category_costs,
-    category_table,
+from demandcast.evaluation.ejecutar_backtesting import load_demand_classes
+from demandcast.evaluation.informe_comun import (
+    DIRECT_MODEL,
+    EMPIRICAL_MODEL,
+    PREDICTIONS_PATH,
+    QUANTILE_MODEL,
+    QUANTILE_PATH,
+    QUANTILE_RUNNER,
+    REFERENCE_MODEL,
+    attach_forecasts,
+    command,
+    evaluation_connection,
+    format_count,
     format_euros,
     format_number,
     format_percent,
+    format_share,
+    markdown_table,
+    report_path,
+    run_report_main,
+    write_markdown,
+)
+from demandcast.evaluation.informe_coste import (
+    category_costs,
+    category_table,
     main_table,
     mean_costs,
     per_window_costs,
@@ -47,36 +58,25 @@ from demandcast.evaluation.intervalos import (
     order_quantiles,
     pinball_by_quantile,
 )
-from demandcast.features.cargar_duckdb import DEFAULT_DB_PATH, PROJECT_ROOT
+from demandcast.features.cargar_duckdb import DEFAULT_DB_PATH
 
-DEFAULT_QUANTILE_PATH = DEFAULT_OUT_DIR / QUANTILE_PREDICTIONS_FILE
-DEFAULT_PREDICTIONS_PATH = DEFAULT_OUT_DIR / "predictions.parquet"
-DEFAULT_REPORT_PATH = PROJECT_ROOT / "docs" / "resultados" / "intervalos.md"
-REPORT_COMMAND = "uv run python -m demandcast.evaluation.informe_intervalos"
-RUNNER_COMMAND = "uv run python -m demandcast.evaluation.ejecutar_cuantiles"
-MODEL = "lightgbm_quantile"
-BASELINE = "empirical_quantile"
-MEAN_MODEL = "moving_average_28"
-DIRECT_MODEL = "lightgbm_direct"
+DEFAULT_REPORT_PATH = report_path("intervalos")
+REPORT_COMMAND = command("informe_intervalos")
 # Nombres de los pedidos en las tablas de coste (los dos últimos son referencia).
 ORDER_NAMES = {
-    "moving_average_28": "moving_average_28 (media)",
-    "lightgbm_direct": "lightgbm_direct (media)",
-    "quantile_raw": "lightgbm_quantile pedido",
-    "quantile_cal": "lightgbm_quantile pedido + CQR",
-    "empirical_cal": "empirical_quantile pedido + CQR",
-    "quantile_raw_cont": "lightgbm_quantile pedido (sin redondear)",
-    "quantile_cal_cont": "lightgbm_quantile pedido + CQR (sin redondear)",
+    REFERENCE_MODEL: f"{REFERENCE_MODEL} (media)",
+    DIRECT_MODEL: f"{DIRECT_MODEL} (media)",
+    "quantile_raw": f"{QUANTILE_MODEL} pedido",
+    "quantile_cal": f"{QUANTILE_MODEL} pedido + CQR",
+    "empirical_cal": f"{EMPIRICAL_MODEL} pedido + CQR",
+    "quantile_raw_cont": f"{QUANTILE_MODEL} pedido (sin redondear)",
+    "quantile_cal_cont": f"{QUANTILE_MODEL} pedido + CQR (sin redondear)",
 }
-MEAN_ORDER = ORDER_NAMES["moving_average_28"]
-DIRECT_ORDER = ORDER_NAMES["lightgbm_direct"]
+MEAN_ORDER = ORDER_NAMES[REFERENCE_MODEL]
+DIRECT_ORDER = ORDER_NAMES[DIRECT_MODEL]
 WEEK_LABELS = {1: "h 1-7", 2: "h 8-14", 3: "h 15-21", 4: "h 22-28"}
 # Margen de tolerancia para decir que la cobertura "se queda corta" o "se pasa".
 COVERAGE_TOLERANCE = 0.01
-
-
-def _percent(value: float) -> str:
-    return format_percent(value * 100)
 
 
 def _mean_by(frame: pd.DataFrame, by: list[str]) -> pd.DataFrame:
@@ -116,12 +116,12 @@ def coverage_table(summary: pd.DataFrame, only_mean: bool) -> str:
     headers += ["Cobertura sin CQR", "Cobertura con CQR", "Ancho sin CQR", "Ancho con CQR"]
     rows = []
     for row in subset.itertuples():
-        cells = [row.model, _percent(row.level)]
+        cells = [row.model, format_share(row.level)]
         if not only_mean:
             cells.append(row.window)
         cells += [
-            _percent(row.coverage_raw),
-            _percent(row.coverage_cal),
+            format_share(row.coverage_raw),
+            format_share(row.coverage_cal),
             format_number(row.width_raw, 3),
             format_number(row.width_cal, 3),
         ]
@@ -135,9 +135,9 @@ def operational_table(summary: pd.DataFrame) -> str:
     rows = [
         [
             row.model,
-            _percent(row.level),
-            _percent(row.coverage_cal),
-            _percent(row.coverage_op),
+            format_share(row.level),
+            format_share(row.coverage_cal),
+            format_share(row.coverage_op),
             format_number(row.width_cal, 3),
             format_number(row.width_op, 3),
         ]
@@ -196,9 +196,9 @@ def group_coverage_table(
             lines.append(
                 [
                     str(group),
-                    _percent(level),
-                    _percent(row["coverage_raw"]),
-                    _percent(row["coverage_cal"]),
+                    format_share(level),
+                    format_share(row["coverage_raw"]),
+                    format_share(row["coverage_cal"]),
                     format_number(row["width_raw"], 3),
                     format_number(row["width_cal"], 3),
                 ]
@@ -240,7 +240,7 @@ def pinball_table(
         for quantile, row in table.iterrows()
     ]
     text = markdown_table(
-        ["Cuantil", f"{MODEL}", f"{BASELINE}", "Mejora"],
+        ["Cuantil", f"{QUANTILE_MODEL}", f"{EMPIRICAL_MODEL}", "Mejora"],
         rows,
     )
     return text, table
@@ -258,13 +258,16 @@ def format_offset(value: float) -> str:
 def zero_mass_text(model_rows: pd.DataFrame, summary: pd.DataFrame) -> str:
     """Explica la sobrecobertura del intervalo del 80 % por la masa en 0, con las cifras."""
     row = summary[
-        (summary["model"] == MODEL) & (summary["level"] == 0.80) & (summary["window"] == "Media")
+        (summary["model"] == QUANTILE_MODEL)
+        & (summary["level"] == 0.80)
+        & (summary["window"] == "Media")
     ].iloc[0]
     zeros = float((model_rows["sales"] == 0).mean())
     return (
-        f"Masa en 0: el {_percent(zeros)} de los reales evaluados son 0. Si P(y = 0) > 0,10, el "
-        "cuantil 0,10 es 0 y todos los ceros caen dentro del intervalo (lo = 0), por lo que el "
-        f"intervalo del 80 % cubre {_percent(row['coverage_cal'])}, por encima del nominal, y CQR "
+        f"Masa en 0: el {format_share(zeros)} de los reales evaluados son 0. Si P(y = 0) > 0,10, "
+        "el cuantil 0,10 es 0 y todos los ceros caen dentro del intervalo (lo = 0), por lo que el "
+        f"intervalo del 80 % cubre {format_share(row['coverage_cal'])}, por encima del nominal, "
+        "y CQR "
         "no puede estrecharlo sin dejar fuera ceros (Q̂ ≈ 0). La sobrecobertura no es un fallo de "
         "calibración sino de la discretización de una demanda con mucha masa en 0; cuanto menos "
         "ceros tiene una clase, más se acerca al nominal:"
@@ -284,7 +287,7 @@ def zero_mass_table(model_rows: pd.DataFrame) -> str:
         .mean()
     )
     rows = [
-        [name, _percent(zero_share[name]), _percent(coverage_mean[name])]
+        [name, format_share(zero_share[name]), format_share(coverage_mean[name])]
         for name in sorted(coverage_mean.index)
     ]
     return markdown_table(["Clase", "Reales = 0", "Cobertura del 80 % (con CQR)"], rows)
@@ -296,7 +299,7 @@ def offsets_table(evaluations: Mapping[str, Evaluation]) -> str:
     for model, evaluation in evaluations.items():
         for row in evaluation.offsets.itertuples():
             what = (
-                f"intervalo {_percent(row.param)}"
+                f"intervalo {format_share(row.param)}"
                 if row.kind == "interval"
                 else f"pedido τ = {format_number(row.param, 3)}"
             )
@@ -307,7 +310,7 @@ def offsets_table(evaluations: Mapping[str, Evaluation]) -> str:
                     what,
                     row.cat_id,
                     format_offset(row.q_hat),
-                    f"{row.n_cal:,}".replace(",", "."),
+                    format_count(row.n_cal),
                 ]
             )
     return markdown_table(
@@ -329,8 +332,8 @@ def corrections_table(evaluations: Mapping[str, Evaluation]) -> str:
                     window,
                     str(counts[80]),
                     str(counts[95]),
-                    f"{int(crossings.loc[window, 'n_crossings']):,}".replace(",", "."),
-                    f"{int(crossings.loc[window, 'n_rows']):,}".replace(",", "."),
+                    format_count(crossings.loc[window, "n_crossings"]),
+                    format_count(crossings.loc[window, "n_rows"]),
                 ]
             )
     return markdown_table(
@@ -350,7 +353,7 @@ def order_cost_rows(
     evaluations: Mapping[str, Evaluation], mean_forecasts: pd.DataFrame
 ) -> pd.DataFrame:
     """Filas de coste (con `model`, `forecast` y `sell_price`) de los cinco pedidos."""
-    quantile_rows = evaluations[MODEL].rows
+    quantile_rows = evaluations[QUANTILE_MODEL].rows
     base = quantile_rows[["backtest_window", "id", "date", "cat_id", "sales", "sell_price"]]
     frames = [
         base.assign(model=ORDER_NAMES["quantile_raw"], forecast=quantile_rows["order_raw"]),
@@ -360,22 +363,17 @@ def order_cost_rows(
             model=ORDER_NAMES["quantile_cal_cont"], forecast=quantile_rows["order_cal_cont"]
         ),
     ]
-    baseline_rows = evaluations[BASELINE].rows
+    baseline_rows = evaluations[EMPIRICAL_MODEL].rows
     frames.append(
         baseline_rows[["backtest_window", "id", "date", "cat_id", "sales", "sell_price"]].assign(
             model=ORDER_NAMES["empirical_cal"], forecast=baseline_rows["order_cal"]
         )
     )
-    for model in (MEAN_MODEL, DIRECT_MODEL):
+    for model in (REFERENCE_MODEL, DIRECT_MODEL):
         forecasts = mean_forecasts[mean_forecasts["model"] == model][
             ["backtest_window", "id", "date", "forecast"]
         ]
-        merged = base.merge(forecasts, on=["backtest_window", "id", "date"], how="left")
-        if merged["forecast"].isna().any():
-            raise ValueError(
-                f"{int(merged['forecast'].isna().sum())} reales sin previsión de {model} (D6)."
-            )
-        frames.append(merged.assign(model=ORDER_NAMES[model]))
+        frames.append(attach_forecasts(base, forecasts, model).assign(model=ORDER_NAMES[model]))
     return pd.concat(frames, ignore_index=True)
 
 
@@ -395,7 +393,7 @@ def conclusions(
     lines = []
     for level in INTERVAL_LEVELS:
         row = summary[
-            (summary["model"] == MODEL)
+            (summary["model"] == QUANTILE_MODEL)
             & (summary["level"] == level)
             & (summary["window"] == "Media")
         ].iloc[0]
@@ -409,13 +407,13 @@ def conclusions(
         width_change = (row["width_cal"] - row["width_raw"]) / row["width_raw"] * 100
         if abs(cal - raw) < 0.0005 and abs(width_change) < 0.05:
             effect = (
-                f"con CQR no cambia (cobertura {_percent(cal)} y ancho "
+                f"con CQR no cambia (cobertura {format_share(cal)} y ancho "
                 f"{format_number(row['width_cal'], 3)}): los Q̂ no desplazan los límites"
             )
         else:
             effect = (
-                f"con CQR pasa a {_percent(cal)} ({_percent(abs(cal - level))} de distancia al "
-                f"nominal frente a {_percent(abs(raw - level))}), "
+                f"con CQR pasa a {format_share(cal)} ({format_share(abs(cal - level))} de "
+                f"distancia al nominal frente a {format_share(abs(raw - level))}), "
                 + (
                     f"sin cambio apreciable de ancho ({format_number(row['width_cal'], 3)})"
                     if abs(width_change) < 0.05
@@ -426,15 +424,16 @@ def conclusions(
                 )
             )
         lines.append(
-            f"- Intervalo continuo del {_percent(level)}: sin calibrar la cobertura es "
-            f"{_percent(raw)} y {verdict}; {effect}. El intervalo entero operativo cubre "
-            f"{_percent(row['coverage_op'])} con un ancho de {format_number(row['width_op'], 3)}: "
+            f"- Intervalo continuo del {format_share(level)}: sin calibrar la cobertura es "
+            f"{format_share(raw)} y {verdict}; {effect}. El intervalo entero operativo cubre "
+            f"{format_share(row['coverage_op'])} con un ancho de "
+            f"{format_number(row['width_op'], 3)}: "
             "se pasa del nominal porque con demanda discreta y muchos ceros el floor/ceil "
             "añade cobertura."
         )
     if zero_share is not None:
         lines.append(
-            f"- Masa en 0: el {_percent(zero_share)} de los reales son 0, así que el límite "
+            f"- Masa en 0: el {format_share(zero_share)} de los reales son 0, así que el límite "
             "inferior del intervalo del 80 % es 0 en esas series y todos los ceros quedan "
             "dentro: la sobrecobertura de los intervalos viene de la discretización de una "
             "demanda con mucha masa en 0 (más marcada en las clases con más ceros), no de "
@@ -443,7 +442,8 @@ def conclusions(
     wins = int((pinball["improvement"] > 0).sum())
     mean_improvement = pinball["improvement"].mean()
     lines.append(
-        f"- Pinball: `{MODEL}` mejora al baseline empírico en {wins} de {len(pinball)} cuantiles "
+        f"- Pinball: `{QUANTILE_MODEL}` mejora al baseline empírico en {wins} de "
+        f"{len(pinball)} cuantiles "
         f"(mejora media {format_percent(mean_improvement)}): "
         + (
             "el modelo aporta información más allá del cuantil histórico de cada serie."
@@ -461,7 +461,7 @@ def conclusions(
         name = ORDER_NAMES[order]
         direct = _saving_text(savings_direct, name)
         reference = _saving_text(savings_mean, name)
-        for what, row in (("`lightgbm_direct`", direct), ("`moving_average_28`", reference)):
+        for what, row in ((f"`{DIRECT_MODEL}`", direct), (f"`{REFERENCE_MODEL}`", reference)):
             sign = "ahorra" if row["mean_saving"] > 0 else "cuesta de más"
             lines.append(
                 f"- Pedir el cuantil de cada categoría {label} {sign} "
@@ -493,11 +493,11 @@ def build_report(
     `raw`: [model, backtest_window, id, date, quantile, value] de los dos modelos cuantílicos con
     todas las ventanas de `origins` (la primera solo calibra). `actuals`: [backtest_window, id,
     date, sales, cat_id, sell_price] de esas ventanas. `mean_forecasts`: [model, backtest_window,
-    id, date, forecast] de la media móvil y `lightgbm_direct`. `classes`: id → clase ADI/CV².
+    id, date, forecast] de la media móvil y del modelo directo. `classes`: id → clase ADI/CV².
     """
     evaluations = {
         model: build_evaluation(raw[raw["model"] == model].drop(columns="model"), actuals, origins)
-        for model in (MODEL, BASELINE)
+        for model in (QUANTILE_MODEL, EMPIRICAL_MODEL)
     }
     quantiles = all_quantiles()
     taus = order_quantiles()
@@ -506,7 +506,7 @@ def build_report(
         model: pinball_by_quantile(evaluation.rows, quantiles)
         for model, evaluation in evaluations.items()
     }
-    pinball_text, pinball_data = pinball_table(pinball[MODEL], pinball[BASELINE])
+    pinball_text, pinball_data = pinball_table(pinball[QUANTILE_MODEL], pinball[EMPIRICAL_MODEL])
 
     costs = daily_cost(order_cost_rows(evaluations, mean_forecasts))
     per_window = per_window_costs(costs)
@@ -515,11 +515,14 @@ def build_report(
     savings_mean = savings_data(per_window, MEAN_ORDER)
     savings_direct = savings_data(per_window, DIRECT_ORDER)
 
-    model_rows = add_horizon_week(evaluations[MODEL].rows, origins)
+    model_rows = add_horizon_week(evaluations[QUANTILE_MODEL].rows, origins)
     model_rows = model_rows.assign(demand_class=model_rows["id"].map(classes).fillna("sin_clase"))
     evaluated_windows = windows
     evaluated_counts = (
-        evaluations[MODEL].rows.groupby("backtest_window").size().reindex(evaluated_windows)
+        evaluations[QUANTILE_MODEL]
+        .rows.groupby("backtest_window")
+        .size()
+        .reindex(evaluated_windows)
     )
     assumption_rows = [
         [
@@ -531,14 +534,14 @@ def build_report(
         for category in STOCKOUT_MARGIN
     ]
     interval_text = ", ".join(
-        f"{_percent(level)} = ({format_number(low, 3)}; {format_number(high, 3)})"
+        f"{format_share(level)} = ({format_number(low, 3)}; {format_number(high, 3)})"
         for level, (low, high) in INTERVAL_LEVELS.items()
     )
     parts = [
         "# Intervalos de predicción y pedido por cuantil",
         "",
-        "Intervalos del 80 % y del 95 % para `lightgbm_quantile` (LightGBM cuantílico, mismas "
-        "features y orígenes que `lightgbm_direct`) frente a `empirical_quantile` (cuantil "
+        f"Intervalos del 80 % y del 95 % para `{QUANTILE_MODEL}` (LightGBM cuantílico, mismas "
+        f"features y orígenes que `{DIRECT_MODEL}`) frente a `{EMPIRICAL_MODEL}` (cuantil "
         "empírico de los últimos 56 días con real), con calibración conformal CQR, y coste en € de "
         "pedir el cuantil de coste óptimo. Se genera a partir de `quantile_predictions.parquet`, "
         "`predictions.parquet` y `sales_daily` en solo lectura; no reentrena modelos. "
@@ -546,9 +549,9 @@ def build_report(
         "",
         f"- Fecha de generación: {generated_on.isoformat()}",
         f"- Para regenerarlo: `{REPORT_COMMAND}`. Si faltan resultados, ejecuta antes "
-        f"`{RUNNER_COMMAND}`.",
+        f"`{QUANTILE_RUNNER}`.",
         "- Observaciones evaluadas por ventana: "
-        + ", ".join(f"{w} {int(n):,}".replace(",", ".") for w, n in evaluated_counts.items()),
+        + ", ".join(f"{w} {format_count(n)}" for w, n in evaluated_counts.items()),
         "",
         "## Cuantiles y posproceso",
         "",
@@ -609,7 +612,7 @@ def build_report(
         "",
         offsets_table(evaluations),
         "",
-        f"## Cobertura de `{MODEL}` por grupo",
+        f"## Cobertura de `{QUANTILE_MODEL}` por grupo",
         "",
         "Media de las cuatro ventanas, sin y con CQR.",
         "",
@@ -646,7 +649,7 @@ def build_report(
         rounding_table(evaluations),
         "",
         "Coste C3 (`coste.md`) de cinco pedidos: las previsiones de media de la media móvil 28 y "
-        "de `lightgbm_direct`, el cuantil de pedido de cada categoría sin calibrar y con CQR, y el "
+        f"de `{DIRECT_MODEL}`, el cuantil de pedido de cada categoría sin calibrar y con CQR, y el "
         "pedido del baseline empírico con CQR (misma calibración, para comparar a igualdad). Los "
         'pedidos cuantílicos van redondeados con la regla de W0; las dos filas "sin redondear" '
         "son solo referencia. "
@@ -655,7 +658,7 @@ def build_report(
         "",
         main_table(per_window, means),
         "",
-        f"### Ahorro frente a `{MEAN_MODEL}`",
+        f"### Ahorro frente a `{REFERENCE_MODEL}`",
         "",
         "Ahorro = coste de la media móvil − coste del pedido (positivo = ahorra); `Anualizado` es "
         "una extrapolación simple (× 365/28).",
@@ -689,40 +692,48 @@ def build_report(
 
 
 def load_inputs(
-    quantile_path: Path, predictions_path: Path, db_path: Path
+    quantile_path: Path,
+    predictions_path: Path,
+    db_path: Path,
+    forecast_models: Sequence[str] = (REFERENCE_MODEL, DIRECT_MODEL),
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict[str, pd.Timestamp], pd.Series]:
-    """Lee los parquet y las ventas reales de W0-W4 (solo lectura) y los orígenes."""
-    with duckdb.connect(str(db_path), read_only=True) as con:
-        con.execute("SET enable_progress_bar = false")
+    """Lee los parquet y las ventas reales de W0-W4 (solo lectura) y los orígenes.
+
+    Devuelve (cuantiles brutos, reales, previsiones de `forecast_models`, orígenes, clases).
+    """
+    actual_columns = ("id", "date", "sales", "cat_id", "sell_price")
+    with evaluation_connection(
+        predictions_path,
+        db_path,
+        actual_columns,
+        WINDOWS_WITH_CALIBRATION,
+        with_eda=True,
+    ) as con:
         origins = {
-            window.name: pd.Timestamp(resolve_window_dates(con, window).origin)
-            for window in WINDOWS_WITH_CALIBRATION
+            row.backtest_window: pd.Timestamp(row.origin)
+            for row in con.table("window_origins").df().itertuples()
         }
-        origin_frame = pd.DataFrame(
-            [{"backtest_window": name, "origin": origin} for name, origin in origins.items()]
-        )
-        con.register("window_origins", origin_frame)
         actuals = con.execute(
             f"""
             SELECT o.backtest_window, a.id, a.date, a.sales, a.cat_id, a.sell_price
-            FROM sales_daily AS a
+            FROM actuals AS a
             JOIN window_origins AS o
               ON a.date > o.origin AND a.date <= o.origin + INTERVAL {HORIZON_DAYS} DAYS
             """
         ).df()
         raw = con.execute("SELECT * FROM read_parquet(?)", [quantile_path.as_posix()]).df()
-        mean_forecasts = con.execute(
-            "SELECT model, backtest_window, id, date, forecast FROM read_parquet(?) "
-            "WHERE model IN (?, ?)",
-            [predictions_path.as_posix(), MEAN_MODEL, DIRECT_MODEL],
+        forecasts = con.execute(
+            "SELECT model, backtest_window, id, date, forecast FROM predictions "
+            "WHERE model IN (SELECT UNNEST(?))",
+            [list(forecast_models)],
         ).df()
         classes = load_demand_classes(con)
-    return raw, actuals, mean_forecasts, origins, classes
+    return raw, actuals, forecasts, origins, classes
 
 
 def write_report(
-    quantile_path: Path = DEFAULT_QUANTILE_PATH,
-    predictions_path: Path = DEFAULT_PREDICTIONS_PATH,
+    quantile_path: Path = QUANTILE_PATH,
+    predictions_path: Path = PREDICTIONS_PATH,
     db_path: Path = DEFAULT_DB_PATH,
     output_path: Path = DEFAULT_REPORT_PATH,
     generated_on: date | None = None,
@@ -734,29 +745,22 @@ def write_report(
     report = build_report(
         raw, actuals, mean_forecasts, origins, classes, generated_on or date.today()
     )
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(report, encoding="utf-8", newline="\n")
+    write_markdown(output_path, report)
 
 
 def main(
-    quantile_path: Path = DEFAULT_QUANTILE_PATH,
-    predictions_path: Path = DEFAULT_PREDICTIONS_PATH,
+    quantile_path: Path = QUANTILE_PATH,
+    predictions_path: Path = PREDICTIONS_PATH,
     db_path: Path = DEFAULT_DB_PATH,
     output_path: Path = DEFAULT_REPORT_PATH,
 ) -> int:
     """Genera el informe; código de salida 1 si faltan resultados."""
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
-    missing = [str(path) for path in (quantile_path, predictions_path) if not path.is_file()]
-    if missing:
-        logging.error(
-            "Faltan resultados (%s). Ejecuta antes python -m "
-            "demandcast.evaluation.ejecutar_cuantiles.",
-            ", ".join(missing),
-        )
-        return 1
-    write_report(quantile_path, predictions_path, db_path, output_path)
-    logging.info("Informe escrito en %s.", output_path)
-    return 0
+    return run_report_main(
+        [quantile_path, predictions_path],
+        QUANTILE_RUNNER,
+        output_path,
+        lambda: write_report(quantile_path, predictions_path, db_path, output_path),
+    )
 
 
 if __name__ == "__main__":

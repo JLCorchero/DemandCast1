@@ -8,14 +8,12 @@ cuantílico calibrado es EXACTAMENTE el de `intervalos.md`: sale de `build_evalu
 docs/resultados/bootstrap.md, que sí se versiona.
 """
 
-import logging
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-import duckdb
 import pandas as pd
 
 from demandcast.evaluation.bootstrap import (
@@ -32,24 +30,31 @@ from demandcast.evaluation.bootstrap import (
     weekly_block_bootstrap,
     win_share,
 )
-from demandcast.evaluation.informe_baselines import markdown_table
-from demandcast.evaluation.informe_coste import format_euros, format_number, format_percent
-from demandcast.evaluation.informe_intervalos import (
-    DEFAULT_PREDICTIONS_PATH,
-    DEFAULT_QUANTILE_PATH,
-    MODEL,
-    ORDER_NAMES,
-    load_inputs,
+from demandcast.evaluation.informe_comun import (
+    DIRECT_MODEL,
+    LAG_MODEL,
+    PREDICTIONS_PATH,
+    QUANTILE_MODEL,
+    QUANTILE_PATH,
+    QUANTILE_RUNNER,
+    REFERENCE_MODEL,
+    attach_forecasts,
+    command,
+    format_count,
+    format_euros,
+    format_number,
+    format_share,
+    markdown_table,
+    report_path,
+    run_report_main,
+    write_markdown,
 )
+from demandcast.evaluation.informe_intervalos import ORDER_NAMES, load_inputs
 from demandcast.evaluation.intervalos import build_evaluation
-from demandcast.features.cargar_duckdb import DEFAULT_DB_PATH, PROJECT_ROOT
+from demandcast.features.cargar_duckdb import DEFAULT_DB_PATH
 
-DEFAULT_REPORT_PATH = PROJECT_ROOT / "docs" / "resultados" / "bootstrap.md"
-REPORT_COMMAND = "uv run python -m demandcast.evaluation.informe_bootstrap"
-RUNNER_COMMAND = "uv run python -m demandcast.evaluation.ejecutar_cuantiles"
-MEAN_MODEL = "moving_average_28"
-DIRECT_MODEL = "lightgbm_direct"
-LAG_MODEL = "lightgbm_lag28"
+DEFAULT_REPORT_PATH = report_path("bootstrap")
+REPORT_COMMAND = command("informe_bootstrap")
 ORDER_MODEL = ORDER_NAMES["quantile_cal"]
 WAPE = "wape"
 SAVING = "saving"
@@ -69,8 +74,8 @@ class Pair:
 
 
 PAIRS = (
-    Pair(DIRECT_MODEL, MEAN_MODEL, (WAPE, SAVING)),
-    Pair(LAG_MODEL, MEAN_MODEL, (WAPE, SAVING)),
+    Pair(DIRECT_MODEL, REFERENCE_MODEL, (WAPE, SAVING)),
+    Pair(LAG_MODEL, REFERENCE_MODEL, (WAPE, SAVING)),
     # La WAPE de un cuantil alto no es comparable: solo coste.
     Pair(ORDER_MODEL, DIRECT_MODEL, (SAVING,)),
 )
@@ -103,7 +108,7 @@ def _format(value: float, metric: str, relative: bool = False) -> str:
     if pd.isna(value):
         return "n/d"
     if relative:
-        return format_percent(value * 100)
+        return format_share(value)
     return format_euros(value) if metric == SAVING else format_number(value, 3)
 
 
@@ -144,8 +149,8 @@ def main_table(results: list[PairResult]) -> str:
                     _format(_point(result.point_series, metric), metric),
                     _interval(result.series, metric, False),
                     _interval(result.blocks, metric, False),
-                    format_percent(win_share(_samples(result.series, metric, False), higher) * 100),
-                    format_percent(win_share(_samples(result.blocks, metric, False), higher) * 100),
+                    format_share(win_share(_samples(result.series, metric, False), higher)),
+                    format_share(win_share(_samples(result.blocks, metric, False), higher)),
                     _verdict(result.series, metric),
                     _verdict(result.blocks, metric),
                 ]
@@ -243,7 +248,7 @@ def conclusions(results: list[PairResult]) -> list[str]:
             )
             outcome = f"depende del esquema y la métrica ({detail})"
         lines.append(
-            f"- `{first}` frente a `{MEAN_MODEL}` (Δ WAPE {wape_point}, ahorro {saving_point} "
+            f"- `{first}` frente a `{REFERENCE_MODEL}` (Δ WAPE {wape_point}, ahorro {saving_point} "
             f"por ventana): la mejora {outcome}."
         )
     order = _find(results, ORDER_MODEL)
@@ -277,8 +282,8 @@ def build_report(
     started = time.perf_counter()
     matrices = error_matrices(rows, origins)
     results = run_bootstrap(matrices)
-    n_series = f"{len(matrices.series_ids):,}".replace(",", ".")
-    n_resamples = f"{N_RESAMPLES:,}".replace(",", ".")
+    n_series = format_count(len(matrices.series_ids))
+    n_resamples = format_count(N_RESAMPLES)
     if seconds is not None:
         seconds["bootstrap"] = time.perf_counter() - started
     parts = [
@@ -291,7 +296,7 @@ def build_report(
         "",
         f"- Fecha de generación: {generated_on.isoformat()}",
         f"- Para regenerarlo: `{REPORT_COMMAND}`. Si faltan resultados, ejecuta antes "
-        f"`{RUNNER_COMMAND}`.",
+        f"`{QUANTILE_RUNNER}`.",
         f"- {n_resamples} remuestreos por esquema, `numpy.random.default_rng({SEED})` en cada "
         f"llamada, IC percentil al {round(CONFIDENCE * 100)} % (percentiles 2,5 y 97,5).",
         "",
@@ -352,20 +357,15 @@ def build_rows(
     las previsiones de media se unen a esas mismas filas y todo real debe tener previsión (D6).
     """
     evaluation = build_evaluation(
-        raw[raw["model"] == MODEL].drop(columns="model"), actuals, origins
+        raw[raw["model"] == QUANTILE_MODEL].drop(columns="model"), actuals, origins
     )
     base = evaluation.rows[["backtest_window", "id", "date", "cat_id", "sales", "sell_price"]]
     frames = [base.assign(model=ORDER_MODEL, forecast=evaluation.rows["order_cal"])]
-    for model in (DIRECT_MODEL, LAG_MODEL, MEAN_MODEL):
+    for model in (DIRECT_MODEL, LAG_MODEL, REFERENCE_MODEL):
         forecasts = mean_forecasts[mean_forecasts["model"] == model][
             ["backtest_window", "id", "date", "forecast"]
         ]
-        merged = base.merge(forecasts, on=["backtest_window", "id", "date"], how="left")
-        if merged["forecast"].isna().any():
-            raise ValueError(
-                f"{int(merged['forecast'].isna().sum())} reales sin previsión de {model} (D6)."
-            )
-        frames.append(merged.assign(model=model))
+        frames.append(attach_forecasts(base, forecasts, model).assign(model=model))
     return pd.concat(frames, ignore_index=True)
 
 
@@ -373,19 +373,15 @@ def load_rows(
     quantile_path: Path, predictions_path: Path, db_path: Path
 ) -> tuple[pd.DataFrame, dict[str, pd.Timestamp]]:
     """Lee las entradas (solo lectura) y devuelve las filas comparadas y los orígenes."""
-    raw, actuals, _, origins, _ = load_inputs(quantile_path, predictions_path, db_path)
-    with duckdb.connect() as con:
-        forecasts = con.execute(
-            "SELECT model, backtest_window, id, date, forecast FROM read_parquet(?) "
-            "WHERE model IN (?, ?, ?)",
-            [predictions_path.as_posix(), DIRECT_MODEL, LAG_MODEL, MEAN_MODEL],
-        ).df()
+    raw, actuals, forecasts, origins, _ = load_inputs(
+        quantile_path, predictions_path, db_path, (DIRECT_MODEL, LAG_MODEL, REFERENCE_MODEL)
+    )
     return build_rows(raw, actuals, forecasts, origins), origins
 
 
 def write_report(
-    quantile_path: Path = DEFAULT_QUANTILE_PATH,
-    predictions_path: Path = DEFAULT_PREDICTIONS_PATH,
+    quantile_path: Path = QUANTILE_PATH,
+    predictions_path: Path = PREDICTIONS_PATH,
     db_path: Path = DEFAULT_DB_PATH,
     output_path: Path = DEFAULT_REPORT_PATH,
     generated_on: date | None = None,
@@ -396,35 +392,23 @@ def write_report(
     rows, origins = load_rows(quantile_path, predictions_path, db_path)
     seconds["carga"] = time.perf_counter() - started
     report = build_report(rows, origins, generated_on or date.today(), seconds)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(report, encoding="utf-8", newline="\n")
+    write_markdown(output_path, report)
     return seconds
 
 
 def main(
-    quantile_path: Path = DEFAULT_QUANTILE_PATH,
-    predictions_path: Path = DEFAULT_PREDICTIONS_PATH,
+    quantile_path: Path = QUANTILE_PATH,
+    predictions_path: Path = PREDICTIONS_PATH,
     db_path: Path = DEFAULT_DB_PATH,
     output_path: Path = DEFAULT_REPORT_PATH,
 ) -> int:
     """Genera el informe; código de salida 1 si faltan resultados."""
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
-    missing = [str(path) for path in (quantile_path, predictions_path) if not path.is_file()]
-    if missing:
-        logging.error(
-            "Faltan resultados (%s). Ejecuta antes python -m "
-            "demandcast.evaluation.ejecutar_cuantiles.",
-            ", ".join(missing),
-        )
-        return 1
-    seconds = write_report(quantile_path, predictions_path, db_path, output_path)
-    logging.info(
-        "Informe escrito en %s (carga %.0f s, bootstrap %.0f s).",
-        output_path,
-        seconds["carga"],
-        seconds["bootstrap"],
-    )
-    return 0
+
+    def write() -> str:
+        seconds = write_report(quantile_path, predictions_path, db_path, output_path)
+        return f"carga {seconds['carga']:.0f} s, bootstrap {seconds['bootstrap']:.0f} s"
+
+    return run_report_main([quantile_path, predictions_path], QUANTILE_RUNNER, output_path, write)
 
 
 if __name__ == "__main__":

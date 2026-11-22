@@ -7,29 +7,36 @@ El perfil histórico se calcula solo con sales_eda, anterior a la primera ventan
 la tienda cerrada. Escribe docs/resultados/naive_estacional.md, que sí se versiona.
 """
 
-import logging
 from datetime import date
 from pathlib import Path
 
 import duckdb
 import pandas as pd
 
-from demandcast.evaluation.backtesting import BACKTEST_WINDOWS, resolve_window_dates
-from demandcast.evaluation.informe_baselines import format_count, format_metric, markdown_table
-from demandcast.evaluation.informe_modelos import (
-    create_evaluated_view,
-    register_predictions,
+from demandcast.evaluation.informe_comun import (
+    BACKTESTING_RUNNER,
+    DIRECT_MODEL,
+    PREDICTIONS_PATH,
+    REFERENCE_MODEL,
+    SEASONAL_MODEL,
+    command,
+    evaluation_connection,
+    format_count,
+    format_number,
+    format_share,
+    markdown_table,
+    report_path,
+    run_report_main,
+    write_markdown,
 )
 from demandcast.features.cargar_duckdb import DEFAULT_DB_PATH, PROJECT_ROOT
 
-DEFAULT_PREDICTIONS_PATH = PROJECT_ROOT / "data" / "interim" / "backtesting" / "predictions.parquet"
-DEFAULT_REPORT_PATH = PROJECT_ROOT / "docs" / "resultados" / "naive_estacional.md"
-REPORT_COMMAND = "uv run python -m demandcast.evaluation.analisis_naive_estacional"
-RUNNER_COMMAND = "uv run python -m demandcast.evaluation.ejecutar_backtesting"
+DEFAULT_REPORT_PATH = report_path("naive_estacional")
+REPORT_COMMAND = command("analisis_naive_estacional")
 PROFILE_SQL_PATH = PROJECT_ROOT / "sql" / "22_perfil_series.sql"
 CLASS_SQL_PATH = PROJECT_ROOT / "sql" / "20_clase_por_serie.sql"
-NAIVE_MODEL = "seasonal_naive_7"
-RIVALS = ("moving_average_28", "lightgbm_direct")
+NAIVE_MODEL = SEASONAL_MODEL
+RIVALS = (REFERENCE_MODEL, DIRECT_MODEL)
 PROFILE_FEATURES = ("mean_sales", "zero_share", "weekly_strength", "trend_ratio")
 # Los errores son sumas de previsiones float: dos errores iguales en aritmética exacta pueden
 # diferir en ~1e-14 según el orden de suma. Por debajo de esta tolerancia se consideran empate.
@@ -150,7 +157,7 @@ def wape_by_window(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
         SELECT model, backtest_window,
                sum(abs(sales - forecast)) / sum(sales) AS wape
         FROM evaluated
-        WHERE model IN ('{NAIVE_MODEL}', 'moving_average_28')
+        WHERE model IN ('{NAIVE_MODEL}', '{REFERENCE_MODEL}')
         GROUP BY model, backtest_window
         ORDER BY model, backtest_window
         """
@@ -271,7 +278,7 @@ def winner_loser_medians(
     comparison: pd.DataFrame, profile: pd.DataFrame
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Medianas del perfil de ganadoras y perdedoras frente a la media móvil; con recuentos."""
-    moving = _merge_profile(comparison[comparison["rival"].eq("moving_average_28")], profile)
+    moving = _merge_profile(comparison[comparison["rival"].eq(REFERENCE_MODEL)], profile)
     records = []
     sizes = []
     for outcome in ("gana", "pierde"):
@@ -321,18 +328,6 @@ def zero_diagnostic(comparison: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def _percent(value: float) -> str:
-    """Porcentaje con coma decimal y un decimal; n/d si no está definido."""
-    return f"{value * 100:.1f}".replace(".", ",") + " %" if pd.notna(value) else "n/d"
-
-
-def _format_error(value: float) -> str:
-    """Error absoluto acumulado: un decimal y punto de millar (p. ej. 1.686,0)."""
-    if pd.isna(value):
-        return "n/d"
-    return f"{value:,.1f}".replace(",", "_").replace(".", ",").replace("_", ".")
-
-
 def _outcome_table(summary: pd.DataFrame) -> str:
     return markdown_table(
         [
@@ -351,10 +346,10 @@ def _outcome_table(summary: pd.DataFrame) -> str:
                 format_count(row.wins),
                 format_count(row.ties),
                 format_count(row.losses),
-                _percent(row.win_rate),
+                format_share(row.win_rate),
                 format_count(row.wins_all_windows),
-                _percent(row.rival_error_share),
-                _percent(row.saved_error_share),
+                format_share(row.rival_error_share),
+                format_share(row.saved_error_share),
             ]
             for row in summary.itertuples()
         ],
@@ -375,7 +370,7 @@ def _group_table(summary: pd.DataFrame, label: str, rival: str) -> str:
                 str(getattr(row, group_column)),
                 format_count(row.n_series),
                 f"{format_count(row.wins)} / {format_count(row.ties)} / {format_count(row.losses)}",
-                _percent(row.win_rate),
+                format_share(row.win_rate),
             ]
             for row in rows.itertuples()
         ],
@@ -389,12 +384,12 @@ def _quintile_table(summary: pd.DataFrame, rival: str) -> str:
         [
             [
                 row.quintile,
-                f"[{format_metric(row.low)}, {format_metric(row.high)}]"
+                f"[{format_number(row.low)}, {format_number(row.high)}]"
                 if row.quintile != "Sin perfil"
                 else "n/d",
                 format_count(row.n_series),
                 f"{format_count(row.wins)} / {format_count(row.ties)} / {format_count(row.losses)}",
-                _percent(row.win_rate),
+                format_share(row.win_rate),
             ]
             for row in rows.itertuples()
         ],
@@ -418,10 +413,10 @@ def _zero_table(diagnostic: pd.DataFrame) -> str:
                 row.rival,
                 format_count(row.n_series),
                 labels[row.outcome],
-                _percent(row.zero_beats_rival),
-                _percent(row.zero_not_worse_than_naive),
-                _percent(row.median_naive_zero_share),
-                _percent(row.mostly_zero),
+                format_share(row.zero_beats_rival),
+                format_share(row.zero_not_worse_than_naive),
+                format_share(row.median_naive_zero_share),
+                format_share(row.mostly_zero),
             ]
             for row in diagnostic.itertuples()
         ],
@@ -437,7 +432,7 @@ def _median_table(medians: pd.DataFrame, sizes: pd.DataFrame) -> str:
             [
                 labels[row.outcome],
                 format_count(row.n_series),
-                *(format_metric(getattr(row, feature)) for feature in PROFILE_FEATURES),
+                *(format_number(getattr(row, feature)) for feature in PROFILE_FEATURES),
             ]
             for row in combined.itertuples()
         ],
@@ -445,8 +440,8 @@ def _median_table(medians: pd.DataFrame, sizes: pd.DataFrame) -> str:
 
 
 def _top_series_table(comparison: pd.DataFrame, profile: pd.DataFrame) -> str:
-    moving = _merge_profile(comparison[comparison["rival"].eq("moving_average_28")], profile)
-    direct = comparison[comparison["rival"].eq("lightgbm_direct")][
+    moving = _merge_profile(comparison[comparison["rival"].eq(REFERENCE_MODEL)], profile)
+    direct = comparison[comparison["rival"].eq(DIRECT_MODEL)][
         ["id", "naive_error", "rival_error", "windows_won"]
     ].rename(
         columns={
@@ -483,14 +478,14 @@ def _top_series_table(comparison: pd.DataFrame, profile: pd.DataFrame) -> str:
                 row.id,
                 row.cat_id,
                 row.demand_class if pd.notna(row.demand_class) else "sin_clase",
-                format_metric(row.mean_sales),
-                format_metric(row.zero_share),
-                format_metric(row.weekly_strength),
-                format_metric(row.trend_ratio),
-                _format_error(row.naive_error),
-                _format_error(row.rival_error),
-                _format_error(row.direct_error),
-                _format_error(row.error_saved),
+                format_number(row.mean_sales),
+                format_number(row.zero_share),
+                format_number(row.weekly_strength),
+                format_number(row.trend_ratio),
+                format_number(row.naive_error, 1),
+                format_number(row.rival_error, 1),
+                format_number(row.direct_error, 1),
+                format_number(row.error_saved, 1),
                 f"{int(row.windows_won)}/{int(row.n_windows)}",
                 f"{int(row.direct_windows_won)}/4",
             ]
@@ -520,9 +515,9 @@ def _conclusions(
 ) -> list[str]:
     """Conclusiones descriptivas generadas a partir de las tablas (sin cifras fijas)."""
     counts = _outcome_summary(comparison).set_index("rival")
-    moving = counts.loc["moving_average_28"]
-    direct = counts.loc["lightgbm_direct"]
-    ma, lg = "moving_average_28", "lightgbm_direct"
+    moving = counts.loc[REFERENCE_MODEL]
+    direct = counts.loc[DIRECT_MODEL]
+    ma, lg = REFERENCE_MODEL, DIRECT_MODEL
 
     def rates(feature: str, rival: str) -> tuple[float, float]:
         return (
@@ -590,25 +585,28 @@ def _conclusions(
 
     return [
         f"- **Dónde gana.** Frente a la media móvil, el naive estacional {where_text}: su tasa "
-        f"de victorias {_direction(sales_q1, sales_q5)} de {_percent(sales_q1)} en el Q1 de "
-        f"`mean_sales` a {_percent(sales_q5)} en el Q5, y {_direction(zero_q1, zero_q5)} de "
-        f"{_percent(zero_q1)} a {_percent(zero_q5)} del Q1 al Q5 de `zero_share`. {weekly_text} "
-        f"({_percent(week_q1)} en el Q1 de `weekly_strength` y {_percent(week_q5)} en el Q5).",
+        f"de victorias {_direction(sales_q1, sales_q5)} de {format_share(sales_q1)} en el Q1 de "
+        f"`mean_sales` a {format_share(sales_q5)} en el Q5, y {_direction(zero_q1, zero_q5)} de "
+        f"{format_share(zero_q1)} a {format_share(zero_q5)} del Q1 al Q5 de `zero_share`. "
+        f"{weekly_text} ({format_share(week_q1)} en el Q1 de `weekly_strength` y "
+        f"{format_share(week_q5)} en el Q5).",
         f"- **Por qué gana.** En las series que gana a la media móvil, el pronóstico constante 0 "
-        f"también la bate en el {_percent(win_ma.zero_beats_rival)} y no es peor que el naive "
-        f"estacional en el {_percent(win_ma.zero_not_worse_than_naive)}; la mediana de días que el "
-        f"naive prevé 0 es {_percent(win_ma.median_naive_zero_share)} (frente a "
-        f"{_percent(lose_ma.median_naive_zero_share)} en las que pierde). {why_text}",
-        f"- **Cuánto pesa.** Esas series suponen el {_percent(moving.rival_error_share)} del error "
-        f"de la media móvil, y lo que el naive ahorra en ellas es el "
-        f"{_percent(moving.saved_error_share)} de ese error total.",
-        f"- **Frente a `lightgbm_direct`.** Gana en {direct_series} series "
-        f"({_percent(direct.win_rate)} frente a {_percent(moving.win_rate)}) y ahorra "
-        f"{direct_saved} ({_percent(direct.saved_error_share)} del error del rival frente a "
-        f"{_percent(moving.saved_error_share)}); en esas victorias el 0 bate a LightGBM en el "
-        f"{_percent(win_lg.zero_beats_rival)}. En cambio, en el Q5 de `weekly_strength` gana "
-        f"{strong_week} ({_percent(week_lg_q5)} frente a {_percent(week_q5)}) y en el Q5 de "
-        f"`mean_sales` {big_series} ({_percent(sales_lg_q5)} frente a {_percent(sales_q5)}): "
+        f"también la bate en el {format_share(win_ma.zero_beats_rival)} y no es peor que el naive "
+        f"estacional en el {format_share(win_ma.zero_not_worse_than_naive)}; la mediana de días "
+        f"que el naive prevé 0 es {format_share(win_ma.median_naive_zero_share)} (frente a "
+        f"{format_share(lose_ma.median_naive_zero_share)} en las que pierde). {why_text}",
+        f"- **Cuánto pesa.** Esas series suponen el {format_share(moving.rival_error_share)} del "
+        f"error de la media móvil, y lo que el naive ahorra en ellas es el "
+        f"{format_share(moving.saved_error_share)} de ese error total.",
+        f"- **Frente a `{DIRECT_MODEL}`.** Gana en {direct_series} series "
+        f"({format_share(direct.win_rate)} frente a {format_share(moving.win_rate)}) y ahorra "
+        f"{direct_saved} ({format_share(direct.saved_error_share)} del error del rival frente a "
+        f"{format_share(moving.saved_error_share)}); en esas victorias el 0 bate a LightGBM en el "
+        f"{format_share(win_lg.zero_beats_rival)}. En cambio, en el Q5 de `weekly_strength` "
+        f"gana "
+        f"{strong_week} ({format_share(week_lg_q5)} frente a {format_share(week_q5)}) y en el "
+        f"Q5 de `mean_sales` {big_series} ({format_share(sales_lg_q5)} frente a "
+        f"{format_share(sales_q5)}): "
         f"{direct_text}.",
         "- Todo el análisis es descriptivo. No se realizó bootstrap, intervalo, contraste "
         "estadístico ni selector por serie; tampoco prueba causalidad.",
@@ -640,14 +638,14 @@ def build_report(
     parts = [
         "# Análisis del naive estacional por serie",
         "",
-        "Análisis de las series en las que `seasonal_naive_7` tiene menos error absoluto que la "
-        "media móvil 28 o `lightgbm_direct`. Se genera sin reentrenar desde "
+        f"Análisis de las series en las que `{NAIVE_MODEL}` tiene menos error absoluto que la "
+        f"media móvil 28 o `{DIRECT_MODEL}`. Se genera sin reentrenar desde "
         "`data/interim/backtesting/predictions.parquet`, los reales de la base y `sales_eda`; "
         "no se edita a mano.",
         "",
         f"- Fecha de generación: {generated_on.isoformat()}",
         f"- Para regenerarlo: `{REPORT_COMMAND}`. Si faltan predicciones, ejecuta antes "
-        f"`{RUNNER_COMMAND}`.",
+        f"`{BACKTESTING_RUNNER}`.",
         f"- Corte temporal del perfil: `sales_eda`, que termina el 2016-01-31, antes de W1. "
         f"Hay {format_count(profile_null)} series con al menos una característica NULL.",
         "",
@@ -713,14 +711,14 @@ def build_report(
         "",
         "## Ganadoras frente a perdedoras",
         "",
-        "Comparación frente a `moving_average_28`. Medianas del perfil fijo; los empates se "
+        f"Comparación frente a `{REFERENCE_MODEL}`. Medianas del perfil fijo; los empates se "
         "excluyen.",
         "",
         _median_table(medians, median_sizes),
         "",
         "## Top 15 por error absoluto ahorrado",
         "",
-        "Series que ganan a `moving_average_28`, ordenadas por `error rival − error naive`. Los "
+        f"Series que ganan a `{REFERENCE_MODEL}`, ordenadas por `error rival − error naive`. Los "
         "errores son sumas absolutas en las cuatro ventanas.",
         "",
         _top_series_table(comparison, profile),
@@ -734,58 +732,32 @@ def build_report(
 
 
 def write_report(
-    predictions_path: Path = DEFAULT_PREDICTIONS_PATH,
+    predictions_path: Path = PREDICTIONS_PATH,
     db_path: Path = DEFAULT_DB_PATH,
     output_path: Path = DEFAULT_REPORT_PATH,
     generated_on: date | None = None,
 ) -> None:
     """Lee las fuentes en solo lectura y escribe el informe UTF-8 con saltos LF."""
-    with duckdb.connect() as con:
-        con.execute("SET enable_progress_bar = false")
-        # Fija el orden de reducción de SUM para que las cifras sean idénticas entre ejecuciones;
-        # los empates no dependen de ello gracias a TIE_TOLERANCE.
-        con.execute("SET threads = 1")
-        register_predictions(con, predictions_path)
-        target = db_path.as_posix().replace("'", "''")
-        con.execute(f"ATTACH '{target}' AS real (READ_ONLY)")
-        con.execute(
-            "CREATE OR REPLACE VIEW actuals AS "
-            "SELECT id, date, sales, cat_id, dept_id FROM real.sales_daily"
-        )
-        con.execute("USE real")
-        origins = pd.DataFrame(
-            [
-                {
-                    "backtest_window": window.name,
-                    "origin": resolve_window_dates(con, window).origin,
-                }
-                for window in BACKTEST_WINDOWS
-            ]
-        )
-        con.register("window_origins", origins)
-        con.execute("USE memory")
-        con.execute("CREATE OR REPLACE TEMP VIEW sales_eda AS SELECT * FROM real.sales_eda")
-        create_evaluated_view(con)
+    # Un solo hilo fija el orden de reducción de SUM para que las cifras sean idénticas entre
+    # ejecuciones; los empates no dependen de ello gracias a TIE_TOLERANCE.
+    with evaluation_connection(predictions_path, db_path, single_thread=True, with_eda=True) as con:
         profile = create_series_profile(con)
         report = build_report(con, profile, generated_on or date.today())
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(report, encoding="utf-8", newline="\n")
+    write_markdown(output_path, report)
 
 
 def main(
-    predictions_path: Path = DEFAULT_PREDICTIONS_PATH,
+    predictions_path: Path = PREDICTIONS_PATH,
     db_path: Path = DEFAULT_DB_PATH,
     output_path: Path = DEFAULT_REPORT_PATH,
 ) -> int:
     """Genera el informe; devuelve 1 con un mensaje claro si falta una fuente."""
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
-    missing = [str(path) for path in (predictions_path, db_path) if not path.is_file()]
-    if missing:
-        logging.error("Faltan fuentes (%s). Ejecuta antes el backtesting/base.", ", ".join(missing))
-        return 1
-    write_report(predictions_path, db_path, output_path)
-    logging.info("Informe escrito en %s.", output_path)
-    return 0
+    return run_report_main(
+        [predictions_path, db_path],
+        BACKTESTING_RUNNER,
+        output_path,
+        lambda: write_report(predictions_path, db_path, output_path),
+    )
 
 
 if __name__ == "__main__":

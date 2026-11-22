@@ -8,31 +8,33 @@ real (D6). No reentrena ni ajusta la previsión para minimizar el coste. Escribe
 docs/resultados/coste.md, que sí se versiona.
 """
 
-import logging
 from datetime import date
 from pathlib import Path
 
 import duckdb
 import pandas as pd
 
-from demandcast.evaluation.backtesting import (
-    BACKTEST_WINDOWS,
-    HORIZON_DAYS,
-    resolve_window_dates,
-)
+from demandcast.evaluation.backtesting import HORIZON_DAYS
 from demandcast.evaluation.coste import OVERSTOCK_RATE, STOCKOUT_MARGIN, daily_cost
-from demandcast.evaluation.informe_baselines import markdown_table
-from demandcast.evaluation.informe_modelos import (
-    DEFAULT_PREDICTIONS_PATH,
+from demandcast.evaluation.informe_comun import (
+    BACKTESTING_RUNNER,
     MODEL_NAMES,
+    PREDICTIONS_PATH,
     REFERENCE_MODEL,
-    register_predictions,
+    command,
+    evaluation_connection,
+    format_euros,
+    format_number,
+    format_percent,
+    markdown_table,
+    report_path,
+    run_report_main,
+    write_markdown,
 )
-from demandcast.features.cargar_duckdb import DEFAULT_DB_PATH, PROJECT_ROOT
+from demandcast.features.cargar_duckdb import DEFAULT_DB_PATH
 
-DEFAULT_REPORT_PATH = PROJECT_ROOT / "docs" / "resultados" / "coste.md"
-REPORT_COMMAND = "uv run python -m demandcast.evaluation.informe_coste"
-RUNNER_COMMAND = "uv run python -m demandcast.evaluation.ejecutar_backtesting"
+DEFAULT_REPORT_PATH = report_path("coste")
+REPORT_COMMAND = command("informe_coste")
 DAYS_PER_YEAR = 365
 # Cocientes rotura/sobra de la sensibilidad C4, iguales en todas las categorías.
 SENSITIVITY_RATIOS = (1, 3, 5, 10)
@@ -42,61 +44,15 @@ CATEGORY_REASONS = {
     "HOUSEHOLD": "margen bruto típico del hogar; producto no perecedero, merma baja",
     "HOBBIES": "margen bruto típico de ocio y papelería; producto no perecedero, merma baja",
 }
-EVALUATED_COST_QUERY = """
-SELECT p.model, p.backtest_window, p.id, p.date, p.forecast,
-       a.sales, a.cat_id, a.sell_price
-FROM predictions AS p
-JOIN window_origins AS o ON p.backtest_window = o.backtest_window
-JOIN actuals AS a ON p.id = a.id AND p.date = a.date
-WHERE p.date > o.origin AND p.date <= o.origin + INTERVAL 28 DAYS
-"""
-
-
-def format_euros(value: float) -> str:
-    """Euros con 0 decimales y punto de millar: 12.345 €."""
-    return f"{value:,.0f}".translate(str.maketrans(",.", ".,")) + " €"
-
-
-def format_number(value: float, decimals: int = 3) -> str:
-    """Número con coma decimal y punto de millar."""
-    return f"{value:,.{decimals}f}".translate(str.maketrans(",.", ".,"))
-
-
-def format_percent(value: float) -> str:
-    """Porcentaje con un decimal y coma decimal."""
-    return f"{format_number(value, 1)} %"
-
-
-MISSING_FORECASTS_QUERY = f"""
-SELECT m.model, m.backtest_window, count(*) AS missing
-FROM (SELECT DISTINCT model, backtest_window FROM predictions) AS m
-JOIN window_origins AS o ON m.backtest_window = o.backtest_window
-JOIN actuals AS a ON a.date > o.origin AND a.date <= o.origin + INTERVAL {HORIZON_DAYS} DAYS
-LEFT JOIN predictions AS p
-  ON p.model = m.model AND p.backtest_window = m.backtest_window
- AND p.id = a.id AND p.date = a.date
-WHERE p.id IS NULL
-GROUP BY ALL
-ORDER BY ALL
-"""
-
-
-def check_forecasts_cover_actuals(con: duckdb.DuckDBPyConnection) -> None:
-    """D6 estricto: todo real de la ventana debe tener previsión, por modelo y ventana."""
-    missing = con.sql(MISSING_FORECASTS_QUERY).fetchall()
-    if missing:
-        detail = "; ".join(f"{model} {window}: {count} filas" for model, window, count in missing)
-        raise ValueError(f"Hay ventas reales sin previsión (D6): {detail}.")
+# Filas evaluadas (D6) con `sell_price` y `cat_id` del día predicho, de la vista `evaluated`.
+EVALUATED_ROWS_QUERY = (
+    "SELECT model, backtest_window, id, date, forecast, sales, cat_id, sell_price FROM evaluated"
+)
 
 
 def load_evaluated(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
-    """Filas evaluadas (D6) con `sell_price` y `cat_id` del día predicho.
-
-    Falla si algún real de la ventana no tiene previsión: el INNER JOIN lo descartaría
-    en silencio.
-    """
-    check_forecasts_cover_actuals(con)
-    return con.sql(EVALUATED_COST_QUERY).df()
+    """Filas evaluadas de la vista `evaluated` (ya con la comprobación D6 de la conexión)."""
+    return con.sql(EVALUATED_ROWS_QUERY).df()
 
 
 def aggregate_costs(costs: pd.DataFrame, by: list[str]) -> pd.DataFrame:
@@ -353,7 +309,7 @@ def build_report(rows: pd.DataFrame, generated_on: date) -> str:
         "",
         f"- Fecha de generación: {generated_on.isoformat()}",
         f"- Para regenerarlo: `{REPORT_COMMAND}`. Si faltan resultados, ejecuta antes "
-        f"`{RUNNER_COMMAND}`.",
+        f"`{BACKTESTING_RUNNER}`.",
         "",
         "**Los costes son supuestos aprobados para el proyecto (C1-C4), no datos de Walmart.**",
         "",
@@ -409,56 +365,30 @@ def build_report(rows: pd.DataFrame, generated_on: date) -> str:
 
 
 def write_report(
-    predictions_path: Path = DEFAULT_PREDICTIONS_PATH,
+    predictions_path: Path = PREDICTIONS_PATH,
     db_path: Path = DEFAULT_DB_PATH,
     output_path: Path = DEFAULT_REPORT_PATH,
     generated_on: date | None = None,
 ) -> None:
     """Genera el informe desde los archivos existentes, sin modificar la base."""
-    with duckdb.connect() as con:
-        con.execute("SET enable_progress_bar = false")
-        register_predictions(con, predictions_path)
-        target = db_path.as_posix().replace("'", "''")
-        con.execute(f"ATTACH '{target}' AS real (READ_ONLY)")
-        con.execute(
-            "CREATE OR REPLACE VIEW actuals AS "
-            "SELECT id, date, sales, cat_id, sell_price FROM real.sales_daily"
-        )
-        con.execute("USE real")
-        origins = pd.DataFrame(
-            [
-                {
-                    "backtest_window": window.name,
-                    "origin": resolve_window_dates(con, window).origin,
-                }
-                for window in BACKTEST_WINDOWS
-            ]
-        )
-        con.execute("USE memory")
-        con.register("window_origins", origins)
+    actual_columns = ("id", "date", "sales", "cat_id", "sell_price")
+    with evaluation_connection(predictions_path, db_path, actual_columns) as con:
         rows = load_evaluated(con)
-    report = build_report(rows, generated_on or date.today())
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(report, encoding="utf-8", newline="\n")
+    write_markdown(output_path, build_report(rows, generated_on or date.today()))
 
 
 def main(
-    predictions_path: Path = DEFAULT_PREDICTIONS_PATH,
+    predictions_path: Path = PREDICTIONS_PATH,
     db_path: Path = DEFAULT_DB_PATH,
     output_path: Path = DEFAULT_REPORT_PATH,
 ) -> int:
     """Genera el informe; código de salida 1 si faltan las predicciones."""
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
-    if not predictions_path.is_file():
-        logging.error(
-            "Faltan resultados (%s). Ejecuta antes python -m "
-            "demandcast.evaluation.ejecutar_backtesting.",
-            predictions_path,
-        )
-        return 1
-    write_report(predictions_path, db_path, output_path)
-    logging.info("Informe escrito en %s.", output_path)
-    return 0
+    return run_report_main(
+        [predictions_path],
+        BACKTESTING_RUNNER,
+        output_path,
+        lambda: write_report(predictions_path, db_path, output_path),
+    )
 
 
 if __name__ == "__main__":
