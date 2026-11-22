@@ -4,15 +4,15 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-22, tras cerrar el bloque 4.1. Fase 4 en curso: 4.2 (coste en
-€) encargada; intervalos y bootstrap por decidir con el usuario.
+**Última actualización:** 2026-11-22, tras cerrar el bloque 4.2. Fase 4 en curso: 4.3 (intervalos
+y pedido por cuantil) encargada; bootstrap por decidir con el usuario.
 
 ---
 
 ## 1. Estado actual
 
-- **Fases 1, 2 y 3 CERRADAS** (1.1–1.5, 2.1–2.5, 3.1–3.6). **Fase 4 en curso**: 4.1 cerrada,
-  4.2 encargada (`docs/tareas/4.2.md`, pendiente de que la implemente el Ejecutor).
+- **Fases 1, 2 y 3 CERRADAS** (1.1–1.5, 2.1–2.5, 3.1–3.6). **Fase 4 en curso**: 4.1 y 4.2
+  cerradas, 4.3 encargada (`docs/tareas/4.3.md`, pendiente de que la implemente el Ejecutor).
 - `data/demandcast.duckdb`: `sales_daily` (todo el periodo) y `sales_eda` (hasta el corte).
   Consultas de análisis `sql/10-19` y notebook `notebooks/01_exploracion.ipynb` (con salidas).
 - Fase 2 en código:
@@ -24,7 +24,9 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
     `data/interim/backtesting/{predictions,metrics}.parquet` (fuera de Git).
   - `evaluation.informe_baselines`: genera `docs/resultados/baselines.md` (commiteado).
 - `evaluation.analisis_naive_estacional` + `sql/22_perfil_series.sql` → `docs/resultados/naive_estacional.md`.
-- ruff check + ruff format --check limpios; pytest en verde: **242 tests** (los `datos_reales`
+- `evaluation.coste` (supuestos C1-C2 y `daily_cost`) + `evaluation.informe_coste` →
+  `docs/resultados/coste.md` (generado en Windows).
+- ruff check + ruff format --check limpios; pytest en verde: **261 tests** (los `datos_reales`
   se omiten si no hay base).
 - **Resultados de los baselines** (`docs/resultados/baselines.md`), media de las 4 WAPE:
   media móvil 28 **0,748** · naive estacional 7 0,875 · naive 1,034. La media móvil gana en las
@@ -53,6 +55,7 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
 | 3.5 | `evaluation.registro_mlflow` (MLflow local, un run por modelo) y runner con los 5 modelos (`--models`, `--no-mlflow`, fusión de parquet); `informe_baselines` filtra a los baselines. **Media de las 4 WAPE: `lightgbm_direct` 0,725 · `lightgbm_lag28` 0,743 · media móvil 28 0,748** (el directo gana en W1-W4). | 15ab0b8, d61d9aa, 746b85a, 5a9b046 |
 | 3.6 | `evaluation.informe_modelos` → `docs/resultados/modelos.md` (commiteado): 5 modelos, mejora frente a la media móvil, WAPE por semana, grupos, % de series ganadas, sesgo e importancias (de MLflow, `registro_mlflow.load_feature_importance`). Cierra la fase 3. | 31bad70, 8e267e9, b13d68f |
 | 4.1 | `sql/22_perfil_series.sql` (perfil por serie desde `sales_eda`: nivel, ceros, ε² semanal, tendencia) + `evaluation.analisis_naive_estacional` → `docs/resultados/naive_estacional.md`. El naive estacional gana en el 23 % de las series frente a la media móvil, **por los ceros** (el pronóstico 0 también gana en el 91,5 % de ellas), no por el patrón semanal; ahorra solo el 1,8 % del error. Correcciones de la revisión aplicadas por el Arquitecto. | 720ff51, 9d15c21, 193b7b6 |
+| 4.2 | `evaluation.coste` + `evaluation.informe_coste` → `docs/resultados/coste.md`. Coste medio por ventana: `lightgbm_direct` **64.652 €**, media móvil 28 66.825 € (**ahorro 2.173 €, 3,3 %**, 4/4 ventanas); rotura ≈ 85 % del coste; el ganador no cambia con cocientes 1-10 (C4). Ejecutor: Claude Sonnet 5.5 (subagente). | 673555e, b744672, 6228f4f, 37858cd |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -221,6 +224,7 @@ https://github.com/JLCorchero/DemandCast1-diario.git docs/diario`.
   el 3.er decimal (p. ej. RMSE de `lightgbm_lag28` 2,188 → 2,189; series ganadas en W2 1661 →
   1663). WAPE medias sin cambios (0,725 / 0,743 / 0,748). `docs/resultados/*.md` siguen siendo los
   del Mac; en Windows, la comprobación con `git diff` admite esas diferencias en LightGBM.
+  Excepción: `coste.md` se generó en Windows (en el Mac, LightGBM puede variar unos euros).
 - **Windows**: `uv` en `~/.local/bin` (añadirlo al PATH o reiniciar la terminal); en PowerShell 5.1
   los logs por stderr salen como `NativeCommandError` sin ser errores.
 - **LightGBM en el Mac Intel** necesita `libomp` de MacPorts (ya instalado). En Windows y Linux
@@ -234,14 +238,13 @@ las series: FOODS 59 %, HOUSEHOLD 52 %, HOBBIES 48 %). Sesgo medio Σŷ/Σy: dir
 0,969 (en W1 era 0,935: no hay infraprevisión sistemática). `item_id` es la 3.ª feature por gain
 (16,5 %): posible memorización por serie.
 
-**Fase 4 (en curso)**: **4.1 cerrada** (2026-11-22). **Siguiente: el Ejecutor implementa la 4.2**
-(coste en €, C1-C4; encargo listo en `docs/tareas/4.2.md`). Pendientes de consultar al usuario:
+**Fase 4 (en curso)**: **4.1 y 4.2 cerradas** (2026-11-22). **Siguiente: el Ejecutor implementa la
+4.3** (intervalos + pedido por cuantil, I1-I6; encargo listo en `docs/tareas/4.3.md`). Pendientes:
 1. ~~Coste de negocio en €~~ → decidido (C1-C4). Aviso: con esos cocientes (3 en FOODS, ~12-13 en
    HOUSEHOLD/HOBBIES) el stock óptimo es un cuantil alto (≈ 0,75 / 0,92 / 0,93), no la media:
    enlaza con los intervalos/cuantiles.
-2. ~~Intervalos de predicción~~ → decidido (I1-I6); encargo 4.3 listo, se ejecuta tras aprobar la 4.2.
-   **Bloqueo de la 4.2 (2026-11-22)**: en el clon de Windows (primer uso de ese equipo) no hay `.venv`, `uv`, datos, base ni
-   `mlruns/` (duda en `docs/tareas/4.2.md`); hay que preparar el entorno antes de relanzarla.
+2. ~~Intervalos de predicción~~ → decidido (I1-I6); encargo 4.3 listo. Entorno de Windows montado y
+   resultados reproducidos el 2026-11-22.
 3. **Bootstrap** de la diferencia de error `lightgbm_direct` − media móvil 28 (por serie o por
    bloques de días; nº de remuestreos).
 4. ~~En qué series gana el naive estacional~~ → hecho en la 4.1.
