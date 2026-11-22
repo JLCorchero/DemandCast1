@@ -12,6 +12,7 @@ from demandcast.evaluation.intervalos import (
     build_evaluation,
     calibrate_interval,
     calibrate_order,
+    choose_rounding_rule,
     conformal_offset,
     conformal_rank,
     count_crossings,
@@ -22,6 +23,7 @@ from demandcast.evaluation.intervalos import (
     quantile_column,
     rearrange,
     round_bounds,
+    round_order,
 )
 
 ORIGIN = pd.Timestamp("2020-03-01")
@@ -106,7 +108,7 @@ def test_cqr_interval_widens_narrows_and_fixes_inverted_by_hand() -> None:
     """FOODS (intervalos [2, 4], reales 7, 1, 3, 2): E = 3, 1, −1, 0; n = 4, nivel 0,8 → Q̂ = 3
     (el 4.º menor) → [2, 4] pasa a [−1 → 0, 7].
     HOUSEHOLD ([0, 10] con real 5 cuatro veces): E = −5 → Q̂ = −5 → estrecha: [0, 20] → [5, 15];
-    [2, 8] → [7, 3], invertido → 5 y 5; [2, 5] → [7, 0], invertido → rint(3,5) = 4 (par)."""
+    [2, 8] → [7, 3], invertido → 5 y 5; [2, 5] → [7, 0], invertido → 3,5 (sin redondear)."""
     calibration = _calibration(
         [("FOODS", None, 2.0, 4.0, y) for y in (7.0, 1.0, 3.0, 2.0)]
         + [("HOUSEHOLD", None, 0.0, 10.0, 5.0)] * 4
@@ -122,10 +124,24 @@ def test_cqr_interval_widens_narrows_and_fixes_inverted_by_hand() -> None:
     result, offsets, inverted = calibrate_interval(calibration, target, 0.8, ORIGIN)
 
     assert offsets == {"FOODS": 3.0, "HOUSEHOLD": -5.0}
-    assert result["lo"].tolist() == [0.0, 5.0, 5.0, 4.0]
-    assert result["hi"].tolist() == [7.0, 15.0, 5.0, 4.0]
+    assert result["lo"].tolist() == [0.0, 5.0, 5.0, 3.5]
+    assert result["hi"].tolist() == [7.0, 15.0, 5.0, 3.5]
     assert inverted == 2
     assert target["lo"].tolist() == [2.0, 0.0, 2.0, 2.0]  # no modifica la entrada
+
+
+def test_cqr_with_continuous_scores_gives_a_non_integer_offset() -> None:
+    """FOODS, intervalo [2,0, 4,5] y reales 7,25 / 1,0 / 3,0 / 2,5: E = max(lo − y, y − hi) =
+    2,75 / 1 / −1 / −0,5; n = 4 y nivel 0,8 → 4.º menor → Q̂ = 2,75 → [2, 4,5] pasa a
+    [−0,75 → 0, 7,25]."""
+    calibration = _calibration([("FOODS", None, 2.0, 4.5, y) for y in (7.25, 1.0, 3.0, 2.5)])
+    target = pd.DataFrame({"cat_id": ["FOODS"], "lo": [2.0], "hi": [4.5]})
+
+    result, offsets, inverted = calibrate_interval(calibration, target, 0.8, ORIGIN)
+
+    assert offsets == {"FOODS": 2.75}
+    assert (result["lo"][0], result["hi"][0]) == (0.0, 7.25)
+    assert inverted == 0
 
 
 def test_cqr_is_independent_per_category() -> None:
@@ -185,6 +201,50 @@ def test_cqr_order_by_hand() -> None:
             {"FOODS": 0.75, "HOBBIES": 0.5},
             ORIGIN,
         )
+
+
+# --- Redondeo del pedido ---------------------------------------------------------------------
+
+
+def test_round_order_nearest_is_floor_plus_half_not_banker_rounding() -> None:
+    values = np.array([2.5, 0.5, 3.0, 2.4, 2.6])
+    assert round_order(values, "nearest").tolist() == [3.0, 1.0, 3.0, 2.0, 3.0]  # 2,5 → 3
+    assert np.rint(values).tolist()[:2] == [2.0, 0.0]  # np.rint iría al par: no se usa
+    assert round_order(values, "ceil").tolist() == [3.0, 1.0, 3.0, 3.0, 3.0]
+    with pytest.raises(ValueError, match="desconocida"):
+        round_order(values, "floor")
+
+
+def _order_rows(sales: list[float], order: list[float]) -> pd.DataFrame:
+    """FOODS, precio 1 €: rotura 0,30 € por unidad y sobra 0,10 €."""
+    return pd.DataFrame(
+        {
+            "id": "F",
+            "date": [EARLY + pd.Timedelta(days=i) for i in range(len(sales))],
+            "cat_id": "FOODS",
+            "sales": sales,
+            "sell_price": 1.0,
+            "order_q": order,
+        }
+    )
+
+
+def test_choose_rounding_rule_each_rule_can_win() -> None:
+    """Pedido 2,4. Real 3: ceil → 3 (0 €) y nearest → 2 (falta 1: 0,30 €). Real 2: ceil → 3 (sobra
+    1: 0,10 €) y nearest → 2 (0 €). Con un real 3 y uno 2: ceil 0,10 € frente a nearest 0,30 € →
+    gana ceil; con dos reales 2: ceil 0,20 € frente a nearest 0 € → gana nearest."""
+    rule, table = choose_rounding_rule(_order_rows([3.0, 2.0], [2.4, 2.4]))
+    assert rule == "ceil"
+    assert table.set_index("rule")["cost"].to_dict() == pytest.approx({"ceil": 0.1, "nearest": 0.3})
+    rule, table = choose_rounding_rule(_order_rows([2.0, 2.0], [2.4, 2.4]))
+    assert rule == "nearest"
+    assert table.set_index("rule")["cost"].to_dict() == pytest.approx({"ceil": 0.2, "nearest": 0.0})
+
+
+def test_choose_rounding_rule_ties_go_to_ceil() -> None:
+    rule, table = choose_rounding_rule(_order_rows([3.0, 1.0], [3.0, 3.0]))  # enteros: iguales
+    assert rule == "ceil"
+    assert table["cost"].nunique() == 1
 
 
 # --- Métricas --------------------------------------------------------------------------------
@@ -254,17 +314,61 @@ def make_pipeline_inputs(seed: int = 0) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 def test_pipeline_postprocess_values_by_hand() -> None:
     raw, actuals = make_pipeline_inputs()
-    rows = build_evaluation(raw, actuals, ORIGINS).rows
+    # Desplazamiento distinto por serie (0,07 × nº de serie; F0 y B0 sin cambio) para que los
+    # cuantiles no sean iguales en toda la categoría y la calibración no dé enteros por azar.
+    raw = raw.assign(value=raw["value"] + 0.07 * raw["id"].str[1:].astype(int))
+    evaluation = build_evaluation(raw, actuals, ORIGINS)
+    rows = evaluation.rows
     foods = rows[rows["cat_id"] == "FOODS"].iloc[0]
-    # FOODS, centro 5: q0,1 = 1 → floor 1; q0,9 = 9 → ceil 9; q0,025 = 0,25 → 0; q0,975 = 9,75 → 10
+    # FOODS, centro 5, cuantiles continuos: q0,1 = 1; q0,9 = 9; q0,025 = 0,25; q0,975 = 9,75
     assert (foods["lo_raw_80"], foods["hi_raw_80"]) == (1.0, 9.0)
-    assert (foods["lo_raw_95"], foods["hi_raw_95"]) == (0.0, 10.0)
-    assert foods["order_raw"] == 8.0  # τ = 0,75 → 5 + 2,5 = 7,5 → ceil 8
+    assert (foods["lo_raw_95"], foods["hi_raw_95"]) == (0.25, 9.75)
+    assert foods["order_q"] == 7.5  # τ = 0,75 → 5 + 2,5, continuo
     hobbies = rows[rows["cat_id"] == "HOBBIES"].iloc[0]
-    # HOBBIES, centro 3, τ = 0,9302: 3 + (0,9302 − 0,5) × 10 = 7,302 → ceil 8
-    assert hobbies["order_raw"] == 8.0
+    # HOBBIES, centro 3, τ = 0,9302: 3 + (0,9302 − 0,5) × 10 = 7,302
+    assert hobbies["order_q"] == pytest.approx(3 + (0.4 / 0.43 - 0.5) * 10)
+    assert hobbies["order_q"] == pytest.approx(7.3023, abs=1e-4)
     assert set(rows["backtest_window"]) == {"W1", "W2", "W3"}  # W0 no se evalúa
     assert len(rows) == 3 * 20 * 3
+    # el intervalo operativo es floor/ceil del CALIBRADO (que es continuo)
+    for level in ("80", "95"):
+        assert (rows[f"lo_op_{level}"] == np.floor(rows[f"lo_cal_{level}"])).all()
+        assert (rows[f"hi_op_{level}"] == np.ceil(rows[f"hi_cal_{level}"])).all()
+    # el redondeo del pedido va después de calibrar, con la regla elegida
+    rule = evaluation.rounding_rule
+    assert (rows["order_raw"] == round_order(rows["order_q"], rule)).all()
+    assert (rows["order_cal"] == round_order(rows["order_cal_cont"], rule)).all()
+    hobbies_rows = rows[rows["cat_id"] == "HOBBIES"]
+    assert (hobbies_rows["order_cal_cont"] % 1 != 0).any()  # la calibración no se hizo con enteros
+
+
+def _with_hobbies_sales(actuals: pd.DataFrame, window: str, sales: float) -> pd.DataFrame:
+    mask = (actuals["backtest_window"] == window) & (actuals["cat_id"] == "HOBBIES")
+    return actuals.assign(sales=actuals["sales"].where(~mask, sales))
+
+
+def test_rounding_rule_is_chosen_with_w0_only() -> None:
+    """HOBBIES pide 7,302 (ceil 8, nearest 7); FOODS 7,5 (8 en las dos). Con W0 de HOBBIES = 7
+    gana `nearest` (ceil sobra 1 × 0,03 × 2 €; nearest acierta); con W0 = 8 gana `ceil` (nearest
+    falta 1 × 0,40 × 2 €). Lo que pase en W1-W3 no cambia la regla."""
+    raw, actuals = make_pipeline_inputs()
+    to_seven = _with_hobbies_sales(actuals, "W0", 7.0)
+    for window in ("W1", "W2", "W3"):
+        to_seven = _with_hobbies_sales(to_seven, window, 8.0)  # en W1-W3 convendría ceil
+    first = build_evaluation(raw, to_seven, ORIGINS)
+    assert first.rounding_rule == "nearest"
+    costs = first.rounding_costs.set_index("rule")["cost"]
+    # W0: 30 filas HOBBIES con ceil 8 frente a real 7 → 30 × 1 × 0,03 × 2 €; FOODS (real aleatorio)
+    # es igual en las dos reglas, así que la diferencia es exactamente esa
+    assert costs["ceil"] - costs["nearest"] == pytest.approx(30 * 0.03 * 2.0)
+
+    to_eight = _with_hobbies_sales(actuals, "W0", 8.0)
+    for window in ("W1", "W2", "W3"):
+        to_eight = _with_hobbies_sales(to_eight, window, 7.0)  # en W1-W3 convendría nearest
+    second = build_evaluation(raw, to_eight, ORIGINS)
+    assert second.rounding_rule == "ceil"
+    costs = second.rounding_costs.set_index("rule")["cost"]
+    assert costs["nearest"] - costs["ceil"] == pytest.approx(30 * 0.40 * 2.0)
 
 
 def test_pipeline_calibrates_each_window_with_the_previous_one_only() -> None:

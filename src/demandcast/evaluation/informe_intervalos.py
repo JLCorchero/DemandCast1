@@ -58,13 +58,15 @@ MODEL = "lightgbm_quantile"
 BASELINE = "empirical_quantile"
 MEAN_MODEL = "moving_average_28"
 DIRECT_MODEL = "lightgbm_direct"
-# Nombres de los cinco pedidos en las tablas de coste.
+# Nombres de los pedidos en las tablas de coste (los dos últimos son referencia).
 ORDER_NAMES = {
     "moving_average_28": "moving_average_28 (media)",
     "lightgbm_direct": "lightgbm_direct (media)",
     "quantile_raw": "lightgbm_quantile pedido",
     "quantile_cal": "lightgbm_quantile pedido + CQR",
     "empirical_cal": "empirical_quantile pedido + CQR",
+    "quantile_raw_cont": "lightgbm_quantile pedido (sin redondear)",
+    "quantile_cal_cont": "lightgbm_quantile pedido + CQR (sin redondear)",
 }
 MEAN_ORDER = ORDER_NAMES["moving_average_28"]
 DIRECT_ORDER = ORDER_NAMES["lightgbm_direct"]
@@ -79,7 +81,14 @@ def _percent(value: float) -> str:
 
 def _mean_by(frame: pd.DataFrame, by: list[str]) -> pd.DataFrame:
     """Media de las métricas por ventana, agrupando por los campos `by`."""
-    columns = ["coverage_raw", "width_raw", "coverage_cal", "width_cal"]
+    columns = [
+        "coverage_raw",
+        "width_raw",
+        "coverage_cal",
+        "width_cal",
+        "coverage_op",
+        "width_op",
+    ]
     return frame.groupby(by, as_index=False, sort=True)[columns].mean()
 
 
@@ -118,6 +127,52 @@ def coverage_table(summary: pd.DataFrame, only_mean: bool) -> str:
         ]
         rows.append(cells)
     return markdown_table(headers, rows)
+
+
+def operational_table(summary: pd.DataFrame) -> str:
+    """Cobertura y ancho de los intervalos enteros operativos (floor/ceil del calibrado)."""
+    subset = summary[summary["window"] == "Media"]
+    rows = [
+        [
+            row.model,
+            _percent(row.level),
+            _percent(row.coverage_cal),
+            _percent(row.coverage_op),
+            format_number(row.width_cal, 3),
+            format_number(row.width_op, 3),
+        ]
+        for row in subset.itertuples()
+    ]
+    return markdown_table(
+        [
+            "Modelo",
+            "Nivel",
+            "Cobertura continua (con CQR)",
+            "Cobertura operativa (entera)",
+            "Ancho continuo (con CQR)",
+            "Ancho operativo (entero)",
+        ],
+        rows,
+    )
+
+
+def rounding_table(evaluations: Mapping[str, Evaluation]) -> str:
+    """Coste C3 en W0 de cada regla de redondeo del pedido y la regla elegida por modelo."""
+    rows = []
+    for model, evaluation in evaluations.items():
+        costs = evaluation.rounding_costs.set_index("rule")["cost"]
+        rows.append(
+            [
+                model,
+                format_euros(costs["ceil"]),
+                format_euros(costs["nearest"]),
+                f"`{evaluation.rounding_rule}`",
+            ]
+        )
+    return markdown_table(
+        ["Modelo", "Coste W0 con `ceil`", "Coste W0 con redondeo al más cercano", "Regla elegida"],
+        rows,
+    )
 
 
 def group_coverage_table(
@@ -191,6 +246,35 @@ def pinball_table(
     return text, table
 
 
+def format_offset(value: float) -> str:
+    """Q̂: 0, notación científica si es minúsculo (< 0,0005) y 3 decimales en el resto."""
+    if value == 0:
+        return "0"
+    if abs(value) < 0.0005:
+        return f"{value:.1e}".replace(".", ",")
+    return format_number(value, 3)
+
+
+def tiny_offsets_note(evaluations: Mapping[str, Evaluation]) -> str:
+    """Nota si todos los Q̂ de intervalo de un modelo son prácticamente 0 (|Q̂| < 1e-6)."""
+    notes = []
+    for model, evaluation in evaluations.items():
+        intervals = evaluation.offsets[evaluation.offsets["kind"] == "interval"]
+        largest = float(intervals["q_hat"].abs().max())
+        if largest < 1e-6:
+            notes.append(f"`{model}` (máximo |Q̂| = {format_offset(largest)})")
+    if not notes:
+        return ""
+    return (
+        "Los Q̂ de intervalo de " + " y ".join(notes) + " son prácticamente 0: con tanta demanda "
+        "a 0, la puntuación E = max(lo − y, y − hi) vale 0 o casi 0 en muchos días y el "
+        "⌈(n+1)(1−α)⌉-ésimo menor E no se mueve. Un Q̂ ≈ 1e-22 basta, sin embargo, para cubrir "
+        "días con venta 0 cuyo límite inferior es un valor positivo minúsculo (el modelo no da "
+        "exactamente 0), de modo que la ganancia de cobertura con CQR en esos casos es un efecto "
+        "de ese límite, no un ensanchamiento real."
+    )
+
+
 def offsets_table(evaluations: Mapping[str, Evaluation]) -> str:
     """Q̂ de cada modelo, ventana, nivel o cuantil y categoría."""
     rows = []
@@ -207,7 +291,7 @@ def offsets_table(evaluations: Mapping[str, Evaluation]) -> str:
                     row.backtest_window,
                     what,
                     row.cat_id,
-                    format_number(row.q_hat, 1),
+                    format_offset(row.q_hat),
                     f"{row.n_cal:,}".replace(",", "."),
                 ]
             )
@@ -256,6 +340,10 @@ def order_cost_rows(
     frames = [
         base.assign(model=ORDER_NAMES["quantile_raw"], forecast=quantile_rows["order_raw"]),
         base.assign(model=ORDER_NAMES["quantile_cal"], forecast=quantile_rows["order_cal"]),
+        base.assign(model=ORDER_NAMES["quantile_raw_cont"], forecast=quantile_rows["order_q"]),
+        base.assign(
+            model=ORDER_NAMES["quantile_cal_cont"], forecast=quantile_rows["order_cal_cont"]
+        ),
     ]
     baseline_rows = evaluations[BASELINE].rows
     frames.append(
@@ -311,14 +399,22 @@ def conclusions(
         else:
             effect = (
                 f"con CQR pasa a {_percent(cal)} ({_percent(abs(cal - level))} de distancia al "
-                f"nominal frente a {_percent(abs(raw - level))}), con un ancho que "
-                f"{'crece' if width_change >= 0 else 'baja'} un "
-                f"{format_percent(abs(width_change))} "
-                f"({format_number(row['width_raw'], 3)} → {format_number(row['width_cal'], 3)})"
+                f"nominal frente a {_percent(abs(raw - level))}), "
+                + (
+                    f"sin cambio apreciable de ancho ({format_number(row['width_cal'], 3)})"
+                    if abs(width_change) < 0.05
+                    else f"con un ancho que {'crece' if width_change >= 0 else 'baja'} un "
+                    f"{format_percent(abs(width_change))} "
+                    f"({format_number(row['width_raw'], 3)} → "
+                    f"{format_number(row['width_cal'], 3)})"
+                )
             )
         lines.append(
-            f"- Intervalo del {_percent(level)}: sin calibrar la cobertura es {_percent(raw)} y "
-            f"{verdict}; {effect}."
+            f"- Intervalo continuo del {_percent(level)}: sin calibrar la cobertura es "
+            f"{_percent(raw)} y {verdict}; {effect}. El intervalo entero operativo cubre "
+            f"{_percent(row['coverage_op'])} con un ancho de {format_number(row['width_op'], 3)}: "
+            "se pasa del nominal porque con demanda discreta y muchos ceros el floor/ceil "
+            "añade cobertura."
         )
     wins = int((pinball["improvement"] > 0).sum())
     mean_improvement = pinball["improvement"].mean()
@@ -332,6 +428,7 @@ def conclusions(
         )
     )
     best = means.iloc[0]
+    by_name = means.set_index("model")["cost"]
     lines.append(
         f"- Pedido en €: el de menor coste medio es `{best['model']}` con "
         f"{format_euros(best['cost'])} por ventana."
@@ -348,6 +445,14 @@ def conclusions(
                 f"({format_percent(abs(row['percent']))}) frente a {what}; ahorra en "
                 f"{int(row['wins'])} de {int(row['windows'])} ventanas."
             )
+    lines.append(
+        "- Referencia sin redondear del pedido: "
+        f"{format_euros(by_name[ORDER_NAMES['quantile_raw_cont']])} sin calibrar y "
+        f"{format_euros(by_name[ORDER_NAMES['quantile_cal_cont']])} con CQR, frente a "
+        f"{format_euros(by_name[ORDER_NAMES['quantile_raw']])} y "
+        f"{format_euros(by_name[ORDER_NAMES['quantile_cal']])} con la regla de redondeo elegida "
+        "en W0."
+    )
     return lines
 
 
@@ -434,16 +539,19 @@ def build_report(
         ),
         "",
         "Posproceso, en este orden: (1) recorte a ≥ 0 y reordenación de los cuantiles de cada "
-        "fila para que no se crucen; (2) enteros: límite inferior `floor`, superior `ceil` y "
-        "pedido `ceil` (con demanda discreta, el pedido óptimo es el menor entero con F(q) ≥ τ); "
-        "(3) calibración CQR por categoría.",
+        "fila para que no se crucen; (2) calibración CQR por categoría sobre los valores "
+        "CONTINUOS (la cifra principal de los intervalos); (3) enteros, después de calibrar: "
+        'el intervalo "operativo" es floor/ceil del intervalo calibrado, y el pedido se redondea '
+        "con la regla (`ceil` o al entero más cercano, `floor(x + 0,5)`) de menor coste C3 en la "
+        "ventana de calibración W0, nunca en las evaluadas.",
         "",
         "Calibración: cada ventana se calibra con las previsiones de la ventana anterior "
         "(W1 con W0, W2 con W1, W3 con W2, W4 con W3), cuyos reales caen en o antes del origen de "
         "la ventana evaluada. W0 solo calibra W1: no es de evaluación. Para un intervalo, "
         "E = max(lo − y, y − hi) y Q̂ es el ⌈(n+1)(1−α)⌉-ésimo menor E de la categoría; el "
         "intervalo pasa a [lo − Q̂, hi + Q̂] (con recorte a ≥ 0; si queda lo > hi, ambos valen "
-        "el punto medio redondeado). Para el pedido, E = y − q y Q̂ es el ⌈(n+1)τ⌉-ésimo menor E.",
+        "el punto medio, sin redondear). Para el pedido, E = y − q, Q̂ es el ⌈(n+1)τ⌉-ésimo menor "
+        "E y el pedido es max(q + Q̂, 0) antes de redondear.",
         "",
         "Aviso: CQR supone intercambiabilidad, que en series temporales no se cumple. Aquí es una "
         "corrección empírica, y por eso la cobertura se mide fuera de la calibración (en la "
@@ -460,6 +568,14 @@ def build_report(
         "",
         coverage_table(summary[summary["window"] != "Media"], only_mean=False),
         "",
+        "### Intervalos enteros operativos",
+        "",
+        "Floor del límite inferior y ceil del superior del intervalo ya calibrado (media de las "
+        "cuatro ventanas). Cubren más que el nominal: con demanda discreta y muchos ceros, "
+        "redondear hacia fuera añade cobertura.",
+        "",
+        operational_table(summary),
+        "",
         "Intervalos con lo > hi que hubo que corregir tras CQR y filas con cuantiles cruzados "
         "antes de reordenar (tras reordenar no queda ninguno):",
         "",
@@ -468,6 +584,8 @@ def build_report(
         "Q̂ de cada calibración:",
         "",
         offsets_table(evaluations),
+        "",
+        tiny_offsets_note(evaluations),
         "",
         f"## Cobertura de `{MODEL}` por grupo",
         "",
@@ -494,9 +612,16 @@ def build_report(
         "",
         "## Pedido en €",
         "",
+        "Regla de redondeo del pedido, elegida con el coste C3 de W0 (previsiones sin calibrar, "
+        "porque W0 no tiene ventana anterior):",
+        "",
+        rounding_table(evaluations),
+        "",
         "Coste C3 (`coste.md`) de cinco pedidos: las previsiones de media de la media móvil 28 y "
         "de `lightgbm_direct`, el cuantil de pedido de cada categoría sin calibrar y con CQR, y el "
-        "pedido del baseline empírico con CQR (misma calibración, para comparar a igualdad). "
+        "pedido del baseline empírico con CQR (misma calibración, para comparar a igualdad). Los "
+        'pedidos cuantílicos van redondeados con la regla de W0; las dos filas "sin redondear" '
+        "son solo referencia. "
         "Coste por ventana de 28 días y media de las cuatro, con el reparto en rotura y "
         "sobrestock.",
         "",

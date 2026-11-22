@@ -113,7 +113,14 @@ def run_metrics(
     for level in INTERVAL_LEVELS:
         per_window = interval_metrics(evaluation.rows, level, ["backtest_window"])
         label = round(level * 100)
-        for column in ("coverage_raw", "width_raw", "coverage_cal", "width_cal"):
+        for column in (
+            "coverage_raw",
+            "width_raw",
+            "coverage_cal",
+            "width_cal",
+            "coverage_op",
+            "width_op",
+        ):
             values[f"{column}_{label}_mean"] = float(per_window[column].mean())
     pinball = pinball_by_quantile(evaluation.rows, all_quantiles())
     for quantile, group in pinball.groupby("quantile"):

@@ -5,20 +5,22 @@ Decisiones aprobadas I1-I6 (2026-11-22). Cuantiles de los modelos (7 por fila):
 - cuantil de pedido de cada categoría (I4): τ_c = margen_c / (margen_c + tasa_c), el cociente
   crítico del vendedor de periódicos, calculado SIEMPRE a partir de `coste.py`.
 
-Posproceso, en este orden (por fila):
+Posproceso (revisado el 2026-11-22: floor/ceil inflaba la cobertura y dejaba CQR inerte):
 1. recorte a ≥ 0 y reordenación (se ordenan los 7 valores: los cuantiles no se cruzan);
-2. enteros: límite inferior `floor`, superior `ceil`, pedido `ceil` (con demanda discreta el pedido
-   óptimo es el menor entero con F(q) ≥ τ);
-3. calibración CQR por categoría. La ventana con origen O se calibra con las previsiones de la
-   ventana ANTERIOR (origen O − 28; sus objetivos caen en O − 27 … O, todos ≤ O: sin fuga):
+2. calibración CQR por categoría sobre valores CONTINUOS. La ventana con origen O se calibra con
+   las previsiones de la ventana ANTERIOR (origen O − 28; sus objetivos caen en O − 27 … O, todos
+   ≤ O: sin fuga):
    - intervalo de nivel 1 − α: E = max(lo − y, y − hi), Q̂ = el ⌈(n+1)(1−α)⌉-ésimo menor E de la
      categoría; calibrado = [lo − Q̂, hi + Q̂], recorte a ≥ 0 y, si queda lo > hi, ambos
-     = `rint((lo + hi) / 2)`;
-   - pedido de cuantil τ_c: E = y − q, Q̂ = el ⌈(n+1)τ_c⌉-ésimo menor E; pedido = max(q + Q̂, 0).
+     = (lo + hi) / 2 (sin redondear). Es la cifra principal;
+   - pedido de cuantil τ_c: E = y − q, Q̂ = el ⌈(n+1)τ_c⌉-ésimo menor E; pedido = max(q + Q̂, 0);
+3. enteros, DESPUÉS de calibrar: intervalo "operativo" = floor/ceil del intervalo calibrado, y
+   pedido redondeado con la regla (`ceil` o al más cercano, `floor(x + 0,5)`) que da menor coste
+   C3 en la ventana de calibración W0, nunca en las evaluadas.
 
 CQR supone intercambiabilidad, que en series temporales no se cumple: aquí es una corrección
 empírica, y por eso la cobertura se mide fuera de la calibración (en la ventana evaluada).
-La métrica pinball usa el cuantil reordenado ANTES de redondear y calibrar.
+La métrica pinball usa el cuantil reordenado, sin redondear ni calibrar.
 """
 
 import math
@@ -31,6 +33,7 @@ import pandas as pd
 
 from demandcast.evaluation import coste
 from demandcast.evaluation.backtesting import BACKTEST_WINDOWS, BacktestWindow
+from demandcast.evaluation.coste import daily_cost
 from demandcast.evaluation.fechas import normalize_dates
 
 # nivel nominal -> (cuantil inferior, cuantil superior)
@@ -143,8 +146,8 @@ def calibrate_interval(
 ) -> tuple[pd.DataFrame, dict[str, float], int]:
     """CQR de un intervalo, por categoría.
 
-    `calibration`: [cat_id, date, lo, hi, sales] (previsiones de la ventana anterior ya
-    redondeadas y sus reales). `target`: [cat_id, lo, hi]. Devuelve (target con lo/hi
+    `calibration`: [cat_id, date, lo, hi, sales] (previsiones continuas de la ventana anterior
+    y sus reales). `target`: [cat_id, lo, hi]. Devuelve (target con lo/hi
     calibrados, Q̂ por categoría, nº de intervalos con lo > hi que hubo que corregir).
     """
     check_calibration_dates(calibration, origin)
@@ -159,7 +162,7 @@ def calibrate_interval(
     lower = np.clip(target["lo"] - shift, 0.0, None)
     upper = np.clip(target["hi"] + shift, 0.0, None)
     inverted = lower > upper
-    middle = np.rint((lower + upper) / 2)
+    middle = (lower + upper) / 2
     result = target.copy()
     result["lo"] = np.where(inverted, middle, lower)
     result["hi"] = np.where(inverted, middle, upper)
@@ -183,6 +186,41 @@ def calibrate_order(
     _require_categories(target, offsets)
     calibrated = np.clip(target["order"] + target["cat_id"].map(offsets), 0.0, None)
     return calibrated, offsets
+
+
+# --- Redondeo del pedido: regla elegida en la ventana de calibración -------------------------
+
+ROUNDING_RULES = ("ceil", "nearest")
+
+
+def round_order(values: np.ndarray, rule: str) -> np.ndarray:
+    """Redondea el pedido: `ceil` o al más cercano con `floor(x + 0,5)` (2,5 → 3, no al par)."""
+    values = np.asarray(values, dtype=float)
+    if rule == "ceil":
+        return np.ceil(values)
+    if rule == "nearest":
+        return np.floor(values + 0.5)
+    raise ValueError(f"Regla de redondeo desconocida: {rule!r} (válidas: {ROUNDING_RULES}).")
+
+
+def choose_rounding_rule(
+    rows: pd.DataFrame, cost_module: ModuleType = coste
+) -> tuple[str, pd.DataFrame]:
+    """Regla de menor coste C3 sobre las filas de calibración (W0), nunca sobre las evaluadas.
+
+    `rows`: [id, date, cat_id, sales, sell_price, order_q] con el pedido CONTINUO sin calibrar.
+    Devuelve (regla, tabla [rule, cost]); a igualdad de coste gana `ceil` (la primera de la lista).
+    """
+    records = []
+    for rule in ROUNDING_RULES:
+        priced = daily_cost(
+            rows.assign(forecast=round_order(rows["order_q"], rule)),
+            cost_module.STOCKOUT_MARGIN,
+            cost_module.OVERSTOCK_RATE,
+        )
+        records.append({"rule": rule, "cost": float(priced["cost"].sum())})
+    table = pd.DataFrame(records)
+    return str(table.loc[table["cost"].idxmin(), "rule"]), table
 
 
 # --- Métricas --------------------------------------------------------------------------------
@@ -216,11 +254,13 @@ class Evaluation:
     offsets: pd.DataFrame  # [backtest_window, kind, param, cat_id, q_hat, n_cal]
     corrections: pd.DataFrame  # [backtest_window, level, n_inverted]
     crossings: pd.DataFrame  # [backtest_window, n_crossings, n_rows] antes de reordenar
+    rounding_rule: str  # regla del pedido, elegida con W0
+    rounding_costs: pd.DataFrame  # [rule, cost] de W0
 
 
-def _lo_hi_columns(level: float, calibrated: bool) -> tuple[str, str]:
+def _lo_hi_columns(level: float, stage: str) -> tuple[str, str]:
+    """Columnas del intervalo: `raw` (continuo), `cal` (continuo con CQR) u `op` (entero)."""
     suffix = f"{round(level * 100)}"
-    stage = "cal" if calibrated else "raw"
     return f"lo_{stage}_{suffix}", f"hi_{stage}_{suffix}"
 
 
@@ -240,28 +280,26 @@ def _wide_for_window(raw: pd.DataFrame, quantiles: tuple[float, ...]) -> tuple[p
 def _process_window(
     wide: pd.DataFrame, actuals: pd.DataFrame, tau_by_category: Mapping[str, float]
 ) -> pd.DataFrame:
-    """Une la ventana con sus reales (D6 estricto) y aplica los pasos 1-2 del posproceso."""
+    """Une la ventana con sus reales (D6 estricto) y saca intervalos y pedido continuos."""
     merged = actuals.merge(wide, on=["id", "date"], how="left", indicator=True)
     lacking = int((merged["_merge"] == "left_only").sum())
     if lacking:
         raise ValueError(f"{lacking} reales sin previsión de cuantiles (D6).")
     merged = merged.drop(columns="_merge")
     for level, (low, high) in INTERVAL_LEVELS.items():
-        lo_name, hi_name = _lo_hi_columns(level, calibrated=False)
-        lower, upper = round_bounds(
-            merged[quantile_column(low)].to_numpy(), merged[quantile_column(high)].to_numpy()
-        )
-        merged[lo_name], merged[hi_name] = lower, upper
+        lo_name, hi_name = _lo_hi_columns(level, "raw")
+        merged[lo_name] = merged[quantile_column(low)].to_numpy()
+        merged[hi_name] = merged[quantile_column(high)].to_numpy()
     order = np.empty(len(merged))
     for category, tau in tau_by_category.items():
         mask = (merged["cat_id"] == category).to_numpy()
-        order[mask] = np.ceil(merged.loc[mask, quantile_column(tau)].to_numpy())
+        order[mask] = merged.loc[mask, quantile_column(tau)].to_numpy()
     unknown = ~merged["cat_id"].isin(list(tau_by_category))
     if unknown.any():
         raise ValueError(
             f"Categorías sin cuantil de pedido: {sorted(merged.loc[unknown, 'cat_id'].unique())}."
         )
-    merged["order_raw"] = order
+    merged["order_q"] = order  # pedido continuo sin calibrar
     return merged
 
 
@@ -295,13 +333,17 @@ def build_evaluation(
         crossings.append({"backtest_window": name, "n_crossings": n_crossings, "n_rows": len(wide)})
         processed[name] = _process_window(wide, window_actuals, tau_by_category)
 
+    # La regla de redondeo del pedido se elige SOLO con la ventana de calibración (W0).
+    rounding_rule, rounding_costs = choose_rounding_rule(processed[windows[0]], cost_module)
+
     evaluated, offset_rows, correction_rows = [], [], []
     for previous, name in zip(windows[:-1], windows[1:], strict=True):
         calibration, frame = processed[previous], processed[name].copy()
         origin = pd.Timestamp(origins[name])
         for level in INTERVAL_LEVELS:
-            raw_lo, raw_hi = _lo_hi_columns(level, calibrated=False)
-            cal_lo, cal_hi = _lo_hi_columns(level, calibrated=True)
+            raw_lo, raw_hi = _lo_hi_columns(level, "raw")
+            cal_lo, cal_hi = _lo_hi_columns(level, "cal")
+            op_lo, op_hi = _lo_hi_columns(level, "op")
             calibrated, offsets, n_inverted = calibrate_interval(
                 calibration.rename(columns={raw_lo: "lo", raw_hi: "hi"})[
                     ["cat_id", "date", "lo", "hi", "sales"]
@@ -311,6 +353,10 @@ def build_evaluation(
                 origin,
             )
             frame[cal_lo], frame[cal_hi] = calibrated["lo"].to_numpy(), calibrated["hi"].to_numpy()
+            # Intervalo entero "operativo": floor/ceil del intervalo ya calibrado.
+            frame[op_lo], frame[op_hi] = round_bounds(
+                frame[cal_lo].to_numpy(), frame[cal_hi].to_numpy()
+            )
             correction_rows.append(
                 {"backtest_window": name, "level": level, "n_inverted": n_inverted}
             )
@@ -326,14 +372,15 @@ def build_evaluation(
                 for category, q_hat in offsets.items()
             ]
         order, offsets = calibrate_order(
-            calibration.rename(columns={"order_raw": "order"})[
-                ["cat_id", "date", "order", "sales"]
-            ],
-            frame.rename(columns={"order_raw": "order"})[["cat_id", "order"]],
+            calibration.rename(columns={"order_q": "order"})[["cat_id", "date", "order", "sales"]],
+            frame.rename(columns={"order_q": "order"})[["cat_id", "order"]],
             tau_by_category,
             origin,
         )
-        frame["order_cal"] = order.to_numpy()
+        frame["order_cal_cont"] = order.to_numpy()
+        # El redondeo va DESPUÉS de q + Q̂ (la calibración usa pedidos continuos).
+        frame["order_raw"] = round_order(frame["order_q"], rounding_rule)
+        frame["order_cal"] = round_order(frame["order_cal_cont"], rounding_rule)
         offset_rows += [
             {
                 "backtest_window": name,
@@ -351,6 +398,8 @@ def build_evaluation(
         offsets=pd.DataFrame(offset_rows),
         corrections=pd.DataFrame(correction_rows),
         crossings=pd.DataFrame(crossings),
+        rounding_rule=rounding_rule,
+        rounding_costs=rounding_costs,
     )
 
 
@@ -358,9 +407,10 @@ def build_evaluation(
 
 
 def interval_metrics(rows: pd.DataFrame, level: float, by: list[str]) -> pd.DataFrame:
-    """Cobertura y ancho medio, sin y con CQR, por los campos `by`."""
-    raw_lo, raw_hi = _lo_hi_columns(level, calibrated=False)
-    cal_lo, cal_hi = _lo_hi_columns(level, calibrated=True)
+    """Cobertura y ancho medio (continuo sin y con CQR, y entero operativo) por los campos `by`."""
+    raw_lo, raw_hi = _lo_hi_columns(level, "raw")
+    cal_lo, cal_hi = _lo_hi_columns(level, "cal")
+    op_lo, op_hi = _lo_hi_columns(level, "op")
     records = []
     for key, group in rows.groupby(by, sort=True):
         key = key if isinstance(key, tuple) else (key,)
@@ -372,6 +422,8 @@ def interval_metrics(rows: pd.DataFrame, level: float, by: list[str]) -> pd.Data
                 "width_raw": mean_width(group[raw_lo], group[raw_hi]),
                 "coverage_cal": coverage(group["sales"], group[cal_lo], group[cal_hi]),
                 "width_cal": mean_width(group[cal_lo], group[cal_hi]),
+                "coverage_op": coverage(group["sales"], group[op_lo], group[op_hi]),
+                "width_op": mean_width(group[op_lo], group[op_hi]),
             }
         )
     return pd.DataFrame(records)
