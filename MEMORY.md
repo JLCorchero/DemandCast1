@@ -4,15 +4,16 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-22, tras cerrar el bloque 4.4. Fase 4 en curso: queda la 4.5
-(revisión de sobreingeniería, la hace el Arquitecto).
+**Última actualización:** 2026-11-22, tras cerrar el bloque 4.5. **Fase 4 cerrada.** Siguiente:
+fase 5 (SHAP, API, Streamlit, tests), por planificar con el usuario.
 
 ---
 
 ## 1. Estado actual
 
-- **Fases 1, 2 y 3 CERRADAS** (1.1–1.5, 2.1–2.5, 3.1–3.6). **Fase 4 en curso**: 4.1-4.4 cerradas;
-  queda la 4.5 (revisión de sobreingeniería).
+- **Fases 1-4 CERRADAS** (1.1–1.5, 2.1–2.5, 3.1–3.6, 4.1–4.5). Fase 5 sin empezar.
+- `evaluation.informe_comun`: formato, rutas, nombres de modelo (desde los `.name` de las clases),
+  `evaluation_connection` (unión previsión + real con D6) y `run_report_main`; lo usan los 6 informes.
 - `data/demandcast.duckdb`: `sales_daily` (todo el periodo) y `sales_eda` (hasta el corte).
   Consultas de análisis `sql/10-19` y notebook `notebooks/01_exploracion.ipynb` (con salidas).
 - Fase 2 en código:
@@ -31,7 +32,7 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
   ~24 min → `data/interim/backtesting/quantile_predictions.parquet`, brutos) e
   `evaluation.informe_intervalos` → `docs/resultados/intervalos.md` (generado en Windows).
 - `evaluation.bootstrap` + `evaluation.informe_bootstrap` → `docs/resultados/bootstrap.md` (~11 s).
-- ruff check + ruff format --check limpios; pytest en verde: **340 tests** (los `datos_reales`
+- ruff check + ruff format --check limpios; pytest en verde: **356 tests** (los `datos_reales`
   se omiten si no hay base).
 - **Resultados de los baselines** (`docs/resultados/baselines.md`), media de las 4 WAPE:
   media móvil 28 **0,748** · naive estacional 7 0,875 · naive 1,034. La media móvil gana en las
@@ -63,6 +64,7 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
 | 4.2 | `evaluation.coste` + `evaluation.informe_coste` → `docs/resultados/coste.md`. Coste medio por ventana: `lightgbm_direct` **64.652 €**, media móvil 28 66.825 € (**ahorro 2.173 €, 3,3 %**, 4/4 ventanas); rotura ≈ 85 % del coste; el ganador no cambia con cocientes 1-10 (C4). Ejecutor: Claude Sonnet 5.5 (subagente). | 673555e, b744672, 6228f4f, 37858cd |
 | 4.3 | LightGBM cuantílico (7 cuantiles) + baseline empírico, CQR por categoría con el origen anterior → `docs/resultados/intervalos.md`. **Pedido por cuantil τ_c: 44.797 € por ventana (−30,7 % frente a `lightgbm_direct`, −33,0 % frente a la media móvil)**, 4/4. Cobertura continua 87,2 % (80 %) / 96,3 % (95 %): sobrecobertura por la masa en 0 (53,6 % de ceros; `smooth` 82,9 %); CQR con Q̂ = 0. Pinball +8 % frente al baseline. Dos fallos de diseño del Arquitecto corregidos en revisión (redondeo floor/ceil; límites ≈ 1e-22). | 2321d82, 71c5041, eb84282, 3c48ea3, edb4f1c, 8c7f9cb |
 | 4.4 | `evaluation.bootstrap` + `informe_bootstrap` → `docs/resultados/bootstrap.md` (pareado, series + bloques semanales, 10.000, IC 95 %). **Mejora real**: directo − media móvil Δ WAPE −0,023 [−0,027; −0,019], 2.173 € [1.647; 2.780]; pedido cuantílico − directo 19.854 € [18.646; 21.098]. lag28 − media móvil: WAPE **no concluyente**, € real. | 9f5c6e9, de8cbbe, 8da26bc |
+| 4.5 | Refactor sin cambios de resultados: `evaluation.informe_comun` (formato, rutas, nombres de modelo, unión con D6 en los 6 informes, `main` común), MLflow sin duplicar, ayudantes de tests. Informes idénticos byte a byte (contrastado con worktree previo). Líneas: `src/` +71, `tests/` +364 (la estimación de −470 del Arquitecto era errónea). Cierra la fase 4. | a8a04b0, b0db149, bffc78c |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -173,6 +175,11 @@ uv run python -m demandcast.evaluation.ejecutar_backtesting  # 5 modelos × 4 ve
 uv run mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db  # ver los runs
 uv run python -m demandcast.evaluation.informe_baselines     # regenera docs/resultados/baselines.md
 uv run python -m demandcast.evaluation.informe_modelos       # regenera docs/resultados/modelos.md (lee MLflow)
+uv run python -m demandcast.evaluation.analisis_naive_estacional  # docs/resultados/naive_estacional.md
+uv run python -m demandcast.evaluation.informe_coste         # docs/resultados/coste.md
+uv run python -m demandcast.evaluation.ejecutar_cuantiles    # 2 modelos cuantílicos × W0-W4 + MLflow (~24 min en Windows)
+uv run python -m demandcast.evaluation.informe_intervalos    # docs/resultados/intervalos.md
+uv run python -m demandcast.evaluation.informe_bootstrap     # docs/resultados/bootstrap.md (~11 s)
 uv run ruff check . && uv run ruff format --check . && uv run pytest
 ```
 
@@ -181,8 +188,10 @@ Dos equipos: Mac Intel y PC con Windows 11; se sincronizan por GitHub (`git pull
 hizo en el Mac; **el 2026-11-22 es el primer día en Windows** (clon sin entorno ni datos). Datos, base, parquet y `mlruns/` NO están en Git: en un equipo
 nuevo hay que regenerarlos, en este orden: `uv sync --all-extras` → `kaggle auth login` →
 `descargar_m5.py` → `cargar_duckdb` → `ejecutar_backtesting` (~15 min; crea parquet y runs de
-MLflow) → comprobar que `informe_baselines` e `informe_modelos` no cambian los `.md` (`git diff`):
-es la prueba de que el equipo reproduce los resultados. Diario: `git clone
+MLflow) → `ejecutar_cuantiles` (~24 min) → comprobar que los 6 informes no cambian los `.md`
+(`git diff`): es la prueba de que el equipo reproduce los resultados (LightGBM difiere entre Mac y
+Windows en el 3.er decimal y en unos euros). **El Mac no tiene aún `quantile_predictions.parquet`**
+(la 4.3 se ejecutó en Windows): al volver al Mac, `uv sync --all-extras` y `ejecutar_cuantiles`. Diario: `git clone
 https://github.com/JLCorchero/DemandCast1-diario.git docs/diario`.
 
 ## 6. Contratos y avisos técnicos
@@ -262,20 +271,17 @@ las series: FOODS 59 %, HOUSEHOLD 52 %, HOBBIES 48 %). Sesgo medio Σŷ/Σy: dir
 0,969 (en W1 era 0,935: no hay infraprevisión sistemática). `item_id` es la 3.ª feature por gain
 (16,5 %): posible memorización por serie.
 
-**Fase 4 (en curso)**: **4.1-4.4 cerradas** (2026-11-22). **Siguiente: 4.5** (revisión de
-sobreingeniería por el Arquitecto; lista al usuario antes de encargar). Después, fase 5. Pendientes:
+**Fase 4 cerrada** (2026-11-22). Resultado principal: **pedir el cuantil de coste óptimo ahorra
+19.854 € por ventana (−30,7 %) frente a `lightgbm_direct`**, mejora real según el bootstrap; el
+directo mejora a la media móvil un 3,1 % en WAPE y 2.173 € (real). **Siguiente: planificar la fase 5**
+con el usuario (SHAP, API FastAPI `/forecast`, demo Streamlit, tests; decidir qué sirve la API:
+previsión de media, cuantiles y/o pedido). Al final del proyecto, pasada corta de sobreingeniería
+sobre lo nuevo. Historial de la fase 4:
 1. ~~Coste de negocio en €~~ → decidido (C1-C4). Aviso: con esos cocientes (3 en FOODS, ~12-13 en
    HOUSEHOLD/HOBBIES) el stock óptimo es un cuantil alto (≈ 0,75 / 0,92 / 0,93), no la media:
    enlaza con los intervalos/cuantiles.
-2. ~~Intervalos de predicción~~ → decidido (I1-I6); encargo 4.3 listo. Entorno de Windows montado y
-   resultados reproducidos el 2026-11-22.
+2. ~~Intervalos de predicción~~ → hecho en la 4.3.
 3. ~~Bootstrap~~ → hecho en la 4.4.
-5. **Bloque 4.5: revisión de sobreingeniería** (aprobado por el usuario el 2026-11-22; lista hecha y puntos 1-5 aprobados, encargo `docs/tareas/4.5.md`; el 6, conclusiones, descartado), tras cerrar la
-   4.4 y **antes de la fase 5**. El Arquitecto lee todo `src/`, `tests/` y `sql/` y busca
-   abstracciones de un solo uso, duplicados (p. ej. formato y unión con reales repetidos en los
-   informes `informe_*`), validaciones repetidas, parámetros que nunca cambian y tests redundantes.
-   Entrega una lista priorizada (qué quitar o unir, líneas ahorradas, riesgo) y **consulta al
-   usuario qué cambios entran antes de encargar nada**. Condición del encargo: resultados idénticos
-   (`docs/resultados/*.md` sin diff, salvo fecha). Al final del proyecto, pasada corta solo sobre
-   lo nuevo de las fases 5-6.
 4. ~~En qué series gana el naive estacional~~ → hecho en la 4.1.
+5. ~~Revisión de sobreingeniería~~ → hecha en la 4.5 (puntos 1-5; el 6, conclusiones, descartado).
+   Pendiente menor: mover `DEFAULT_OUT_DIR` a un módulo de rutas cuando se toquen los runners.
