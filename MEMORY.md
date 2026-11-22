@@ -270,7 +270,7 @@ sobreingeniería por el Arquitecto; lista al usuario antes de encargar). Despué
 2. ~~Intervalos de predicción~~ → decidido (I1-I6); encargo 4.3 listo. Entorno de Windows montado y
    resultados reproducidos el 2026-11-22.
 3. ~~Bootstrap~~ → hecho en la 4.4.
-5. **Bloque 4.5: revisión de sobreingeniería** (aprobado por el usuario el 2026-11-22), tras cerrar la
+5. **Bloque 4.5: revisión de sobreingeniería** (aprobado por el usuario el 2026-11-22; lista hecha y puntos 1-5 aprobados, encargo `docs/tareas/4.5.md`; el 6, conclusiones, descartado), tras cerrar la
    4.4 y **antes de la fase 5**. El Arquitecto lee todo `src/`, `tests/` y `sql/` y busca
    abstracciones de un solo uso, duplicados (p. ej. formato y unión con reales repetidos en los
    informes `informe_*`), validaciones repetidas, parámetros que nunca cambian y tests redundantes.
