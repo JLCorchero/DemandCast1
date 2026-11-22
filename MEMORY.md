@@ -4,15 +4,15 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-22, tras cerrar el bloque 4.2. Fase 4 en curso: 4.3 (intervalos
-y pedido por cuantil) encargada; bootstrap por decidir con el usuario.
+**Última actualización:** 2026-11-22, tras cerrar el bloque 4.3. Fase 4 en curso: 4.4 (bootstrap)
+encargada; después 4.5 (revisión de sobreingeniería).
 
 ---
 
 ## 1. Estado actual
 
-- **Fases 1, 2 y 3 CERRADAS** (1.1–1.5, 2.1–2.5, 3.1–3.6). **Fase 4 en curso**: 4.1 y 4.2
-  cerradas, 4.3 encargada (`docs/tareas/4.3.md`, pendiente de que la implemente el Ejecutor).
+- **Fases 1, 2 y 3 CERRADAS** (1.1–1.5, 2.1–2.5, 3.1–3.6). **Fase 4 en curso**: 4.1, 4.2 y 4.3
+  cerradas, 4.4 encargada (`docs/tareas/4.4.md`, pendiente de que la implemente el Ejecutor).
 - `data/demandcast.duckdb`: `sales_daily` (todo el periodo) y `sales_eda` (hasta el corte).
   Consultas de análisis `sql/10-19` y notebook `notebooks/01_exploracion.ipynb` (con salidas).
 - Fase 2 en código:
@@ -26,7 +26,11 @@ y pedido por cuantil) encargada; bootstrap por decidir con el usuario.
 - `evaluation.analisis_naive_estacional` + `sql/22_perfil_series.sql` → `docs/resultados/naive_estacional.md`.
 - `evaluation.coste` (supuestos C1-C2 y `daily_cost`) + `evaluation.informe_coste` →
   `docs/resultados/coste.md` (generado en Windows).
-- ruff check + ruff format --check limpios; pytest en verde: **261 tests** (los `datos_reales`
+- `models.quantile_models` (`LightGBMQuantileForecaster`, `EmpiricalQuantileBaseline`),
+  `evaluation.intervalos` (posproceso, CQR, métricas), `evaluation.ejecutar_cuantiles` (runner W0-W4,
+  ~24 min → `data/interim/backtesting/quantile_predictions.parquet`, brutos) e
+  `evaluation.informe_intervalos` → `docs/resultados/intervalos.md` (generado en Windows).
+- ruff check + ruff format --check limpios; pytest en verde: **314 tests** (los `datos_reales`
   se omiten si no hay base).
 - **Resultados de los baselines** (`docs/resultados/baselines.md`), media de las 4 WAPE:
   media móvil 28 **0,748** · naive estacional 7 0,875 · naive 1,034. La media móvil gana en las
@@ -56,6 +60,7 @@ y pedido por cuantil) encargada; bootstrap por decidir con el usuario.
 | 3.6 | `evaluation.informe_modelos` → `docs/resultados/modelos.md` (commiteado): 5 modelos, mejora frente a la media móvil, WAPE por semana, grupos, % de series ganadas, sesgo e importancias (de MLflow, `registro_mlflow.load_feature_importance`). Cierra la fase 3. | 31bad70, 8e267e9, b13d68f |
 | 4.1 | `sql/22_perfil_series.sql` (perfil por serie desde `sales_eda`: nivel, ceros, ε² semanal, tendencia) + `evaluation.analisis_naive_estacional` → `docs/resultados/naive_estacional.md`. El naive estacional gana en el 23 % de las series frente a la media móvil, **por los ceros** (el pronóstico 0 también gana en el 91,5 % de ellas), no por el patrón semanal; ahorra solo el 1,8 % del error. Correcciones de la revisión aplicadas por el Arquitecto. | 720ff51, 9d15c21, 193b7b6 |
 | 4.2 | `evaluation.coste` + `evaluation.informe_coste` → `docs/resultados/coste.md`. Coste medio por ventana: `lightgbm_direct` **64.652 €**, media móvil 28 66.825 € (**ahorro 2.173 €, 3,3 %**, 4/4 ventanas); rotura ≈ 85 % del coste; el ganador no cambia con cocientes 1-10 (C4). Ejecutor: Claude Sonnet 5.5 (subagente). | 673555e, b744672, 6228f4f, 37858cd |
+| 4.3 | LightGBM cuantílico (7 cuantiles) + baseline empírico, CQR por categoría con el origen anterior → `docs/resultados/intervalos.md`. **Pedido por cuantil τ_c: 44.797 € por ventana (−30,7 % frente a `lightgbm_direct`, −33,0 % frente a la media móvil)**, 4/4. Cobertura continua 87,2 % (80 %) / 96,3 % (95 %): sobrecobertura por la masa en 0 (53,6 % de ceros; `smooth` 82,9 %); CQR con Q̂ = 0. Pinball +8 % frente al baseline. Dos fallos de diseño del Arquitecto corregidos en revisión (redondeo floor/ceil; límites ≈ 1e-22). | 2321d82, 71c5041, eb84282, 3c48ea3, edb4f1c, 8c7f9cb |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -201,6 +206,13 @@ https://github.com/JLCorchero/DemandCast1-diario.git docs/diario`.
 - **Comparar errores acumulados** (sumas de floats) siempre con tolerancia (`TIE_TOLERANCE = 1e-6`
   en `analisis_naive_estacional`): con `==` hay empates que dependen del orden de suma.
 - **Fuerza semanal = ε²**, no η² (η² tiene sesgo ≈ (k − 1)/(n − 1) sin patrón).
+- **Cuantiles de LightGBM**: devuelve ≈ 1e-22 en vez de 0; `intervalos.ZERO_TOLERANCE = 1e-6` los
+  pasa a 0 antes de reordenar. Con demanda discreta y > 50 % de ceros, la cobertura no puede ser la
+  nominal (el límite inferior es 0 e incluye todos los ceros): evaluar por clase de demanda.
+  Comprobar siempre qué pasa con y = 0. Regla de redondeo del pedido: por modelo, elegida en W0
+  (`lightgbm_quantile` → al más cercano, `floor(x + 0.5)`; empírico → `ceil` por empate).
+- `informe_coste.savings_data` acepta `reference_model`; `registro_mlflow.register_value_runs`
+  registra runs de métricas ya calculadas (duplica la creación del experimento: candidato de la 4.5).
 - **Efecto de la mediana**: con error absoluto, prever 0 en series intermitentes "gana"; redondear la
   media móvil baja su WAPE de 0,748 a 0,727. Tenerlo presente al interpretar mejoras (4.2, cuantiles).
 - `kaggle` es un extra opcional que se importa dentro de `create_kaggle_api()`.
@@ -248,8 +260,8 @@ las series: FOODS 59 %, HOUSEHOLD 52 %, HOBBIES 48 %). Sesgo medio Σŷ/Σy: dir
 0,969 (en W1 era 0,935: no hay infraprevisión sistemática). `item_id` es la 3.ª feature por gain
 (16,5 %): posible memorización por serie.
 
-**Fase 4 (en curso)**: **4.1 y 4.2 cerradas** (2026-11-22). **Siguiente: el Ejecutor implementa la
-4.3** (intervalos + pedido por cuantil, I1-I6; encargo listo en `docs/tareas/4.3.md`). Pendientes:
+**Fase 4 (en curso)**: **4.1, 4.2 y 4.3 cerradas** (2026-11-22). **Siguiente: el Ejecutor implementa
+la 4.4** (bootstrap, B1-B4; encargo listo en `docs/tareas/4.4.md`), después la 4.5. Pendientes:
 1. ~~Coste de negocio en €~~ → decidido (C1-C4). Aviso: con esos cocientes (3 en FOODS, ~12-13 en
    HOUSEHOLD/HOBBIES) el stock óptimo es un cuantil alto (≈ 0,75 / 0,92 / 0,93), no la media:
    enlaza con los intervalos/cuantiles.
