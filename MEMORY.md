@@ -132,6 +132,13 @@ y pedido por cuantil) encargada; bootstrap por decidir con el usuario.
     HOUSEHOLD 0,921, HOBBIES 0,930), coste C3 frente a la previsión de media.
   - **I5** (del Arquitecto): baseline cuantil empírico de 56 días; sin MAPIE (CQR a mano).
   - **I6**: sin ajuste de hiperparámetros ni CQR por h o por serie.
+- **Bootstrap (B1-B4, aprobadas el 2026-11-22; encargo `docs/tareas/4.4.md`)**, siempre pareado:
+  - **B1 unidad**: series completas (cifra principal, WAPE media D4) + bloques semanales (16
+    semanas, contraste; WAPE agregada).
+  - **B2 métricas**: diferencia de WAPE y ahorro en € (C3).
+  - **B3 parejas**: `lightgbm_direct` − media móvil 28, `lightgbm_lag28` − media móvil 28 (WAPE y
+    €), pedido cuantílico calibrado − `lightgbm_direct` (solo €).
+  - **B4**: 10.000 remuestreos, semilla 42, IC 95 % percentil, % de remuestreos ganados.
 
 ## 4. Datos (cifras verificadas)
 
@@ -245,6 +252,5 @@ las series: FOODS 59 %, HOUSEHOLD 52 %, HOBBIES 48 %). Sesgo medio Σŷ/Σy: dir
    enlaza con los intervalos/cuantiles.
 2. ~~Intervalos de predicción~~ → decidido (I1-I6); encargo 4.3 listo. Entorno de Windows montado y
    resultados reproducidos el 2026-11-22.
-3. **Bootstrap** de la diferencia de error `lightgbm_direct` − media móvil 28 (por serie o por
-   bloques de días; nº de remuestreos).
+3. ~~Bootstrap~~ → decidido (B1-B4); encargo 4.4 listo, se ejecuta tras aprobar la 4.3.
 4. ~~En qué series gana el naive estacional~~ → hecho en la 4.1.
