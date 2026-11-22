@@ -6,7 +6,8 @@ Decisiones aprobadas I1-I6 (2026-11-22). Cuantiles de los modelos (7 por fila):
   crítico del vendedor de periódicos, calculado SIEMPRE a partir de `coste.py`.
 
 Posproceso (revisado el 2026-11-22: floor/ceil inflaba la cobertura y dejaba CQR inerte):
-1. recorte a ≥ 0 y reordenación (se ordenan los 7 valores: los cuantiles no se cruzan);
+1. recorte a ≥ 0 (valores < `ZERO_TOLERANCE` → 0) y reordenación (se ordenan los 7
+   valores: los cuantiles no se cruzan);
 2. calibración CQR por categoría sobre valores CONTINUOS. La ventana con origen O se calibra con
    las previsiones de la ventana ANTERIOR (origen O − 28; sus objetivos caen en O − 27 … O, todos
    ≤ O: sin fuga):
@@ -71,20 +72,31 @@ def quantile_column(quantile: float) -> str:
 # --- Posproceso ------------------------------------------------------------------------------
 
 
+# LightGBM devuelve a veces ≈ 1e-22 donde el cuantil es 0 (series sin ventas): con ese valor una
+# venta 0 queda "fuera" del intervalo (0 < 1e-22). Por debajo de esta tolerancia, el cuantil es 0.
+ZERO_TOLERANCE = 1e-6
+
+
+def _clip_to_zero(values: np.ndarray) -> np.ndarray:
+    """Recorta a ≥ 0 y manda a 0 los valores menores que `ZERO_TOLERANCE`."""
+    clipped = np.clip(np.asarray(values, dtype=float), 0.0, None)
+    return np.where(clipped < ZERO_TOLERANCE, 0.0, clipped)
+
+
 def rearrange(wide: pd.DataFrame) -> pd.DataFrame:
-    """Recorta a ≥ 0 y ordena cada fila (rearrangement monótono).
+    """Recorta a ≥ 0 (valores < `ZERO_TOLERANCE` → 0) y ordena cada fila (rearrangement monótono).
 
     `wide` tiene una columna por cuantil; las columnas se asignan en orden creciente de cuantil.
     """
     columns = sorted(wide.columns)
-    values = np.sort(np.clip(wide[columns].to_numpy(dtype=float), 0.0, None), axis=1)
+    values = np.sort(_clip_to_zero(wide[columns].to_numpy(dtype=float)), axis=1)
     return pd.DataFrame(values, index=wide.index, columns=columns)
 
 
 def count_crossings(wide: pd.DataFrame) -> int:
-    """Filas con algún cruce de cuantiles (tras recortar a ≥ 0 y antes de reordenar)."""
+    """Filas con algún cruce de cuantiles (tras recortar y antes de reordenar)."""
     columns = sorted(wide.columns)
-    clipped = np.clip(wide[columns].to_numpy(dtype=float), 0.0, None)
+    clipped = _clip_to_zero(wide[columns].to_numpy(dtype=float))
     return int((np.diff(clipped, axis=1) < 0).any(axis=1).sum())
 
 

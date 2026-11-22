@@ -224,3 +224,14 @@ def test_conclusion_says_cqr_changes_nothing_when_coverage_and_width_are_equal()
     text = "\n".join(conclusions(summary, pinball, means, savings, savings))
     assert "con CQR no cambia (cobertura 90,0 % y ancho 3,000)" in text
     assert "cubre 97,0 % con un ancho de 3,500" in text
+
+
+def test_report_explains_zero_mass_and_the_per_model_rounding_rule(report: str) -> None:
+    """Reales constantes 6 y 4: ningún 0, así que el informe lo dice con 0,0 %; la tabla por clase
+    (smooth = FOODS, lumpy = B0, sin_clase = el resto) trae la columna de reales = 0."""
+    assert "Masa en 0: el 0,0 % de los reales evaluados son 0." in report
+    assert "| Clase | Reales = 0 | Cobertura del 80 % (con CQR) |" in report
+    assert "| smooth | 0,0 % | 100,0 % |" in report
+    assert "La regla se elige por modelo, con el W0 de cada uno" in report
+    assert "- Masa en 0: el 0,0 % de los reales son 0" in report
+    assert "≈ 1e-22" not in report

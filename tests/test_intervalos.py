@@ -8,6 +8,7 @@ import pytest
 
 from demandcast.evaluation.intervalos import (
     INTERVAL_LEVELS,
+    ZERO_TOLERANCE,
     all_quantiles,
     build_evaluation,
     calibrate_interval,
@@ -76,6 +77,25 @@ def test_rearrange_sorts_a_crossed_row_and_clips_negatives() -> None:
     assert list(result.columns) == [0.1, 0.5, 0.9]
     assert count_crossings(wide) == 2  # la cruzada y la negativa (0, 3, 2 tras recortar)
     assert (np.diff(result.to_numpy(), axis=1) >= 0).all()
+
+
+def test_tiny_quantiles_become_zero_before_sorting_so_a_zero_sale_is_covered() -> None:
+    """LightGBM da ≈ 1e-22 donde el cuantil es 0. Fila 1: [1e-22, 0,4, 3] → [0, 0,4, 3]; fila 2
+    (valor justo en la tolerancia, 1e-6, se queda) y fila 3 (5e-7 < 1e-6 → 0)."""
+    assert ZERO_TOLERANCE == 1e-6
+    wide = pd.DataFrame(
+        {0.1: [1e-22, 1e-6, 5e-7], 0.5: [0.4, 0.4, 0.4], 0.9: [3.0, 3.0, 3.0]},
+        index=["a", "b", "c"],
+    )
+    result = rearrange(wide)
+    assert result.loc["a"].tolist() == [0.0, 0.4, 3.0]
+    assert result.loc["b"].tolist() == [1e-6, 0.4, 3.0]
+    assert result.loc["c"].tolist() == [0.0, 0.4, 3.0]
+    # una venta 0 queda dentro del intervalo [lo, hi] con lo = 0 pero no con lo = 1e-22
+    assert coverage(np.array([0.0]), result.loc[["a"], 0.1].to_numpy(), np.array([3.0])) == 1.0
+    assert coverage(np.array([0.0]), np.array([1e-22]), np.array([3.0])) == 0.0
+    # un 1e-22 que se cruza con un 0 no cuenta como cruce una vez llevado a 0
+    assert count_crossings(pd.DataFrame({0.1: [1e-22], 0.5: [0.0], 0.9: [1.0]})) == 0
 
 
 def test_round_bounds_floor_below_ceil_above_and_exact_integers_stay() -> None:

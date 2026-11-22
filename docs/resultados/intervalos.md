@@ -28,8 +28,8 @@ Cobertura = proporción de reales con lo ≤ y ≤ hi (extremos incluidos); anch
 
 | Modelo | Nivel | Cobertura sin CQR | Cobertura con CQR | Ancho sin CQR | Ancho con CQR |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| lightgbm_quantile | 80,0 % | 78,8 % | 81,1 % | 3,116 | 3,116 |
-| lightgbm_quantile | 95,0 % | 96,2 % | 96,2 % | 4,890 | 4,890 |
+| lightgbm_quantile | 80,0 % | 87,2 % | 87,2 % | 3,116 | 3,116 |
+| lightgbm_quantile | 95,0 % | 96,3 % | 96,3 % | 4,890 | 4,890 |
 | empirical_quantile | 80,0 % | 90,8 % | 90,8 % | 2,988 | 2,988 |
 | empirical_quantile | 95,0 % | 96,3 % | 96,8 % | 4,731 | 4,983 |
 
@@ -37,12 +37,12 @@ Por ventana:
 
 | Modelo | Nivel | Ventana | Cobertura sin CQR | Cobertura con CQR | Ancho sin CQR | Ancho con CQR |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| lightgbm_quantile | 80,0 % | W1 | 76,4 % | 80,8 % | 2,990 | 2,990 |
-| lightgbm_quantile | 80,0 % | W2 | 78,7 % | 79,3 % | 3,122 | 3,122 |
-| lightgbm_quantile | 80,0 % | W3 | 78,6 % | 82,3 % | 3,172 | 3,172 |
-| lightgbm_quantile | 80,0 % | W4 | 81,7 % | 81,7 % | 3,180 | 3,180 |
+| lightgbm_quantile | 80,0 % | W1 | 87,2 % | 87,2 % | 2,990 | 2,990 |
+| lightgbm_quantile | 80,0 % | W2 | 87,5 % | 87,5 % | 3,122 | 3,122 |
+| lightgbm_quantile | 80,0 % | W3 | 88,1 % | 88,1 % | 3,172 | 3,172 |
+| lightgbm_quantile | 80,0 % | W4 | 86,0 % | 86,0 % | 3,180 | 3,180 |
 | lightgbm_quantile | 95,0 % | W1 | 96,1 % | 96,1 % | 4,726 | 4,726 |
-| lightgbm_quantile | 95,0 % | W2 | 96,3 % | 96,3 % | 4,861 | 4,861 |
+| lightgbm_quantile | 95,0 % | W2 | 96,4 % | 96,4 % | 4,861 | 4,861 |
 | lightgbm_quantile | 95,0 % | W3 | 96,8 % | 96,8 % | 5,013 | 5,013 |
 | lightgbm_quantile | 95,0 % | W4 | 95,8 % | 95,8 % | 4,960 | 4,960 |
 | empirical_quantile | 80,0 % | W1 | 91,6 % | 91,6 % | 2,943 | 2,943 |
@@ -60,8 +60,8 @@ Floor del límite inferior y ceil del superior del intervalo ya calibrado (media
 
 | Modelo | Nivel | Cobertura continua (con CQR) | Cobertura operativa (entera) | Ancho continuo (con CQR) | Ancho operativo (entero) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| lightgbm_quantile | 80,0 % | 81,1 % | 95,5 % | 3,116 | 3,667 |
-| lightgbm_quantile | 95,0 % | 96,2 % | 98,5 % | 4,890 | 5,404 |
+| lightgbm_quantile | 80,0 % | 87,2 % | 95,4 % | 3,116 | 3,657 |
+| lightgbm_quantile | 95,0 % | 96,3 % | 98,5 % | 4,890 | 5,404 |
 | empirical_quantile | 80,0 % | 90,8 % | 90,8 % | 2,988 | 2,988 |
 | empirical_quantile | 95,0 % | 96,8 % | 96,8 % | 4,983 | 4,983 |
 
@@ -69,10 +69,10 @@ Intervalos con lo > hi que hubo que corregir tras CQR y filas con cuantiles cruz
 
 | Modelo | Ventana | lo > hi corregidos (80 %) | lo > hi corregidos (95 %) | Filas con cuantiles cruzados (antes de reordenar) | Filas previstas |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| lightgbm_quantile | W1 | 0 | 0 | 37.958 | 85.372 |
-| lightgbm_quantile | W2 | 0 | 0 | 34.976 | 85.372 |
-| lightgbm_quantile | W3 | 0 | 0 | 30.780 | 85.372 |
-| lightgbm_quantile | W4 | 0 | 0 | 28.386 | 85.372 |
+| lightgbm_quantile | W1 | 0 | 0 | 37.461 | 85.372 |
+| lightgbm_quantile | W2 | 0 | 0 | 34.609 | 85.372 |
+| lightgbm_quantile | W3 | 0 | 0 | 30.561 | 85.372 |
+| lightgbm_quantile | W4 | 0 | 0 | 28.152 | 85.372 |
 | empirical_quantile | W1 | 0 | 0 | 0 | 85.372 |
 | empirical_quantile | W2 | 0 | 0 | 0 | 85.372 |
 | empirical_quantile | W3 | 0 | 0 | 0 | 85.372 |
@@ -82,42 +82,42 @@ Q̂ de cada calibración:
 
 | Modelo | Ventana | Calibración | Categoría | Q̂ | n calibración |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| lightgbm_quantile | W1 | intervalo 80,0 % | FOODS | 5,0e-28 | 40.196 |
-| lightgbm_quantile | W1 | intervalo 80,0 % | HOBBIES | 4,3e-25 | 15.820 |
-| lightgbm_quantile | W1 | intervalo 80,0 % | HOUSEHOLD | 4,8e-26 | 29.316 |
+| lightgbm_quantile | W1 | intervalo 80,0 % | FOODS | 0 | 40.196 |
+| lightgbm_quantile | W1 | intervalo 80,0 % | HOBBIES | 0 | 15.820 |
+| lightgbm_quantile | W1 | intervalo 80,0 % | HOUSEHOLD | 0 | 29.316 |
 | lightgbm_quantile | W1 | intervalo 95,0 % | FOODS | 0 | 40.196 |
 | lightgbm_quantile | W1 | intervalo 95,0 % | HOBBIES | 0 | 15.820 |
 | lightgbm_quantile | W1 | intervalo 95,0 % | HOUSEHOLD | 0 | 29.316 |
 | lightgbm_quantile | W1 | pedido τ = 0,750 | FOODS | 0 | 40.196 |
 | lightgbm_quantile | W1 | pedido τ = 0,930 | HOBBIES | -1,2e-05 | 15.820 |
 | lightgbm_quantile | W1 | pedido τ = 0,921 | HOUSEHOLD | 0,032 | 29.316 |
-| lightgbm_quantile | W2 | intervalo 80,0 % | FOODS | 1,4e-24 | 40.224 |
-| lightgbm_quantile | W2 | intervalo 80,0 % | HOBBIES | 1,8e-27 | 15.820 |
-| lightgbm_quantile | W2 | intervalo 80,0 % | HOUSEHOLD | 2,8e-29 | 29.316 |
+| lightgbm_quantile | W2 | intervalo 80,0 % | FOODS | 0 | 40.224 |
+| lightgbm_quantile | W2 | intervalo 80,0 % | HOBBIES | 0 | 15.820 |
+| lightgbm_quantile | W2 | intervalo 80,0 % | HOUSEHOLD | 0 | 29.316 |
 | lightgbm_quantile | W2 | intervalo 95,0 % | FOODS | 0 | 40.224 |
 | lightgbm_quantile | W2 | intervalo 95,0 % | HOBBIES | 0 | 15.820 |
 | lightgbm_quantile | W2 | intervalo 95,0 % | HOUSEHOLD | 0 | 29.316 |
 | lightgbm_quantile | W2 | pedido τ = 0,750 | FOODS | 0 | 40.224 |
 | lightgbm_quantile | W2 | pedido τ = 0,930 | HOBBIES | 0,006 | 15.820 |
 | lightgbm_quantile | W2 | pedido τ = 0,921 | HOUSEHOLD | 0,011 | 29.316 |
-| lightgbm_quantile | W3 | intervalo 80,0 % | FOODS | 2,4e-22 | 40.236 |
-| lightgbm_quantile | W3 | intervalo 80,0 % | HOBBIES | 8,6e-22 | 15.820 |
-| lightgbm_quantile | W3 | intervalo 80,0 % | HOUSEHOLD | 5,1e-31 | 29.316 |
+| lightgbm_quantile | W3 | intervalo 80,0 % | FOODS | 0 | 40.236 |
+| lightgbm_quantile | W3 | intervalo 80,0 % | HOBBIES | 0 | 15.820 |
+| lightgbm_quantile | W3 | intervalo 80,0 % | HOUSEHOLD | 0 | 29.316 |
 | lightgbm_quantile | W3 | intervalo 95,0 % | FOODS | 0 | 40.236 |
 | lightgbm_quantile | W3 | intervalo 95,0 % | HOBBIES | 0 | 15.820 |
 | lightgbm_quantile | W3 | intervalo 95,0 % | HOUSEHOLD | 0 | 29.316 |
 | lightgbm_quantile | W3 | pedido τ = 0,750 | FOODS | 0 | 40.236 |
 | lightgbm_quantile | W3 | pedido τ = 0,930 | HOBBIES | -0,005 | 15.820 |
-| lightgbm_quantile | W3 | pedido τ = 0,921 | HOUSEHOLD | -1,5e-11 | 29.316 |
-| lightgbm_quantile | W4 | intervalo 80,0 % | FOODS | 8,5e-29 | 40.236 |
-| lightgbm_quantile | W4 | intervalo 80,0 % | HOBBIES | 3,9e-26 | 15.820 |
-| lightgbm_quantile | W4 | intervalo 80,0 % | HOUSEHOLD | 6,1e-30 | 29.316 |
+| lightgbm_quantile | W3 | pedido τ = 0,921 | HOUSEHOLD | 0 | 29.316 |
+| lightgbm_quantile | W4 | intervalo 80,0 % | FOODS | 0 | 40.236 |
+| lightgbm_quantile | W4 | intervalo 80,0 % | HOBBIES | 0 | 15.820 |
+| lightgbm_quantile | W4 | intervalo 80,0 % | HOUSEHOLD | 0 | 29.316 |
 | lightgbm_quantile | W4 | intervalo 95,0 % | FOODS | 0 | 40.236 |
 | lightgbm_quantile | W4 | intervalo 95,0 % | HOBBIES | 0 | 15.820 |
 | lightgbm_quantile | W4 | intervalo 95,0 % | HOUSEHOLD | 0 | 29.316 |
 | lightgbm_quantile | W4 | pedido τ = 0,750 | FOODS | 0 | 40.236 |
 | lightgbm_quantile | W4 | pedido τ = 0,930 | HOBBIES | -0,011 | 15.820 |
-| lightgbm_quantile | W4 | pedido τ = 0,921 | HOUSEHOLD | -1,5e-11 | 29.316 |
+| lightgbm_quantile | W4 | pedido τ = 0,921 | HOUSEHOLD | 0 | 29.316 |
 | empirical_quantile | W1 | intervalo 80,0 % | FOODS | 0 | 40.196 |
 | empirical_quantile | W1 | intervalo 80,0 % | HOBBIES | 0 | 15.820 |
 | empirical_quantile | W1 | intervalo 80,0 % | HOUSEHOLD | 0 | 29.316 |
@@ -155,8 +155,6 @@ Q̂ de cada calibración:
 | empirical_quantile | W4 | pedido τ = 0,930 | HOBBIES | 0 | 15.820 |
 | empirical_quantile | W4 | pedido τ = 0,921 | HOUSEHOLD | 0 | 29.316 |
 
-Los Q̂ de intervalo de `lightgbm_quantile` (máximo |Q̂| = 8,6e-22) son prácticamente 0: con tanta demanda a 0, la puntuación E = max(lo − y, y − hi) vale 0 o casi 0 en muchos días y el ⌈(n+1)(1−α)⌉-ésimo menor E no se mueve. Un Q̂ ≈ 1e-22 basta, sin embargo, para cubrir días con venta 0 cuyo límite inferior es un valor positivo minúsculo (el modelo no da exactamente 0), de modo que la ganancia de cobertura con CQR en esos casos es un efecto de ese límite, no un ensanchamiento real.
-
 ## Cobertura de `lightgbm_quantile` por grupo
 
 Media de las cuatro ventanas, sin y con CQR.
@@ -165,39 +163,49 @@ Por categoría:
 
 | Categoría | Nivel | Cobertura sin CQR | Cobertura con CQR | Ancho sin CQR | Ancho con CQR |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| FOODS | 80,0 % | 78,1 % | 80,5 % | 4,073 | 4,073 |
+| FOODS | 80,0 % | 85,9 % | 85,9 % | 4,073 | 4,073 |
 | FOODS | 95,0 % | 95,8 % | 95,8 % | 6,262 | 6,262 |
-| HOBBIES | 80,0 % | 78,3 % | 81,5 % | 2,458 | 2,458 |
-| HOBBIES | 95,0 % | 96,6 % | 96,6 % | 4,237 | 4,237 |
-| HOUSEHOLD | 80,0 % | 80,2 % | 81,6 % | 2,158 | 2,158 |
-| HOUSEHOLD | 95,0 % | 96,6 % | 96,6 % | 3,359 | 3,359 |
+| HOBBIES | 80,0 % | 88,2 % | 88,2 % | 2,458 | 2,458 |
+| HOBBIES | 95,0 % | 96,7 % | 96,7 % | 4,237 | 4,237 |
+| HOUSEHOLD | 80,0 % | 88,3 % | 88,3 % | 2,158 | 2,158 |
+| HOUSEHOLD | 95,0 % | 96,7 % | 96,7 % | 3,359 | 3,359 |
 
 Por clase de demanda (`sql/20`):
 
 | Clase | Nivel | Cobertura sin CQR | Cobertura con CQR | Ancho sin CQR | Ancho con CQR |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| erratic | 80,0 % | 78,0 % | 78,6 % | 9,220 | 9,220 |
+| erratic | 80,0 % | 81,4 % | 81,4 % | 9,220 | 9,220 |
 | erratic | 95,0 % | 95,4 % | 95,4 % | 14,601 | 14,601 |
-| intermittent | 80,0 % | 79,5 % | 81,8 % | 2,087 | 2,087 |
+| intermittent | 80,0 % | 88,2 % | 88,2 % | 2,087 | 2,087 |
 | intermittent | 95,0 % | 96,5 % | 96,5 % | 3,270 | 3,270 |
-| lumpy | 80,0 % | 75,2 % | 78,1 % | 4,001 | 4,001 |
-| lumpy | 95,0 % | 95,8 % | 95,8 % | 6,951 | 6,951 |
-| sin_clase | 80,0 % | 74,6 % | 74,6 % | 2,590 | 2,590 |
+| lumpy | 80,0 % | 85,7 % | 85,7 % | 4,001 | 4,001 |
+| lumpy | 95,0 % | 95,9 % | 95,9 % | 6,951 | 6,951 |
+| sin_clase | 80,0 % | 83,5 % | 83,5 % | 2,590 | 2,590 |
 | sin_clase | 95,0 % | 94,0 % | 94,0 % | 3,959 | 3,959 |
-| smooth | 80,0 % | 81,2 % | 81,7 % | 8,602 | 8,602 |
-| smooth | 95,0 % | 95,4 % | 95,4 % | 11,963 | 11,963 |
+| smooth | 80,0 % | 82,9 % | 82,9 % | 8,602 | 8,602 |
+| smooth | 95,0 % | 95,5 % | 95,5 % | 11,963 | 11,963 |
+
+Masa en 0: el 53,6 % de los reales evaluados son 0. Si P(y = 0) > 0,10, el cuantil 0,10 es 0 y todos los ceros caen dentro del intervalo (lo = 0), por lo que el intervalo del 80 % cubre 87,2 %, por encima del nominal, y CQR no puede estrecharlo sin dejar fuera ceros (Q̂ ≈ 0). La sobrecobertura no es un fallo de calibración sino de la discretización de una demanda con mucha masa en 0; cuanto menos ceros tiene una clase, más se acerca al nominal:
+
+| Clase | Reales = 0 | Cobertura del 80 % (con CQR) |
+| :--- | ---: | ---: |
+| erratic | 21,4 % | 81,4 % |
+| intermittent | 60,1 % | 88,2 % |
+| lumpy | 49,7 % | 85,7 % |
+| sin_clase | 40,4 % | 83,5 % |
+| smooth | 13,2 % | 82,9 % |
 
 Por semana del horizonte:
 
 | Semana | Nivel | Cobertura sin CQR | Cobertura con CQR | Ancho sin CQR | Ancho con CQR |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| h 1-7 | 80,0 % | 79,9 % | 82,1 % | 3,122 | 3,122 |
+| h 1-7 | 80,0 % | 88,2 % | 88,2 % | 3,122 | 3,122 |
 | h 1-7 | 95,0 % | 96,8 % | 96,8 % | 4,922 | 4,922 |
-| h 8-14 | 80,0 % | 78,6 % | 80,8 % | 3,133 | 3,133 |
+| h 8-14 | 80,0 % | 87,0 % | 87,0 % | 3,133 | 3,133 |
 | h 8-14 | 95,0 % | 96,0 % | 96,0 % | 4,897 | 4,897 |
-| h 15-21 | 80,0 % | 78,6 % | 80,8 % | 3,118 | 3,118 |
-| h 15-21 | 95,0 % | 96,1 % | 96,1 % | 4,879 | 4,879 |
-| h 22-28 | 80,0 % | 78,3 % | 80,6 % | 3,091 | 3,091 |
+| h 15-21 | 80,0 % | 86,9 % | 86,9 % | 3,118 | 3,118 |
+| h 15-21 | 95,0 % | 96,2 % | 96,2 % | 4,879 | 4,879 |
+| h 22-28 | 80,0 % | 86,6 % | 86,6 % | 3,091 | 3,091 |
 | h 22-28 | 95,0 % | 96,1 % | 96,1 % | 4,860 | 4,860 |
 
 ## Pinball por cuantil
@@ -216,11 +224,11 @@ Pérdida pinball media (menor es mejor) sobre el cuantil reordenado, antes de re
 
 ## Pedido en €
 
-Regla de redondeo del pedido, elegida con el coste C3 de W0 (previsiones sin calibrar, porque W0 no tiene ventana anterior):
+Regla de redondeo del pedido, elegida con el coste C3 de W0 (previsiones sin calibrar, porque W0 no tiene ventana anterior). La regla se elige por modelo, con el W0 de cada uno: es una propiedad de las salidas de cada modelo y no usa datos de las ventanas evaluadas:
 
 | Modelo | Coste W0 con `ceil` | Coste W0 con redondeo al más cercano | Regla elegida |
 | :--- | ---: | ---: | ---: |
-| lightgbm_quantile | 44.821 € | 41.543 € | `nearest` |
+| lightgbm_quantile | 44.674 € | 41.543 € | `nearest` |
 | empirical_quantile | 45.201 € | 45.201 € | `ceil` |
 
 Coste C3 (`coste.md`) de cinco pedidos: las previsiones de media de la media móvil 28 y de `lightgbm_direct`, el cuantil de pedido de cada categoría sin calibrar y con CQR, y el pedido del baseline empírico con CQR (misma calibración, para comparar a igualdad). Los pedidos cuantílicos van redondeados con la regla de W0; las dos filas "sin redondear" son solo referencia. Coste por ventana de 28 días y media de las cuatro, con el reparto en rotura y sobrestock.
@@ -287,8 +295,9 @@ Ahorro = coste de la media móvil − coste del pedido (positivo = ahorra); `Anu
 
 ## Conclusiones
 
-- Intervalo continuo del 80,0 %: sin calibrar la cobertura es 78,8 % y se queda corta; con CQR pasa a 81,1 % (1,1 % de distancia al nominal frente a 1,2 %), sin cambio apreciable de ancho (3,116). El intervalo entero operativo cubre 95,5 % con un ancho de 3,667: se pasa del nominal porque con demanda discreta y muchos ceros el floor/ceil añade cobertura.
-- Intervalo continuo del 95,0 %: sin calibrar la cobertura es 96,2 % y se pasa; con CQR no cambia (cobertura 96,2 % y ancho 4,890): los Q̂ no desplazan los límites. El intervalo entero operativo cubre 98,5 % con un ancho de 5,404: se pasa del nominal porque con demanda discreta y muchos ceros el floor/ceil añade cobertura.
+- Intervalo continuo del 80,0 %: sin calibrar la cobertura es 87,2 % y se pasa; con CQR no cambia (cobertura 87,2 % y ancho 3,116): los Q̂ no desplazan los límites. El intervalo entero operativo cubre 95,4 % con un ancho de 3,657: se pasa del nominal porque con demanda discreta y muchos ceros el floor/ceil añade cobertura.
+- Intervalo continuo del 95,0 %: sin calibrar la cobertura es 96,3 % y se pasa; con CQR no cambia (cobertura 96,3 % y ancho 4,890): los Q̂ no desplazan los límites. El intervalo entero operativo cubre 98,5 % con un ancho de 5,404: se pasa del nominal porque con demanda discreta y muchos ceros el floor/ceil añade cobertura.
+- Masa en 0: el 53,6 % de los reales son 0, así que el límite inferior del intervalo del 80 % es 0 en esas series y todos los ceros quedan dentro: la sobrecobertura de los intervalos viene de la discretización de una demanda con mucha masa en 0 (más marcada en las clases con más ceros), no de una mala calibración.
 - Pinball: `lightgbm_quantile` mejora al baseline empírico en 6 de 7 cuantiles (mejora media 8,1 %): no bate al baseline empírico en todos los cuantiles.
 - Pedido en €: el de menor coste medio es `lightgbm_quantile pedido + CQR` con 44.797 € por ventana.
 - Pedir el cuantil de cada categoría sin calibrar ahorra 19.853 € por ventana (30,7 %) frente a `lightgbm_direct`; ahorra en 4 de 4 ventanas.

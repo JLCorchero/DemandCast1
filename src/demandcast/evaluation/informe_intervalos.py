@@ -255,24 +255,39 @@ def format_offset(value: float) -> str:
     return format_number(value, 3)
 
 
-def tiny_offsets_note(evaluations: Mapping[str, Evaluation]) -> str:
-    """Nota si todos los Q̂ de intervalo de un modelo son prácticamente 0 (|Q̂| < 1e-6)."""
-    notes = []
-    for model, evaluation in evaluations.items():
-        intervals = evaluation.offsets[evaluation.offsets["kind"] == "interval"]
-        largest = float(intervals["q_hat"].abs().max())
-        if largest < 1e-6:
-            notes.append(f"`{model}` (máximo |Q̂| = {format_offset(largest)})")
-    if not notes:
-        return ""
+def zero_mass_text(model_rows: pd.DataFrame, summary: pd.DataFrame) -> str:
+    """Explica la sobrecobertura del intervalo del 80 % por la masa en 0, con las cifras."""
+    row = summary[
+        (summary["model"] == MODEL) & (summary["level"] == 0.80) & (summary["window"] == "Media")
+    ].iloc[0]
+    zeros = float((model_rows["sales"] == 0).mean())
     return (
-        "Los Q̂ de intervalo de " + " y ".join(notes) + " son prácticamente 0: con tanta demanda "
-        "a 0, la puntuación E = max(lo − y, y − hi) vale 0 o casi 0 en muchos días y el "
-        "⌈(n+1)(1−α)⌉-ésimo menor E no se mueve. Un Q̂ ≈ 1e-22 basta, sin embargo, para cubrir "
-        "días con venta 0 cuyo límite inferior es un valor positivo minúsculo (el modelo no da "
-        "exactamente 0), de modo que la ganancia de cobertura con CQR en esos casos es un efecto "
-        "de ese límite, no un ensanchamiento real."
+        f"Masa en 0: el {_percent(zeros)} de los reales evaluados son 0. Si P(y = 0) > 0,10, el "
+        "cuantil 0,10 es 0 y todos los ceros caen dentro del intervalo (lo = 0), por lo que el "
+        f"intervalo del 80 % cubre {_percent(row['coverage_cal'])}, por encima del nominal, y CQR "
+        "no puede estrecharlo sin dejar fuera ceros (Q̂ ≈ 0). La sobrecobertura no es un fallo de "
+        "calibración sino de la discretización de una demanda con mucha masa en 0; cuanto menos "
+        "ceros tiene una clase, más se acerca al nominal:"
     )
+
+
+def zero_mass_table(model_rows: pd.DataFrame) -> str:
+    """Masa en 0 y cobertura del 80 % con CQR por clase de demanda (media de ventanas)."""
+    level = 0.80
+    coverage_by_class = interval_metrics(model_rows, level, ["backtest_window", "demand_class"])
+    coverage_mean = coverage_by_class.groupby("demand_class")["coverage_cal"].mean()
+    zero_share = (
+        model_rows.assign(zero=model_rows["sales"] == 0)
+        .groupby(["backtest_window", "demand_class"])["zero"]
+        .mean()
+        .groupby("demand_class")
+        .mean()
+    )
+    rows = [
+        [name, _percent(zero_share[name]), _percent(coverage_mean[name])]
+        for name in sorted(coverage_mean.index)
+    ]
+    return markdown_table(["Clase", "Reales = 0", "Cobertura del 80 % (con CQR)"], rows)
 
 
 def offsets_table(evaluations: Mapping[str, Evaluation]) -> str:
@@ -374,6 +389,7 @@ def conclusions(
     means: pd.DataFrame,
     savings_mean: pd.DataFrame,
     savings_direct: pd.DataFrame,
+    zero_share: float | None = None,
 ) -> list[str]:
     """Conclusiones generadas a partir de las cifras."""
     lines = []
@@ -415,6 +431,14 @@ def conclusions(
             f"{_percent(row['coverage_op'])} con un ancho de {format_number(row['width_op'], 3)}: "
             "se pasa del nominal porque con demanda discreta y muchos ceros el floor/ceil "
             "añade cobertura."
+        )
+    if zero_share is not None:
+        lines.append(
+            f"- Masa en 0: el {_percent(zero_share)} de los reales son 0, así que el límite "
+            "inferior del intervalo del 80 % es 0 en esas series y todos los ceros quedan "
+            "dentro: la sobrecobertura de los intervalos viene de la discretización de una "
+            "demanda con mucha masa en 0 (más marcada en las clases con más ceros), no de "
+            "una mala calibración."
         )
     wins = int((pinball["improvement"] > 0).sum())
     mean_improvement = pinball["improvement"].mean()
@@ -585,8 +609,6 @@ def build_report(
         "",
         offsets_table(evaluations),
         "",
-        tiny_offsets_note(evaluations),
-        "",
         f"## Cobertura de `{MODEL}` por grupo",
         "",
         "Media de las cuatro ventanas, sin y con CQR.",
@@ -598,6 +620,10 @@ def build_report(
         "Por clase de demanda (`sql/20`):",
         "",
         group_coverage_table(model_rows, "demand_class", "Clase"),
+        "",
+        zero_mass_text(model_rows, summary),
+        "",
+        zero_mass_table(model_rows),
         "",
         "Por semana del horizonte:",
         "",
@@ -613,7 +639,9 @@ def build_report(
         "## Pedido en €",
         "",
         "Regla de redondeo del pedido, elegida con el coste C3 de W0 (previsiones sin calibrar, "
-        "porque W0 no tiene ventana anterior):",
+        "porque W0 no tiene ventana anterior). La regla se elige por modelo, con el W0 de "
+        "cada uno: es una propiedad de las salidas de cada modelo y no usa datos de las "
+        "ventanas evaluadas:",
         "",
         rounding_table(evaluations),
         "",
@@ -644,7 +672,14 @@ def build_report(
         "",
         "## Conclusiones",
         "",
-        *conclusions(summary, pinball_data, means, savings_mean, savings_direct),
+        *conclusions(
+            summary,
+            pinball_data,
+            means,
+            savings_mean,
+            savings_direct,
+            float((model_rows["sales"] == 0).mean()),
+        ),
         "",
         "Las conclusiones dependen de los supuestos de coste C1-C2 y no incluyen contraste "
         "estadístico (bootstrap, tarea 4.4).",
