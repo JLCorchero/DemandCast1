@@ -55,7 +55,7 @@ FORECASTS = {
 }
 
 
-def make_connection() -> duckdb.DuckDBPyConnection:
+def make_connection(skip: tuple[str, str, str] | None = None) -> duckdb.DuckDBPyConnection:
     actuals = pd.DataFrame(
         [
             {
@@ -71,6 +71,8 @@ def make_connection() -> duckdb.DuckDBPyConnection:
     predictions = []
     for model in MODEL_NAMES:
         for series, _, day, _, _ in ACTUAL_DAYS:
+            if skip == (model, series, day):
+                continue
             window = "W1" if day < "2020-03-01" else "W2"
             predictions.append(
                 {
@@ -249,3 +251,10 @@ def test_missing_predictions_returns_exit_code_1(tmp_path: Path) -> None:
     )
     assert code == 1
     assert not (tmp_path / "coste.md").exists()
+
+
+def test_actual_without_forecast_raises() -> None:
+    """Se quita la previsión de H el 2/feb en W1 para `naive`: falta 1 fila con real."""
+    con = make_connection(skip=("naive", "H", "2020-02-02"))
+    with pytest.raises(ValueError, match="naive W1: 1 filas"):
+        load_evaluated(con)

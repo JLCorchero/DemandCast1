@@ -15,7 +15,11 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from demandcast.evaluation.backtesting import BACKTEST_WINDOWS, resolve_window_dates
+from demandcast.evaluation.backtesting import (
+    BACKTEST_WINDOWS,
+    HORIZON_DAYS,
+    resolve_window_dates,
+)
 from demandcast.evaluation.coste import OVERSTOCK_RATE, STOCKOUT_MARGIN, daily_cost
 from demandcast.evaluation.informe_baselines import markdown_table
 from demandcast.evaluation.informe_modelos import (
@@ -29,7 +33,6 @@ from demandcast.features.cargar_duckdb import DEFAULT_DB_PATH, PROJECT_ROOT
 DEFAULT_REPORT_PATH = PROJECT_ROOT / "docs" / "resultados" / "coste.md"
 REPORT_COMMAND = "uv run python -m demandcast.evaluation.informe_coste"
 RUNNER_COMMAND = "uv run python -m demandcast.evaluation.ejecutar_backtesting"
-HORIZON_DAYS = 28
 DAYS_PER_YEAR = 365
 # Cocientes rotura/sobra de la sensibilidad C4, iguales en todas las categorías.
 SENSITIVITY_RATIOS = (1, 3, 5, 10)
@@ -64,8 +67,35 @@ def format_percent(value: float) -> str:
     return f"{format_number(value, 1)} %"
 
 
+MISSING_FORECASTS_QUERY = f"""
+SELECT m.model, m.backtest_window, count(*) AS missing
+FROM (SELECT DISTINCT model, backtest_window FROM predictions) AS m
+JOIN window_origins AS o ON m.backtest_window = o.backtest_window
+JOIN actuals AS a ON a.date > o.origin AND a.date <= o.origin + INTERVAL {HORIZON_DAYS} DAYS
+LEFT JOIN predictions AS p
+  ON p.model = m.model AND p.backtest_window = m.backtest_window
+ AND p.id = a.id AND p.date = a.date
+WHERE p.id IS NULL
+GROUP BY ALL
+ORDER BY ALL
+"""
+
+
+def check_forecasts_cover_actuals(con: duckdb.DuckDBPyConnection) -> None:
+    """D6 estricto: todo real de la ventana debe tener previsión, por modelo y ventana."""
+    missing = con.sql(MISSING_FORECASTS_QUERY).fetchall()
+    if missing:
+        detail = "; ".join(f"{model} {window}: {count} filas" for model, window, count in missing)
+        raise ValueError(f"Hay ventas reales sin previsión (D6): {detail}.")
+
+
 def load_evaluated(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
-    """Filas evaluadas (D6) con `sell_price` y `cat_id` del día predicho."""
+    """Filas evaluadas (D6) con `sell_price` y `cat_id` del día predicho.
+
+    Falla si algún real de la ventana no tiene previsión: el INNER JOIN lo descartaría
+    en silencio.
+    """
+    check_forecasts_cover_actuals(con)
     return con.sql(EVALUATED_COST_QUERY).df()
 
 
