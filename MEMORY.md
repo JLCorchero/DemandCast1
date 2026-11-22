@@ -45,6 +45,7 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
 | 2.2 | `evaluation.metricas` y `evaluation.fechas` (métricas estrictas). | 737caa3, aca9845 |
 | 2.3 | `models.baselines` con interfaz común y fallback D2. | 181194a |
 | 2.4 | `sql/20` y `evaluation.ejecutar_backtesting` (parquet, resumen D4). | a91b9d8, ef24746 |
+| 2.5 | `evaluation.informe_baselines` y `docs/resultados/baselines.md`. Cierra la fase 2. Primera tarea del flujo Arquitecto/Ejecutor (`docs/tareas/2.5.md`). | e9cc7eb, 06f8872 |
 | 3.1 | `sql/05_features.sql` → `features_daily` (lags ≥ 28, medias y desviación sobre el lag 28, precio, calendario, antigüedad, `store_closed`). | c6e2eba, 2c1ec42 |
 | 3.2 | `models.lightgbm_model.LightGBMForecaster` (lags ≥ 28, Tweedie, reentreno por origen). W1: WAPE 0,761, **no bate** a la media móvil 28 (0,747). | 60bafd9, 4ed74fc |
 | 3.3 | `sql/21_features_origen.sql` + `features.features_origen` (`build_origin_dataset`, `training_origins`): filas (origen, serie, h) con features hasta el origen. W1 + 52 orígenes: 4,5 M filas, 14 s, 721 MB. Reabierta: tests de no-fuga multi-origen y cifras a mano del origen 42 (verificados con mutaciones). | 8f068e2, 94487c2, 2733ffc, c23da92 |
@@ -52,7 +53,6 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
 | 3.5 | `evaluation.registro_mlflow` (MLflow local, un run por modelo) y runner con los 5 modelos (`--models`, `--no-mlflow`, fusión de parquet); `informe_baselines` filtra a los baselines. **Media de las 4 WAPE: `lightgbm_direct` 0,725 · `lightgbm_lag28` 0,743 · media móvil 28 0,748** (el directo gana en W1-W4). | 15ab0b8, d61d9aa, 746b85a, 5a9b046 |
 | 3.6 | `evaluation.informe_modelos` → `docs/resultados/modelos.md` (commiteado): 5 modelos, mejora frente a la media móvil, WAPE por semana, grupos, % de series ganadas, sesgo e importancias (de MLflow, `registro_mlflow.load_feature_importance`). Cierra la fase 3. | 31bad70, 8e267e9, b13d68f |
 | 4.1 | `sql/22_perfil_series.sql` (perfil por serie desde `sales_eda`: nivel, ceros, ε² semanal, tendencia) + `evaluation.analisis_naive_estacional` → `docs/resultados/naive_estacional.md`. El naive estacional gana en el 23 % de las series frente a la media móvil, **por los ceros** (el pronóstico 0 también gana en el 91,5 % de ellas), no por el patrón semanal; ahorra solo el 1,8 % del error. Correcciones de la revisión aplicadas por el Arquitecto. | 720ff51, 9d15c21, 193b7b6 |
-| 2.5 | `evaluation.informe_baselines` y `docs/resultados/baselines.md`. Cierra la fase 2. Primera tarea del flujo Arquitecto/Ejecutor (`docs/tareas/2.5.md`). | e9cc7eb, 06f8872 |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
