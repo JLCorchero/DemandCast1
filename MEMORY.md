@@ -216,6 +216,13 @@ https://github.com/JLCorchero/DemandCast1-diario.git docs/diario`.
   `wape_mean_without_fallback`), filas/tiempos de entrenamiento, `feature_importance.csv`,
   `metrics.csv`, tags `git_commit`/`git_dirty`. El registro va después de guardar los parquet.
   `cryptography<49` fijado en el extra: la 49+ no tiene rueda para Mac Intel.
+- **Reproducción entre equipos (Windows, 2026-11-22)**: baselines idénticos; LightGBM (`seed` +
+  `deterministic`) es determinista en un mismo equipo pero **no entre Mac y Windows**: difiere en
+  el 3.er decimal (p. ej. RMSE de `lightgbm_lag28` 2,188 → 2,189; series ganadas en W2 1661 →
+  1663). WAPE medias sin cambios (0,725 / 0,743 / 0,748). `docs/resultados/*.md` siguen siendo los
+  del Mac; en Windows, la comprobación con `git diff` admite esas diferencias en LightGBM.
+- **Windows**: `uv` en `~/.local/bin` (añadirlo al PATH o reiniciar la terminal); en PowerShell 5.1
+  los logs por stderr salen como `NativeCommandError` sin ser errores.
 - **LightGBM en el Mac Intel** necesita `libomp` de MacPorts (ya instalado). En Windows y Linux
   no hace falta.
 
