@@ -21,7 +21,11 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from demandcast.evaluation.backtesting import resolve_window_dates, split_window
+from demandcast.evaluation.backtesting import (
+    MINIMUM_COLUMNS,
+    resolve_window_dates,
+    split_window,
+)
 from demandcast.evaluation.ejecutar_backtesting import DEFAULT_OUT_DIR
 from demandcast.evaluation.intervalos import (
     INTERVAL_LEVELS,
@@ -42,6 +46,8 @@ from demandcast.models.lightgbm_model import TrainingSummary
 from demandcast.models.quantile_models import EmpiricalQuantileBaseline, LightGBMQuantileForecaster
 
 QUANTILE_PREDICTIONS_FILE = "quantile_predictions.parquet"
+# Columnas del split: las mínimas más el precio, que necesita el coste (regla de redondeo).
+QUANTILE_SPLIT_COLUMNS = (*MINIMUM_COLUMNS, "sell_price")
 QUANTILE_COLUMNS = ["model", "backtest_window", "id", "date", "quantile", "value", "is_fallback"]
 
 
@@ -56,7 +62,7 @@ def run_quantiles(
     seconds: dict[str, dict[str, float]] = {}
     for window in WINDOWS_WITH_CALIBRATION:
         origin = pd.Timestamp(resolve_window_dates(con, window).origin)
-        history, actuals = split_window(con, window)
+        history, actuals = split_window(con, window, columns=QUANTILE_SPLIT_COLUMNS)
         ids = actuals["id"].unique()
         actual_frames.append(actuals.assign(backtest_window=window.name))
         for model in models:
