@@ -105,10 +105,10 @@ def build_rows(sales_after_day: int | None = None, value: int = 999) -> list[dic
 
 
 def build_connection(rows: list[dict]) -> duckdb.DuckDBPyConnection:
-    """Base en memoria con sales_daily y features_daily (la real, de sql/05)."""
+    """Base en memoria con sales_daily y features_daily (la real, de sql/06)."""
     con = duckdb.connect()
     create_sales_daily(con, rows)
-    con.execute((DEFAULT_SQL_DIR / "05_features.sql").read_text(encoding="utf-8"))
+    con.execute((DEFAULT_SQL_DIR / "06_features.sql").read_text(encoding="utf-8"))
     return con
 
 

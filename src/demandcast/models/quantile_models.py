@@ -14,7 +14,7 @@ Una fila por (id, día de origen+1 .. origen+horizon, cuantil).
   por cuantil sobre él.
 - `EmpiricalQuantileBaseline`: cuantil empírico (método `"higher"`) de los últimos 56 días con
   real de cada serie antes del origen, igual para todo el horizonte. Los días de tienda cerrada
-  (ventas totales 0 en la historia, como en `sql/05`, D3) y los días sin real no cuentan. Una serie
+  (ventas totales 0 en la historia, como en `sql/06`, D3) y los días sin real no cuentan. Una serie
   sin ningún día con real se prevé 0 y queda marcada como fallback.
 """
 

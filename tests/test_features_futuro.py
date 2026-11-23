@@ -1,5 +1,5 @@
-"""Pruebas de las features del futuro (tarea 5.1): future_days/future_features (sql/05),
-build_future_dataset (sql/21 con la vista target_days) y la ausencia de fugas temporales.
+"""Pruebas de las features del futuro (tarea 5.1): future_days y future_features (sql/05 y
+sql/06), build_future_dataset (sql/21 con la vista target_days) y la ausencia de fugas temporales.
 
 Mini-dataset de `mini_dataset.py`: ventas hasta d_1941 (2016-05-22), calendario y precios hasta
 d_1969. Cifras a mano (d_1942 = 2016-05-23 lunes; d_1941 = domingo):

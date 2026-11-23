@@ -9,7 +9,7 @@ Cómo funciona:
 - Un modelo global (todas las series juntas) que se REENTRENA en cada predict con las filas de
   features_daily anteriores o iguales al origen. Así cada origen solo ve su pasado.
 - Predice los 28 días del horizonte de una vez, sin recursión: todas las features de ventas son
-  lags >= 28 días (sql/05_features.sql), así que existen en el origen. Las covariables del día
+  lags >= 28 días (sql/06_features.sql), así que existen en el origen. Las covariables del día
   predicho (precio, calendario, eventos, SNAP) se conocen de antemano.
 - `history` solo se usa para validar la no-fuga (como los baselines): el modelo lee sus features de
   la base, porque la historia del split no las trae.

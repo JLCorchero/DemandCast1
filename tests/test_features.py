@@ -1,4 +1,4 @@
-"""Pruebas de la tabla features_daily (sql/05_features.sql) con series sintéticas.
+"""Pruebas de la tabla features_daily (sql/06_features.sql) con series sintéticas.
 
 Cada test construye una sales_daily mínima a mano y aplica el SQL real sobre ella. Las series
 están pensadas para calcular las cifras con lápiz y papel:
@@ -121,7 +121,7 @@ def create_sales_daily(con: duckdb.DuckDBPyConnection, rows: list[dict]) -> None
         """
     )
     con.unregister("sales_frame")
-    # sql/05 reparte sales_daily + future_days; sin días futuros, future_days va vacía.
+    # sql/06 reparte sales_daily + future_days; sin días futuros, future_days va vacía.
     con.execute(
         """
         CREATE OR REPLACE TABLE future_days AS
@@ -134,10 +134,10 @@ def create_sales_daily(con: duckdb.DuckDBPyConnection, rows: list[dict]) -> None
 
 
 def build_features(rows: list[dict]) -> pd.DataFrame:
-    """Aplica sql/05_features.sql sobre las filas dadas y devuelve features_daily."""
+    """Aplica sql/06_features.sql sobre las filas dadas y devuelve features_daily."""
     with duckdb.connect() as con:
         create_sales_daily(con, rows)
-        con.execute((DEFAULT_SQL_DIR / "05_features.sql").read_text(encoding="utf-8"))
+        con.execute((DEFAULT_SQL_DIR / "06_features.sql").read_text(encoding="utf-8"))
         return con.sql("SELECT * FROM features_daily ORDER BY id, date").df()
 
 
@@ -327,7 +327,7 @@ def test_one_row_per_series_and_day_with_the_same_rows_as_sales_daily(
 def test_pipeline_builds_features_daily_after_sales_daily(tmp_path: Path) -> None:
     """features_daily forma parte del pipeline de carga y, sobre el mini-dataset, tiene una fila
     por cada fila de sales_daily."""
-    assert PIPELINE_QUERIES[-1] == "05_features.sql"
+    assert PIPELINE_QUERIES[-1] == "06_features.sql"
 
     with duckdb.connect() as con:
         run_pipeline(con, write_mini_dataset(tmp_path))

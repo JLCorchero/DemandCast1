@@ -1,4 +1,4 @@
--- 05. Tabla de features del modelo: una fila por serie y día, con el objetivo (sales) y las
+-- 06. Tabla de features del modelo: una fila por serie y día, con el objetivo (sales) y las
 -- features, calculadas sobre TODO el periodo de sales_daily. No depende del origen de ninguna
 -- ventana de backtesting, porque ninguna feature de ventas mira a menos de 28 días (ver abajo).
 --
@@ -34,7 +34,8 @@
 --
 -- Días futuros (tarea 5.1): las covariables (calendario, precio, price_change_pct,
 -- price_rel_max, days_since_launch) se calculan sobre sales_daily + future_days (el esqueleto de
--- 05_dias_futuros.sql, sin ventas) con UNA sola definición de cada fórmula. Después se reparte:
+-- 05_dias_futuros.sql, que se ejecuta justo antes; sin ventas) con UNA sola definición de cada
+-- fórmula. Después se reparte:
 --   features_daily   solo los días de sales_daily: idéntica a la de antes de la 5.1 (las covariables
 --                    de un día solo miran hacia atrás y las ventanas de ventas se calculan solo
 --                    sobre los días observados).
@@ -83,6 +84,7 @@ base AS (
         s.d,
         s.sales,
         s.is_observed,
+        -- Futuro: store_days no conoce esos días; no hay 25/12 en d_1942-d_1969 -> FALSE.
         COALESCE(t.store_closed, FALSE) AS store_closed,
         s.wday,
         s.month,
@@ -98,9 +100,7 @@ base AS (
         s.sell_price / MAX(s.sell_price) OVER (
             PARTITION BY s.id ORDER BY s.date ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
         ) AS price_rel_max,
-        DATE_DIFF('day', MIN(s.date) OVER (PARTITION BY s.id), s.date) AS days_since_launch,
-        -- Ventas que cuentan para lags y medias: NULL en los días de tienda cerrada.
-        CASE WHEN t.store_closed THEN NULL ELSE s.sales END AS open_sales
+        DATE_DIFF('day', MIN(s.date) OVER (PARTITION BY s.id), s.date) AS days_since_launch
     FROM all_days AS s
     LEFT JOIN store_days AS t
         ON s.date = t.date
@@ -112,6 +112,10 @@ SELECT * FROM base;
 
 -- Reparto. Las ventanas de ventas (lags, medias) se calculan solo sobre los días observados
 -- (el WHERE va antes de la ventana): así features_daily sale idéntica, bit a bit, a la de antes.
+-- La base se vuelve a armar desde sales_daily + store_days (en vez de leer covariates_all con
+-- WHERE is_observed) a propósito: STDDEV_SAMP depende del orden en que recibe las filas y, con la
+-- otra forma, rstd_28_lag28 cambia en ~1e-14 en 1,2 M de filas (comprobado en la revisión de la
+-- 5.1). Solo se repite la detección de tienda cerrada; las covariables salen de covariates_all.
 CREATE OR REPLACE TABLE features_daily AS
 WITH store_days AS (
     SELECT date, SUM(sales) = 0 AS store_closed

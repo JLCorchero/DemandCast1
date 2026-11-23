@@ -1,4 +1,4 @@
-"""Pruebas del modelo LightGBM directo con una features_daily sintética (construida con sql/05).
+"""Pruebas del modelo LightGBM directo con una features_daily sintética (construida con sql/06).
 
 Reutiliza las series de test_lightgbm_model (día 1 = 2011-01-29, 300 días, origen en el día 270;
 S1..S4 estables, F27/F28 en el umbral del fallback, L lanzada dentro del horizonte) y añade un
@@ -319,7 +319,7 @@ def test_direct_picks_up_a_recent_level_shift_better_than_lag28_in_week_one() ->
     rows = level_shift_rows()
     connection = duckdb.connect()
     create_sales_daily(connection, rows)
-    connection.execute((DEFAULT_SQL_DIR / "05_features.sql").read_text(encoding="utf-8"))
+    connection.execute((DEFAULT_SQL_DIR / "06_features.sql").read_text(encoding="utf-8"))
     ids = [f"T{i}" for i in range(N_SHIFT_SERIES)]
     history = history_of(rows)
     week_one = actuals_of(rows, ids)
