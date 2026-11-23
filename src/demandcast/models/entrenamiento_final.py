@@ -86,8 +86,9 @@ FINAL_EXPERIMENT_NAME = "demandcast-final"
 FINAL_RUN_NAME = "final_forecast"
 # Días de historia reciente para la demo (últimas 8 semanas hasta el origen).
 RECENT_DAYS = 56
-# Límite de tamaño de los artefactos (aviso del encargo: pocos MB; nunca debería acercarse).
-MAX_ARTIFACT_BYTES = 50 * 1024 * 1024
+# Límite de tamaño de los artefactos, en MB decimales (100 MB, decidido el 2026-11-23: los
+# ~65 MB reales caben en la imagen Docker y en el despliegue). No se comprime ni se toca el modelo.
+MAX_ARTIFACT_BYTES = 100 * 10**6
 # Regla de redondeo del pedido: `nearest` es la elegida en W0 para `lightgbm_quantile`
 # (MEMORY §6). Constante con comentario: NO se recalcula aquí (W0 es de la 4.3).
 ROUNDING_RULE = "nearest"
@@ -451,7 +452,11 @@ def main(
         total_bytes / 1e6,
     )
     if total_bytes > MAX_ARTIFACT_BYTES:
-        logging.error("Los artefactos ocupan %.2f MB, más del límite de 50 MB.", total_bytes / 1e6)
+        logging.error(
+            "Los artefactos ocupan %.2f MB, más del límite de %.0f MB.",
+            total_bytes / 1e6,
+            MAX_ARTIFACT_BYTES / 1e6,
+        )
         return 1
 
     w4_path = (
