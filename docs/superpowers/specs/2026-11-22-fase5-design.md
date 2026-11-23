@@ -49,14 +49,17 @@ que la consume. El mensaje de negocio de la fase 4 (pedir el cuantil de coste ó
 - **F3** Demo Streamlit por producto: historia reciente, previsión a 28 días con banda del 80 %,
   pedido recomendado y SHAP del producto; pestaña con los resultados del backtesting (WAPE y €).
   **La demo llama a la API** (dos servicios, reutilizables en Docker/Azure).
-- **F4** La tarea 5.2 (entrenamiento final, ~1 h) se ejecuta en el **PC con Windows**.
+- ~~**F4** La tarea 5.2 (entrenamiento final, ~1 h) se ejecuta en el **PC con Windows**.~~ Cambiada el
+  2026-11-23: se ejecuta en el **Mac** (~25 min con los tiempos reales de MLflow).
+- **F5** (2026-11-23) CQR de la previsión final con los cuantiles de W4 recalculados por el script de
+  la 5.2 (no se lee el parquet de la 4.3).
 
 ## Tareas
 
 | Tarea | Qué deja | Equipo |
 |---|---|---|
 | 5.1 | Features del futuro: covariables (precio, cambio de precio, calendario, eventos, SNAP) de d_1942-d_1969 desde `raw_calendar`/`raw_prices` (ya verificado: M5 los trae para las 3.049 series) y conjunto desde el origen d_1941 con `h` 1-28. | cualquiera |
-| 5.2 | Script de entrenamiento final: `lightgbm_direct` + 7 cuantílicos con origen d_1941; CQR calibrado con W4 (origen anterior, I1); regla de redondeo `nearest` (la elegida en W0); artefactos en disco y run en MLflow. | Windows |
+| 5.2 | Script de entrenamiento final: `lightgbm_direct` + 7 cuantílicos con origen d_1941; CQR calibrado con W4 (origen anterior, I1); regla de redondeo `nearest` (la elegida en W0); artefactos en disco y run en MLflow. | Mac |
 | 5.3 | SHAP: módulo de explicación + `docs/resultados/shap.md` (importancia global, dependencia de las principales). | cualquiera |
 | 5.4 | API FastAPI: `/health`, `/forecast`, explicación por producto; tests con artefactos de juguete. | cualquiera |
 | 5.5 | Demo Streamlit que consume la API. | cualquiera |

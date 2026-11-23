@@ -4,14 +4,14 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-22, tras cerrar el bloque 4.3b (arreglo posterior a la 4.5). **Fase 4 cerrada.** Fase 5
-planificada (diseño en `docs/superpowers/specs/2026-11-22-fase5-design.md`); siguiente: implementar la 5.1 (encargo publicado).
+**Última actualización:** 2026-11-23, tras cerrar el bloque 5.1 (features del futuro). Fase 5 en curso
+(diseño en `docs/superpowers/specs/2026-11-22-fase5-design.md`); siguiente: implementar la 5.2 (encargo publicado).
 
 ---
 
 ## 1. Estado actual
 
-- **Fases 1-4 CERRADAS** (1.1–1.5, 2.1–2.5, 3.1–3.6, 4.1–4.5, 4.3b). Fase 5 planificada (5.1-5.6), sin empezar.
+- **Fases 1-4 CERRADAS** (1.1–1.5, 2.1–2.5, 3.1–3.6, 4.1–4.5, 4.3b). Fase 5 en curso: 5.1 cerrada.
 - `evaluation.informe_comun`: formato, rutas, nombres de modelo (desde los `.name` de las clases),
   `evaluation_connection` (unión previsión + real con D6) y `run_report_main`; lo usan los 6 informes.
 - `data/demandcast.duckdb`: `sales_daily` (todo el periodo) y `sales_eda` (hasta el corte).
@@ -32,7 +32,9 @@ planificada (diseño en `docs/superpowers/specs/2026-11-22-fase5-design.md`); si
   ~24 min en Windows, ~50 en el Mac → `data/interim/backtesting/quantile_predictions.parquet`, brutos; pide `sell_price` en el split) e
   `evaluation.informe_intervalos` → `docs/resultados/intervalos.md` (generado en Windows).
 - `evaluation.bootstrap` + `evaluation.informe_bootstrap` → `docs/resultados/bootstrap.md` (~11 s).
-- ruff check + ruff format --check limpios; pytest en verde: **360 tests** (los `datos_reales`
+- `future_features` (`sql/05_dias_futuros.sql` + `sql/06_features.sql`) y
+  `features_origen.build_future_dataset`: conjunto de la previsión real (origen d_1941, h 1-28).
+- ruff check + ruff format --check limpios; pytest en verde: **375 tests** (los `datos_reales`
   se omiten si no hay base).
 - **Resultados de los baselines** (`docs/resultados/baselines.md`), media de las 4 WAPE:
   media móvil 28 **0,748** · naive estacional 7 0,875 · naive 1,034. La media móvil gana en las
@@ -66,6 +68,7 @@ planificada (diseño en `docs/superpowers/specs/2026-11-22-fase5-design.md`); si
 | 4.4 | `evaluation.bootstrap` + `informe_bootstrap` → `docs/resultados/bootstrap.md` (pareado, series + bloques semanales, 10.000, IC 95 %). **Mejora real**: directo − media móvil Δ WAPE −0,023 [−0,027; −0,019], 2.173 € [1.647; 2.780]; pedido cuantílico − directo 19.854 € [18.646; 21.098]. lag28 − media móvil: WAPE **no concluyente**, € real. | 9f5c6e9, de8cbbe, 8da26bc |
 | 4.5 | Refactor sin cambios de resultados: `evaluation.informe_comun` (formato, rutas, nombres de modelo, unión con D6 en los 6 informes, `main` común), MLflow sin duplicar, ayudantes de tests. Informes idénticos byte a byte (contrastado con worktree previo). Líneas: `src/` +71, `tests/` +364 (la estimación de −470 del Arquitecto era errónea). Cierra la fase 4. | a8a04b0, b0db149, bffc78c |
 | 4.3b | Arreglo: `ejecutar_cuantiles` pide `sell_price` en el split (`QUANTILE_SPLIT_COLUMNS`); fallaba en `run_metrics` desde `edb4f1c`. `tests/test_ejecutar_cuantiles.py` (4 tests: `run_quantiles` → `run_metrics` → `main` con MLflow). Ejecución real en el Mac: 50 min, parquet idéntico al previo, runs de MLflow registrados. Ejecutor: Claude Sonnet 5.5 (subagente). | cdc6dd8, 07fde34 |
+| 5.1 | Features del futuro: `sql/05_dias_futuros.sql` (`future_days`, esqueleto) + `sql/06_features.sql` (antes `05_features.sql`; covariables una sola vez sobre historia + futuro → `features_daily` idéntica y `future_features`, 85.372 filas) + `sql/21` con vista `target_days` + `build_future_dataset`. Ejecutor: Claude Sonnet 5.5 (subagente; el intento de OpenCode se descartó). Correcciones menores del Arquitecto. | 815ba85, 2f51302, aa51db4 |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -165,7 +168,12 @@ planificada (diseño en `docs/superpowers/specs/2026-11-22-fase5-design.md`); si
   desglose por producto.
 - **F3**: demo Streamlit por producto (historia, previsión con banda 80 %, pedido, SHAP; pestaña de
   backtesting) que **llama a la API**.
-- **F4**: la 5.2 (entrenamiento final) se ejecuta en el **PC con Windows**.
+- ~~**F4**: la 5.2 se ejecuta en el PC con Windows~~ → **cambiada el 2026-11-23: la 5.2 se ejecuta en
+  el Mac** (tiempos reales de MLflow en el Mac: `lightgbm_direct` ~1,7 min por origen, 7 cuantílicos
+  ~10 min por origen; total estimado ~25 min, no ~1 h).
+- **F5 (2026-11-23)**: la calibración CQR de la previsión final usa los cuantiles de W4 (origen
+  d_1913, el anterior, I1) **recalculados por el propio script de la 5.2**, sin leer el parquet de la
+  4.3: el entrenamiento final es autónomo y reproducible solo con la base.
 - Restricción: las features del futuro no pueden cambiar `sales_daily`/`features_daily` ni ningún
   resultado del backtesting. M5 trae calendario y precios hasta d_1969 para las 3.049 series
   (verificado: semana Walmart 11621).
@@ -186,7 +194,7 @@ planificada (diseño en `docs/superpowers/specs/2026-11-22-fase5-design.md`); si
 uv sync --all-extras                                         # .venv con Python 3.12
 uv run kaggle auth login                                     # OAuth de Kaggle (una vez por equipo)
 uv run python data/descargar_m5.py                           # descarga y filtra
-uv run python -m demandcast.features.cargar_duckdb           # construye la base con features (~35 s; 449 MB)
+uv run python -m demandcast.features.cargar_duckdb           # construye la base con features y future_features (~35 s; 471 MB)
 uv run python -m demandcast.features.consultas_analisis      # 10 consultas de análisis
 uv run python -m demandcast.evaluation.ejecutar_backtesting  # 5 modelos × 4 ventanas + MLflow (~14 min)
 #   --models naive lightgbm_direct ...  relanza solo esos (fusiona los parquet) · --no-mlflow
@@ -246,7 +254,7 @@ https://github.com/JLCorchero/DemandCast1-diario.git docs/diario`.
 - **Efecto de la mediana**: con error absoluto, prever 0 en series intermitentes "gana"; redondear la
   media móvil baja su WAPE de 0,748 a 0,727. Tenerlo presente al interpretar mejoras (4.2, cuantiles).
 - `kaggle` es un extra opcional que se importa dentro de `create_kaggle_api()`.
-- **`features_daily`** (`sql/05`, la construye `cargar_duckdb`): misma clave y filas que
+- **`features_daily`** (`sql/06_features.sql`, la construye `cargar_duckdb`): misma clave y filas que
   `sales_daily` (4.788.267). Features: `wday, month, year, day_of_month, week_of_year, snap_ca,
   event_name_1, event_type_1, is_event, sell_price, price_change_pct` (%, vs semana Walmart
   anterior), `price_rel_max, days_since_launch, lag_28/35/42/49/56, rmean_7/28/56_lag28,
@@ -261,6 +269,16 @@ https://github.com/JLCorchero/DemandCast1-diario.git docs/diario`.
   `training_origins(origin, n_origins=52, step_days=7)`: el más reciente es `origin − 28`, así
   ningún objetivo de entrenamiento pasa del origen. `same_wday_last` = previsión del naive
   estacional; `mean_28` en h = 28 = media móvil 28 (verificados).
+- **Futuro (5.1)**: `future_days` (`sql/05_dias_futuros.sql`, serie × día de `raw_calendar` posterior
+  a `MAX(date)` de `sales_daily`) y `future_features` (`sql/06`, mismas covariables que
+  `features_daily` sin lags, `sales` NULL, `store_closed` FALSE): 85.372 filas, d_1942-d_1969.
+  `sql/06` calcula las covariables en la tabla temporal `covariates_all` (historia + futuro) y
+  repite a propósito la detección de tienda cerrada en `features_daily` (leer de `covariates_all`
+  cambia `rstd_28_lag28` en ~1e-14). `sql/21` lee los días objetivo de la vista temporal
+  `target_days` (la registra el llamador). `build_future_dataset(con, ids=None)`: origen = último
+  día de `sales_daily` (2016-05-22), h 1-28, mismas columnas y dtypes que `build_origin_dataset`,
+  `sales` NaN. Las categóricas (`event_name_1`...) llevan las categorías de cada llamada:
+  `lightgbm_direct._feature_matrix` las alinea con las del entrenamiento (hay que hacerlo siempre).
 - **Tests de no-fuga**: deben construir **varios orígenes a la vez** (como el entrenamiento); con uno
   solo, el filtro `date <= MAX(origen)` de `sql/21` oculta el futuro y el test no puede fallar. En la
   revisión, verificar con mutaciones (meter una fuga en el SQL y ver que algún test falla).
@@ -303,8 +321,8 @@ sobre lo nuevo. Historial de la fase 4:
 5. ~~Revisión de sobreingeniería~~ → hecha en la 4.5 (puntos 1-5; el 6, conclusiones, descartado).
    Pendiente menor: mover `DEFAULT_OUT_DIR` a un módulo de rutas cuando se toquen los runners.
 
-**Fase 5 (siguiente).** Tareas, en orden: **5.1** features del futuro (d_1942-d_1969, sin tocar el
-backtesting) → **5.2** entrenamiento final + artefactos + MLflow (**en Windows**) → **5.3** SHAP e
-informe → **5.4** API FastAPI (`/health`, `POST /forecast`, `GET /explain/{id}`; puede empezar con
-artefactos de juguete) → **5.5** demo Streamlit → **5.6** tests y CI (GitHub Actions). Próxima
-Encargo 5.1 publicado (`docs/tareas/5.1.md`): falta que lo implemente el Ejecutor.
+**Fase 5 (en curso).** Tareas, en orden: ~~5.1 features del futuro~~ (cerrada 2026-11-23) →
+**5.2** entrenamiento final + artefactos + MLflow (**en el Mac**, F4 cambiada; CQR con W4 recalculado,
+F5) → **5.3** SHAP e informe → **5.4** API FastAPI (`/health`, `POST /forecast`, `GET /explain/{id}`;
+puede empezar con artefactos de juguete) → **5.5** demo Streamlit → **5.6** tests y CI (GitHub
+Actions). Encargo 5.2 publicado (`docs/tareas/5.2.md`) para OpenCode.
