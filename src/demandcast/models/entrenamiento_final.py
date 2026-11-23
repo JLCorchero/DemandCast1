@@ -27,7 +27,6 @@ from pathlib import Path
 
 import duckdb
 import lightgbm as lgb
-import numpy as np
 import pandas as pd
 
 from demandcast.evaluation.backtesting import (
@@ -65,6 +64,7 @@ from demandcast.models.inferencia import (
     REFERENCE_FORECAST_FILE,
     ForecastArtifacts,
     load_artifacts,
+    order_quantile_column,
     predict_from_artifacts,
     quantile_filename,
 )
@@ -207,10 +207,7 @@ def run_entrenamiento(
         INTERVAL_LEVEL,
         origin,
     )
-    order_cont = np.empty(len(calibration), dtype=float)
-    for category, tau in tau_by_category.items():
-        mask = calibration["cat_id"].to_numpy() == category
-        order_cont[mask] = calibration[tau].to_numpy()[mask]
+    order_cont = order_quantile_column(calibration, calibration["cat_id"], tau_by_category)
     order_q = order_offsets(
         calibration.assign(order=order_cont)[["cat_id", "date", "order", "sales"]],
         tau_by_category,
@@ -226,7 +223,10 @@ def run_entrenamiento(
     final_model = LightGBMQuantileForecaster(
         con, n_training_origins=n_training_origins, num_boost_round=num_boost_round
     )
-    final_boosters, _final_categories = final_model.fit(origin, quantiles)
+    final_boosters, final_categories = final_model.fit(origin, quantiles)
+    # Media y cuantiles se guardan con UNA sola lista de categorías: deben coincidir.
+    if any(not categories[c].equals(final_categories[c]) for c in CATEGORICAL_COLUMNS):
+        raise ValueError("La media y los cuantiles finales no comparten las categorías.")
     timings["quantile_final_train"] = time.perf_counter() - started
 
     # 4. Conjunto del futuro y previsión (media + cuantiles + posproceso), en memoria.

@@ -118,6 +118,25 @@ def load_artifacts(directory: str | Path) -> ForecastArtifacts:
     )
 
 
+def order_quantile_column(
+    ordered: pd.DataFrame, cat_id: pd.Series, tau_by_category: Mapping[str, float]
+) -> np.ndarray:
+    """Pedido continuo por fila: el cuantil τ_c de la categoría de cada fila (I4).
+
+    `ordered`: tabla ancha con una columna por cuantil, alineada con `cat_id` por filas. Una
+    categoría sin τ_c → `ValueError` (nunca se dejan filas sin valor).
+    """
+    categories = cat_id.to_numpy()
+    unknown = sorted(set(categories) - set(tau_by_category))
+    if unknown:
+        raise ValueError(f"Categorías sin cuantil de pedido τ_c: {unknown}.")
+    order_cont = np.full(len(categories), np.nan)
+    for category, tau in tau_by_category.items():
+        mask = categories == category
+        order_cont[mask] = ordered[tau].to_numpy()[mask]
+    return order_cont
+
+
 def apply_quantile_postprocess(
     ordered: pd.DataFrame,
     cat_id: pd.Series,
@@ -141,10 +160,7 @@ def apply_quantile_postprocess(
     )
     calibrated, _ = apply_interval_offsets(interval_target, interval_offsets)
 
-    order_cont = np.empty(len(cat_id), dtype=float)
-    for category, tau in tau_by_category.items():
-        mask = cat_id.to_numpy() == category
-        order_cont[mask] = ordered[tau].to_numpy()[mask]
+    order_cont = order_quantile_column(ordered, cat_id, tau_by_category)
     order_target = pd.DataFrame({"cat_id": cat_id.to_numpy(), "order": order_cont})
     order_cal = apply_order_offsets(order_target, order_offsets)
     order_qty = round_order(order_cal, rounding_rule).astype("int64")

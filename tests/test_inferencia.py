@@ -6,6 +6,7 @@ usa para pasar de cuantiles reordenados a intervalo 80 % y pedido.
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from demandcast.evaluation.intervalos import (
     apply_interval_offsets,
@@ -16,7 +17,7 @@ from demandcast.evaluation.intervalos import (
     order_offsets,
     order_quantiles,
 )
-from demandcast.models.inferencia import apply_quantile_postprocess
+from demandcast.models.inferencia import apply_quantile_postprocess, order_quantile_column
 
 ORIGIN = pd.Timestamp("2020-03-01")
 EARLY = pd.Timestamp("2020-02-20")
@@ -107,3 +108,13 @@ def test_apply_offsets_equals_calibrate_functions() -> None:
 
     assert offsets == calibrated_offsets == {"FOODS": 3.0, "HOBBIES": -2.0}
     np.testing.assert_array_equal(applied, calibrated)
+
+
+def test_order_quantile_column_by_category_and_unknown() -> None:
+    """Cada fila toma el τ_c de su categoría; una categoría sin τ_c → ValueError."""
+    ordered = pd.DataFrame({0.5: [1.0, 2.0, 3.0], 0.9: [10.0, 20.0, 30.0]})
+    cat_id = pd.Series(["A", "B", "A"])
+    result = order_quantile_column(ordered, cat_id, {"A": 0.9, "B": 0.5})
+    np.testing.assert_array_equal(result, [10.0, 2.0, 30.0])
+    with pytest.raises(ValueError, match="τ_c"):
+        order_quantile_column(ordered, pd.Series(["A", "C", "A"]), {"A": 0.9, "B": 0.5})
