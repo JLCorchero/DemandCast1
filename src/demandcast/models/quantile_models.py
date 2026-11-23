@@ -115,6 +115,48 @@ class LightGBMQuantileForecaster:
         """Mismo conjunto que lightgbm_direct (orígenes con o + 28 <= origen, sin cerrados)."""
         return self._direct._training_dataset(origin)
 
+    def fit(
+        self, origin: pd.Timestamp, quantiles: Sequence[float]
+    ) -> tuple[dict[float, lgb.Booster], dict[str, pd.Index]]:
+        """Entrena un booster por cuantil sobre el conjunto del origen y guarda el resumen.
+
+        Devuelve ({cuantil: booster}, categorías de las features categóricas). El conjunto de
+        entrenamiento se construye UNA vez por origen y cada booster se entrena con alpha = τ.
+        """
+        quantiles = [float(q) for q in quantiles]
+        if not quantiles:
+            raise ValueError("No hay cuantiles que entrenar.")
+        started = time.perf_counter()
+        training = self._training_dataset(origin)
+        if training.empty:
+            raise ValueError(f"No hay filas de entrenamiento hasta el origen {origin.date()}.")
+        target = training["sales"].to_numpy(dtype="float32")
+        features, categories = _feature_matrix(training, None)
+        n_rows = len(training)
+        del training
+        loaded = time.perf_counter()
+
+        dataset = lgb.Dataset(features, label=target, categorical_feature=list(CATEGORICAL_COLUMNS))
+        boosters: dict[float, lgb.Booster] = {}
+        self.booster_seconds = {}
+        for quantile in quantiles:
+            fit_started = time.perf_counter()
+            boosters[quantile] = lgb.train(
+                {**self.params, "alpha": quantile}, dataset, num_boost_round=self.num_boost_round
+            )
+            self.booster_seconds[quantile] = time.perf_counter() - fit_started
+        finished = time.perf_counter()
+
+        self.last_training = TrainingSummary(
+            params={**self.params, "quantiles": ",".join(str(q) for q in quantiles)},
+            num_boost_round=self.num_boost_round,
+            n_rows=n_rows,
+            load_seconds=loaded - started,
+            train_seconds=finished - loaded,
+            feature_importance={},
+        )
+        return boosters, categories
+
     def predict_quantiles(
         self,
         history: pd.DataFrame,
@@ -129,31 +171,16 @@ class LightGBMQuantileForecaster:
         _check_inputs(history, origin_ts, horizon, quantiles)
         id_list = list(dict.fromkeys(ids))
 
+        boosters, categories = self.fit(origin_ts, quantiles)
         grid = _prediction_grid(id_list, origin_ts, horizon)
-        started = time.perf_counter()
-        training = self._training_dataset(origin_ts)  # una sola vez por origen
-        if training.empty:
-            raise ValueError(f"No hay filas de entrenamiento hasta el origen {origin_ts.date()}.")
-        target = training["sales"].to_numpy(dtype="float32")
-        features, categories = _feature_matrix(training, None)
-        n_rows = len(training)
-        del training
-        loaded = time.perf_counter()
-
         rows = build_origin_dataset(self.con, [origin_ts], id_list)
         rows = rows[rows["h"] <= horizon]
         rows = normalize_dates(rows.reset_index(drop=True))
         prediction_features = _feature_matrix(rows, categories)[0] if len(rows) else None
 
-        dataset = lgb.Dataset(features, label=target, categorical_feature=list(CATEGORICAL_COLUMNS))
         values: dict[float, np.ndarray] = {}
-        self.booster_seconds = {}
         for quantile in quantiles:
-            fit_started = time.perf_counter()
-            booster = lgb.train(
-                {**self.params, "alpha": quantile}, dataset, num_boost_round=self.num_boost_round
-            )
-            self.booster_seconds[quantile] = time.perf_counter() - fit_started
+            booster = boosters[quantile]
             if prediction_features is None:  # _fill_pre_launch informa de la rejilla sin filas
                 rows["forecast"] = pd.Series(dtype="float64")
             else:
@@ -162,18 +189,9 @@ class LightGBMQuantileForecaster:
             if filled["forecast"].isna().any():
                 raise ValueError("El modelo produjo cuantiles NaN.")
             values[quantile] = filled["forecast"].to_numpy()
-        finished = time.perf_counter()
 
         history_days = rows.groupby("id")["history_days"].min()
         fallback = (grid["id"].map(history_days).fillna(0) < LOOKBACK_DAYS).to_numpy(dtype=bool)
-        self.last_training = TrainingSummary(
-            params={**self.params, "quantiles": ",".join(str(q) for q in quantiles)},
-            num_boost_round=self.num_boost_round,
-            n_rows=n_rows,
-            load_seconds=loaded - started,
-            train_seconds=finished - loaded,
-            feature_importance={},
-        )
         return _long_output(grid, values, fallback)
 
 

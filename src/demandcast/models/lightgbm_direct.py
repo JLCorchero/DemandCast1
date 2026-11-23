@@ -122,8 +122,12 @@ class LightGBMDirectForecaster:
         dataset = build_origin_dataset(self.con, origins)
         return dataset[~dataset["store_closed"] & dataset["sales"].notna()]
 
-    def _fit(self, origin: pd.Timestamp) -> tuple[lgb.Booster, dict[str, pd.Index]]:
-        """Entrena con el pasado del origen y guarda el resumen en last_training."""
+    def fit(self, origin: pd.Timestamp) -> tuple[lgb.Booster, dict[str, pd.Index]]:
+        """Entrena con el pasado del origen y guarda el resumen en last_training.
+
+        Devuelve (booster, categorías de las features categóricas) para que el llamador pueda
+        predecir alineando las categóricas del objetivo con `_feature_matrix` (aviso de la 5.1).
+        """
         started = time.perf_counter()
         rows = self._training_dataset(origin)
         if rows.empty:
@@ -175,7 +179,7 @@ class LightGBMDirectForecaster:
             )
         id_list = list(dict.fromkeys(ids))
 
-        booster, categories = self._fit(origin_ts)
+        booster, categories = self.fit(origin_ts)
         grid = _prediction_grid(id_list, origin_ts, horizon)
         rows = build_origin_dataset(self.con, [origin_ts], id_list)
         rows = rows[rows["h"] <= horizon]

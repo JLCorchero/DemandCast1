@@ -153,22 +153,30 @@ def _require_categories(target: pd.DataFrame, offsets: Mapping[str, float]) -> N
         raise ValueError(f"Categorías sin calibración: {unknown}.")
 
 
-def calibrate_interval(
-    calibration: pd.DataFrame, target: pd.DataFrame, level: float, origin: pd.Timestamp
-) -> tuple[pd.DataFrame, dict[str, float], int]:
-    """CQR de un intervalo, por categoría.
+def interval_offsets(
+    calibration: pd.DataFrame, level: float, origin: pd.Timestamp
+) -> dict[str, float]:
+    """Q̂ del intervalo por categoría: errores E = max(lo − y, y − hi) y conformal de nivel.
 
-    `calibration`: [cat_id, date, lo, hi, sales] (previsiones continuas de la ventana anterior
-    y sus reales). `target`: [cat_id, lo, hi]. Devuelve (target con lo/hi
-    calibrados, Q̂ por categoría, nº de intervalos con lo > hi que hubo que corregir).
+    `calibration`: [cat_id, date, lo, hi, sales]. Comprueba la no-fuga contra `origin`.
     """
     check_calibration_dates(calibration, origin)
     scores = np.maximum(
         calibration["lo"] - calibration["sales"], calibration["sales"] - calibration["hi"]
     )
-    offsets = _offsets_by_category(
+    return _offsets_by_category(
         scores, calibration["cat_id"], dict.fromkeys(calibration["cat_id"].unique(), level)
     )
+
+
+def apply_interval_offsets(
+    target: pd.DataFrame, offsets: Mapping[str, float]
+) -> tuple[pd.DataFrame, int]:
+    """Aplica los Q̂ guardados a `target`: [lo − Q̂, hi + Q̂] recortado a ≥ 0 y corregido.
+
+    `target`: [cat_id, lo, hi]. Si tras recortar queda lo > hi, ambos pasan a (lo + hi) / 2
+    (sin redondear). Devuelve (target con lo/hi calibrados, nº de intervalos corregidos).
+    """
     _require_categories(target, offsets)
     shift = target["cat_id"].map(offsets)
     lower = np.clip(target["lo"] - shift, 0.0, None)
@@ -178,7 +186,44 @@ def calibrate_interval(
     result = target.copy()
     result["lo"] = np.where(inverted, middle, lower)
     result["hi"] = np.where(inverted, middle, upper)
-    return result, offsets, int(inverted.sum())
+    return result, int(inverted.sum())
+
+
+def calibrate_interval(
+    calibration: pd.DataFrame, target: pd.DataFrame, level: float, origin: pd.Timestamp
+) -> tuple[pd.DataFrame, dict[str, float], int]:
+    """CQR de un intervalo, por categoría.
+
+    `calibration`: [cat_id, date, lo, hi, sales] (previsiones continuas de la ventana anterior
+    y sus reales). `target`: [cat_id, lo, hi]. Devuelve (target con lo/hi
+    calibrados, Q̂ por categoría, nº de intervalos con lo > hi que hubo que corregir).
+    """
+    offsets = interval_offsets(calibration, level, origin)
+    calibrated, inverted = apply_interval_offsets(target, offsets)
+    return calibrated, offsets, inverted
+
+
+def order_offsets(
+    calibration: pd.DataFrame,
+    tau_by_category: Mapping[str, float],
+    origin: pd.Timestamp,
+) -> dict[str, float]:
+    """Q̂ del pedido por categoría: errores E = y − q y conformal de nivel τ_c.
+
+    `calibration`: [cat_id, date, order, sales]. Comprueba la no-fuga contra `origin`.
+    """
+    check_calibration_dates(calibration, origin)
+    scores = calibration["sales"] - calibration["order"]
+    return _offsets_by_category(scores, calibration["cat_id"], tau_by_category)
+
+
+def apply_order_offsets(target: pd.DataFrame, offsets: Mapping[str, float]) -> pd.Series:
+    """Aplica los Q̂ guardados al pedido de `target`: max(order + Q̂, 0), por categoría.
+
+    `target`: [cat_id, order]. Devuelve el pedido calibrado continuo, alineado con `target`.
+    """
+    _require_categories(target, offsets)
+    return np.clip(target["order"] + target["cat_id"].map(offsets), 0.0, None)
 
 
 def calibrate_order(
@@ -192,12 +237,8 @@ def calibrate_order(
     `calibration`: [cat_id, date, order, sales]; `target`: [cat_id, order]. Devuelve el pedido
     calibrado max(q + Q̂, 0) (alineado con `target`) y Q̂ por categoría.
     """
-    check_calibration_dates(calibration, origin)
-    scores = calibration["sales"] - calibration["order"]
-    offsets = _offsets_by_category(scores, calibration["cat_id"], tau_by_category)
-    _require_categories(target, offsets)
-    calibrated = np.clip(target["order"] + target["cat_id"].map(offsets), 0.0, None)
-    return calibrated, offsets
+    offsets = order_offsets(calibration, tau_by_category, origin)
+    return apply_order_offsets(target, offsets), offsets
 
 
 # --- Redondeo del pedido: regla elegida en la ventana de calibración -------------------------
