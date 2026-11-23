@@ -4,6 +4,11 @@
 -- features_origen.build_origin_dataset, que antes registra las tablas temporales:
 --   origins(origin DATE)  : orígenes a construir (la genera training_origins o el llamador).
 --   origin_ids(id VARCHAR): series a incluir; con ids=None se llena con TODAS las series.
+--   target_days           : vista con los días que pueden ser objetivo y sus covariables. El
+--                           backtesting la llena solo con features_daily; la previsión del
+--                           futuro (build_future_dataset) con features_daily hasta el origen +
+--                           future_features (sales NULL). Las features de ventas salen siempre
+--                           de features_daily, con fechas <= origen.
 --
 -- Por qué (decisión aprobada el 2026-11-20): el modelo con lags ≥ 28 no veía las 4 semanas
 -- previas al origen y perdía frente a la media móvil 28. Aquí las features de ventas se
@@ -34,7 +39,7 @@
 --   - Ventanas por FECHA (RANGE con INTERVAL), no por número de filas: un hueco nunca
 --     desplaza una media. Ventanas parciales al inicio de la serie: media de los días
 --     disponibles; NULL solo si no hay ninguno (std_28 necesita >= 2).
---   - Filas: solo (origen, serie, h) cuyo día objetivo existe en features_daily. Una serie
+--   - Filas: solo (origen, serie, h) cuyo día objetivo existe en target_days. Una serie
 --     sin ninguna fila hasta el origen (lanzada después) queda con features de ventas NULL.
 --   - open_sales se limita a date <= MAX(origen): el estado y los anclajes por día de semana
 --     nunca necesitan fechas posteriores al mayor origen.
@@ -120,7 +125,7 @@ targets AS (
         f.price_change_pct,
         f.price_rel_max
     FROM anchors AS a
-    JOIN features_daily AS f
+    JOIN target_days AS f
         ON f.date = a.origin + a.h * INTERVAL 1 DAY
     JOIN origin_ids AS oi
         ON oi.id = f.id

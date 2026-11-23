@@ -10,6 +10,9 @@ el objetivo `sales` del día origin + h, features de ventas que SOLO usan ventas
 (decisión aprobada el 2026-11-20, tras ver que con lags ≥ 28 el modelo perdía frente a la media
 móvil 28) y las covariables conocidas del día objetivo (precio, calendario, eventos, SNAP).
 
+Para el futuro real (origen = último día con ventas), `build_future_dataset(con)` da las mismas
+columnas con `sales` NaN: las covariables de los 28 días siguientes salen de `future_features`.
+
 El conjunto NO depende de ninguna ventana de backtesting: se pide con orígenes explícitos.
 Para entrenar el modelo de un origen O, `training_origins(O)` da orígenes cuyos objetivos
 (O + h, con h <= 28) nunca pasan de O.
@@ -80,6 +83,18 @@ def _as_dates(values: Iterable[date | pd.Timestamp], name: str) -> list[date]:
     return dates
 
 
+def _as_id_list(ids: Iterable[str] | None) -> list[str] | None:
+    """Lista de ids validada (no vacía, sin duplicados) o None para todas las series."""
+    if ids is None:
+        return None
+    id_list = list(ids)
+    if not id_list:
+        raise ValueError("ids está vacío: pásalo como None para incluir todas las series.")
+    if len(set(id_list)) != len(id_list):
+        raise ValueError("ids tiene series duplicadas: doblarían las filas del conjunto.")
+    return id_list
+
+
 def _register_origins(
     con: duckdb.DuckDBPyConnection, origins: list[date], ids: list[str] | None
 ) -> None:
@@ -101,6 +116,15 @@ def _register_origins(
             "CREATE OR REPLACE TEMP TABLE origin_ids AS SELECT UNNEST(?::VARCHAR[]) AS id",
             [ids],
         )
+
+
+# Columnas de un día objetivo (de features_daily o future_features): las que sql/21 lee de la vista
+# target_days. Una sola lista para el backtesting y para el futuro.
+TARGET_COLUMNS = (
+    "id, item_id, dept_id, cat_id, date, sales, store_closed, days_since_launch, wday, month, "
+    "day_of_month, week_of_year, snap_ca, event_name_1, event_type_1, is_event, sell_price, "
+    "price_change_pct, price_rel_max"
+)
 
 
 def _compact(frame: pd.DataFrame) -> pd.DataFrame:
@@ -132,25 +156,60 @@ def build_origin_dataset(
     dtype category, fechas datetime64[ns].
     """
     origin_dates = _as_dates(origins, "origins")
-    id_list = None
-    if ids is not None:
-        id_list = list(ids)
-        if not id_list:
-            raise ValueError("ids está vacío: pásalo como None para incluir todas las series.")
-        if len(set(id_list)) != len(id_list):
-            raise ValueError("ids tiene series duplicadas: doblarían las filas del conjunto.")
+    id_list = _as_id_list(ids)
 
-    tables = {name for (name, *_) in con.sql("SELECT table_name FROM duckdb_tables()").fetchall()}
-    if "features_daily" not in tables:
-        raise ValueError(
-            "No existe la tabla features_daily. Ejecuta antes "
-            "python -m demandcast.features.cargar_duckdb."
-        )
-
+    _check_tables(con, "features_daily")
     _register_origins(con, origin_dates, id_list)
+    con.execute(
+        f"CREATE OR REPLACE TEMP VIEW target_days AS SELECT {TARGET_COLUMNS} FROM features_daily"
+    )
+    return _run_origin_query(con)
+
+
+def _check_tables(con: duckdb.DuckDBPyConnection, *required: str) -> None:
+    """Falla con un mensaje claro si falta alguna tabla del pipeline de carga."""
+    tables = {name for (name, *_) in con.sql("SELECT table_name FROM duckdb_tables()").fetchall()}
+    for table in required:
+        if table not in tables:
+            raise ValueError(
+                f"No existe la tabla {table}. Ejecuta antes "
+                "python -m demandcast.features.cargar_duckdb."
+            )
+
+
+def _run_origin_query(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
+    """Ejecuta sql/21 con origins, origin_ids y target_days ya registradas."""
     started = time.perf_counter()
     frame = con.execute((DEFAULT_SQL_DIR / ORIGIN_QUERY).read_text(encoding="utf-8")).df()
     logging.debug(
         "Conjunto desde el origen: %d filas en %.1f s.", len(frame), time.perf_counter() - started
     )
     return _compact(frame)
+
+
+def build_future_dataset(
+    con: duckdb.DuckDBPyConnection, ids: Iterable[str] | None = None
+) -> pd.DataFrame:
+    """Conjunto del modelo directo para el futuro real: origen = último día con ventas.
+
+    Una fila por (serie, h = 1..28) con las mismas columnas y tipos que build_origin_dataset y
+    `sales` NaN (no hay ventas del futuro). El origen se lee de sales_daily (su último día) y
+    las covariables de los 28 días siguientes de future_features; las features de ventas salen
+    de features_daily con fechas <= origen (la misma sql/21 que el backtesting). Los días de
+    features_daily posteriores al origen, si los hubiera, no se usan como objetivo.
+    """
+    id_list = _as_id_list(ids)
+
+    _check_tables(con, "sales_daily", "features_daily", "future_features")
+    [(origin,)] = con.sql("SELECT MAX(date) FROM sales_daily").fetchall()
+    _register_origins(con, [origin], id_list)
+    # La vista no admite parámetros preparados; el origen sale de la propia base (una fecha).
+    con.execute(
+        f"""
+        CREATE OR REPLACE TEMP VIEW target_days AS
+        SELECT {TARGET_COLUMNS} FROM features_daily WHERE date <= DATE '{origin.isoformat()}'
+        UNION ALL
+        SELECT {TARGET_COLUMNS} FROM future_features
+        """
+    )
+    return _run_origin_query(con)

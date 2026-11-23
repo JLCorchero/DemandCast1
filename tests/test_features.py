@@ -121,6 +121,16 @@ def create_sales_daily(con: duckdb.DuckDBPyConnection, rows: list[dict]) -> None
         """
     )
     con.unregister("sales_frame")
+    # sql/05 reparte sales_daily + future_days; sin días futuros, future_days va vacía.
+    con.execute(
+        """
+        CREATE OR REPLACE TABLE future_days AS
+        SELECT id, item_id, dept_id, cat_id, store_id, date, d, wm_yr_wk, wday, month, year,
+               event_name_1, event_type_1, event_name_2, event_type_2, snap_ca, sell_price
+        FROM sales_daily
+        WHERE FALSE
+        """
+    )
 
 
 def build_features(rows: list[dict]) -> pd.DataFrame:

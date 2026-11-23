@@ -31,12 +31,37 @@
 --     NULL solo si no hay ninguno; la desviación necesita al menos 2 valores.
 --   - price_change_pct compara con la semana Walmart anterior que existe en la serie (no con
 --     wm_yr_wk - 1, que no vale al cambiar de año Walmart: 11152 -> 11201).
+--
+-- Días futuros (tarea 5.1): las covariables (calendario, precio, price_change_pct,
+-- price_rel_max, days_since_launch) se calculan sobre sales_daily + future_days (el esqueleto de
+-- 05_dias_futuros.sql, sin ventas) con UNA sola definición de cada fórmula. Después se reparte:
+--   features_daily   solo los días de sales_daily: idéntica a la de antes de la 5.1 (las covariables
+--                    de un día solo miran hacia atrás y las ventanas de ventas se calculan solo
+--                    sobre los días observados).
+--   future_features  solo los días futuros: las covariables, sales NULL y store_closed = FALSE
+--                    (no hay 25/12 en d_1942-d_1969; store_days no conoce esos días). Sin lags:
+--                    las features de ventas del futuro las calcula sql/21 desde el origen.
 
-CREATE OR REPLACE TABLE features_daily AS
+CREATE OR REPLACE TEMP TABLE covariates_all AS
 WITH store_days AS (
     SELECT date, SUM(sales) = 0 AS store_closed
     FROM sales_daily
     GROUP BY date
+),
+all_days AS (
+    -- Días observados (con ventas) y días futuros (sales NULL), con las mismas columnas.
+    SELECT
+        id, item_id, dept_id, cat_id, date, d, wm_yr_wk, wday, month, year,
+        event_name_1, event_type_1, event_name_2, event_type_2, snap_ca, sell_price, sales,
+        TRUE AS is_observed
+    FROM sales_daily
+    UNION ALL
+    SELECT
+        id, item_id, dept_id, cat_id, date, d, wm_yr_wk, wday, month, year,
+        event_name_1, event_type_1, event_name_2, event_type_2, snap_ca, sell_price,
+        NULL::INTEGER AS sales,
+        FALSE AS is_observed
+    FROM future_days
 ),
 weekly_prices AS (
     -- El precio es constante dentro de una semana Walmart; se compara con la semana anterior.
@@ -45,7 +70,7 @@ weekly_prices AS (
         wm_yr_wk,
         MIN(sell_price) AS sell_price,
         LAG(MIN(sell_price)) OVER (PARTITION BY id ORDER BY wm_yr_wk) AS previous_week_price
-    FROM sales_daily
+    FROM all_days
     GROUP BY id, wm_yr_wk
 ),
 base AS (
@@ -57,7 +82,8 @@ base AS (
         s.date,
         s.d,
         s.sales,
-        t.store_closed,
+        s.is_observed,
+        COALESCE(t.store_closed, FALSE) AS store_closed,
         s.wday,
         s.month,
         s.year,
@@ -69,14 +95,60 @@ base AS (
         (s.event_name_1 IS NOT NULL OR s.event_name_2 IS NOT NULL) AS is_event,
         s.sell_price,
         (s.sell_price / p.previous_week_price - 1) * 100 AS price_change_pct,
+        s.sell_price / MAX(s.sell_price) OVER (
+            PARTITION BY s.id ORDER BY s.date ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+        ) AS price_rel_max,
+        DATE_DIFF('day', MIN(s.date) OVER (PARTITION BY s.id), s.date) AS days_since_launch,
+        -- Ventas que cuentan para lags y medias: NULL en los días de tienda cerrada.
+        CASE WHEN t.store_closed THEN NULL ELSE s.sales END AS open_sales
+    FROM all_days AS s
+    LEFT JOIN store_days AS t
+        ON s.date = t.date
+    JOIN weekly_prices AS p
+        ON s.id = p.id
+        AND s.wm_yr_wk = p.wm_yr_wk
+)
+SELECT * FROM base;
+
+-- Reparto. Las ventanas de ventas (lags, medias) se calculan solo sobre los días observados
+-- (el WHERE va antes de la ventana): así features_daily sale idéntica, bit a bit, a la de antes.
+CREATE OR REPLACE TABLE features_daily AS
+WITH store_days AS (
+    SELECT date, SUM(sales) = 0 AS store_closed
+    FROM sales_daily
+    GROUP BY date
+),
+base AS (
+    SELECT
+        s.id,
+        s.item_id,
+        s.dept_id,
+        s.cat_id,
+        s.date,
+        s.d,
+        s.sales,
+        t.store_closed,
+        c.wday,
+        c.month,
+        c.year,
+        c.day_of_month,
+        c.week_of_year,
+        c.snap_ca,
+        c.event_name_1,
+        c.event_type_1,
+        c.is_event,
+        c.sell_price,
+        c.price_change_pct,
+        c.price_rel_max,
+        c.days_since_launch,
         -- Ventas que cuentan para lags y medias: NULL en los días de tienda cerrada.
         CASE WHEN t.store_closed THEN NULL ELSE s.sales END AS open_sales
     FROM sales_daily AS s
     JOIN store_days AS t
         ON s.date = t.date
-    JOIN weekly_prices AS p
-        ON s.id = p.id
-        AND s.wm_yr_wk = p.wm_yr_wk
+    JOIN covariates_all AS c
+        ON s.id = c.id
+        AND s.date = c.date
 )
 SELECT
     id,
@@ -98,10 +170,8 @@ SELECT
     is_event,
     sell_price,
     price_change_pct,
-    sell_price / MAX(sell_price) OVER (
-        PARTITION BY id ORDER BY date ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-    ) AS price_rel_max,
-    DATE_DIFF('day', MIN(date) OVER (PARTITION BY id), date) AS days_since_launch,
+    price_rel_max,
+    days_since_launch,
     -- Lags: el marco abarca exactamente un día (hace N días); MAX devuelve su valor, o NULL si
     -- ese día no existe o era de tienda cerrada.
     MAX(open_sales) OVER (
@@ -143,3 +213,14 @@ SELECT
     ) AS rstd_28_lag28
 FROM base
 ORDER BY id, date;
+
+CREATE OR REPLACE TABLE future_features AS
+SELECT
+    id, item_id, dept_id, cat_id, date, d, sales, store_closed, wday, month, year,
+    day_of_month, week_of_year, snap_ca, event_name_1, event_type_1, is_event,
+    sell_price, price_change_pct, price_rel_max, days_since_launch
+FROM covariates_all
+WHERE NOT is_observed
+ORDER BY id, date;
+
+DROP TABLE covariates_all;

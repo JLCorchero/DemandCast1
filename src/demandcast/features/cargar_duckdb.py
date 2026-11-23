@@ -19,6 +19,7 @@ PIPELINE_QUERIES = (
     "02_ventas_largo.sql",
     "03_ventas_diarias.sql",
     "04_ventas_eda.sql",
+    "05_dias_futuros.sql",
     "05_features.sql",
 )
 # Último día que se mira al explorar (d_1829). Los 112 días siguientes son las 4 ventanas
