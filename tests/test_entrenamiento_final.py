@@ -12,10 +12,8 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 import pytest
-from mini_dataset import write_mini_dataset
 
 from demandcast.evaluation.intervalos import all_quantiles
-from demandcast.features.cargar_duckdb import run_pipeline
 from demandcast.features.features_origen import build_origin_dataset, training_origins
 from demandcast.models.entrenamiento_final import (
     FINAL_EXPERIMENT_NAME,
@@ -36,35 +34,6 @@ N_SERIES = 3
 N_FUTURE_ROWS = N_SERIES * 28
 FIRST_FUTURE = pd.Timestamp("2016-05-23")
 LAST_FUTURE = pd.Timestamp("2016-06-19")
-
-
-@pytest.fixture(scope="module")
-def mini_db(tmp_path_factory: pytest.TempPathFactory):
-    """Base en archivo con el pipeline sobre el mini-dataset."""
-    root = tmp_path_factory.mktemp("final")
-    raw = root / "raw"
-    raw.mkdir()
-    path = root / "mini.duckdb"
-    connection = duckdb.connect(str(path))
-    run_pipeline(connection, write_mini_dataset(raw))
-    connection.close()
-    return path
-
-
-@pytest.fixture(scope="module")
-def artifacts_dir(mini_db: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Ejecuta el script (sin MLflow) una vez y devuelve la carpeta de artefactos."""
-    out = tmp_path_factory.mktemp("artifacts") / "forecast"
-    code = main(
-        ["--no-mlflow"],
-        db_path=mini_db,
-        out_dir=out,
-        quantile_path=out / "no_existe.parquet",  # omite la comprobación contra el parquet real
-        n_training_origins=2,
-        num_boost_round=20,
-    )
-    assert code == 0
-    return out
 
 
 def test_main_writes_all_artifacts_and_metadata(artifacts_dir: Path) -> None:

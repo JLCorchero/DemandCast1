@@ -39,6 +39,12 @@ experimentos = [
     "cryptography<49",
     "mlflow>=3.18.0",
 ]
+# SHAP y matplotlib solo para el informe (5.3): la función pura de la API usa pred_contrib nativo
+# de LightGBM y no depende de shap (ver models/explicacion.py). matplotlib ya está en `notebooks`.
+explicacion = [
+    "shap>=0.54",
+    "matplotlib>=3.11.2",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
