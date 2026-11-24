@@ -847,11 +847,16 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+api = [
+    { name = "fastapi" },
+    { name = "uvicorn" },
+]
 datos = [
     { name = "kaggle" },
     { name = "six" },
 ]
 dev = [
+    { name = "httpx" },
     { name = "ipykernel" },
     { name = "nbclient" },
     { name = "nbformat" },
@@ -875,6 +880,8 @@ notebooks = [
 requires-dist = [
     { name = "cryptography", marker = "extra == 'experimentos'", specifier = "<49" },
     { name = "duckdb", specifier = ">=1.1" },
+    { name = "fastapi", marker = "extra == 'api'", specifier = ">=0.115" },
+    { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.27" },
     { name = "ipykernel", marker = "extra == 'dev'", specifier = ">=6.29" },
     { name = "jupyter", marker = "extra == 'notebooks'", specifier = ">=1.1.1" },
     { name = "kaggle", marker = "extra == 'datos'", specifier = ">=1.6" },
@@ -889,8 +896,9 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6" },
     { name = "shap", marker = "extra == 'explicacion'", specifier = ">=0.54" },
     { name = "six", marker = "extra == 'datos'" },
+    { name = "uvicorn", marker = "extra == 'api'", specifier = ">=0.30" },
 ]
-provides-extras = ["datos", "dev", "notebooks", "experimentos", "explicacion"]
+provides-extras = ["datos", "dev", "notebooks", "experimentos", "explicacion", "api"]
 
 [[package]]
 name = "docker"
