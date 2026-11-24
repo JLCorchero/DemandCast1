@@ -4,14 +4,15 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-24, tras cerrar el bloque 5.3 (explicación SHAP). Fase 5 en curso
-(diseño en `docs/superpowers/specs/2026-11-22-fase5-design.md`); siguiente: encargo de la 5.4 (API).
+**Última actualización:** 2026-11-24, tras cerrar el bloque 5.4 (API FastAPI). Fase 5 en curso
+(diseño en `docs/superpowers/specs/2026-11-22-fase5-design.md`); siguiente: encargo de la 5.5 (demo
+Streamlit), con las decisiones a consultar listadas en §7.
 
 ---
 
 ## 1. Estado actual
 
-- **Fases 1-4 CERRADAS**; fase 5: 5.1, 5.2 y 5.3 cerradas.
+- **Fases 1-4 CERRADAS**; fase 5: 5.1, 5.2, 5.3 y 5.4 cerradas.
 - Base `data/demandcast.duckdb` (471 MB, fuera de Git): `sales_daily`, `sales_eda` (hasta el corte),
   `features_daily`, `future_features`. Análisis `sql/10-19` + `notebooks/01_exploracion.ipynb`.
 - Código (`src/demandcast/`):
@@ -25,10 +26,12 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
     (`lightgbm_lag28`), `lightgbm_direct` (`lightgbm_direct`), `quantile_models`
     (`LightGBMQuantileForecaster`, `EmpiricalQuantileBaseline`), `inferencia`, `entrenamiento_final`,
     `explicacion` (TreeSHAP nativo, `explain_from_artifacts`).
+  - `api`: `app` (FastAPI, `create_app`, `lifespan`), `esquemas` (Pydantic), `servicio` (resolución de
+    ids, aviso, respuestas). Ver contrato en §6.
   - `features`: `cargar_duckdb`, `consultas_analisis`, `features_origen` (`build_origin_dataset`,
     `training_origins`, `build_future_dataset`).
 - Artefactos de la previsión final en `artifacts/forecast/` (65 MB, fuera de Git; ver §6).
-- ruff limpio; pytest **401 tests** en verde (los `datos_reales` se omiten si no hay base).
+- ruff limpio; pytest **418 tests** en verde (los `datos_reales` se omiten si no hay base).
 
 ## 2. Bloques cerrados
 
@@ -51,6 +54,7 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
 | 5.1 | `sql/05_dias_futuros.sql` + `sql/06_features.sql` → `future_features` (85.372 filas) sin cambiar `features_daily`; `build_future_dataset`. | 815ba85 … aa51db4 |
 | 5.2 | `entrenamiento_final` (media + cuantiles con origen d_1941, CQR con W4 recalculado = 4.3 con diferencia 0) → artefactos de 65 MB; `inferencia` (`load_artifacts`, `predict_from_artifacts`) sin DuckDB; run `final_forecast` en MLflow. Ejecutor: OpenCode (DeepSeek V4 Pro); 2 correcciones menores del Arquitecto. | fbc047f … 6b3fb42 |
 | 5.3 | `explicacion` (TreeSHAP nativo con `pred_contrib`, escala log, aditividad comprobada; `explain_from_artifacts` → `daily` + `summary`) e `informe_shap` (8 secciones, 5 PNG; ventas hasta el origen 58,9 % de \|φ\|, `item_id` 2.ª con 16,4 %). Ejecutor: OpenCode (DeepSeek V4 Pro); 1 ronda de correcciones (columna `h` duplicada → prefijo `phi_`). | 57db62b … 831cd74 |
+| 5.4 | API FastAPI (`/health`, `POST /forecast`, `GET /explain/{id}`) sobre `predict_from_artifacts`/`explain_from_artifacts`; aviso de series sin ventas ≥ 28 días (62 series) sin tocar el pedido; límite de 100 ids. 17 tests. Ejecutor: OpenCode (DeepSeek V4 Pro); aprobado sin correcciones. | 6af3b0e |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -99,6 +103,9 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
   por el propio script (autónomo, solo con la base).
 - Límite de artefactos **100 MB** (2026-11-23; los boosters en texto ocupan ~63 MB, sin comprimir).
 - Las features del futuro no pueden cambiar `sales_daily`/`features_daily` ni el backtesting.
+- **API (2026-11-24)**: series con `days_since_last_sale ≥ 28` en el origen → `warning` informativo;
+  **la previsión y el pedido no cambian** (hallazgo 5.3). Máximo **100 ids** por `/forecast` (422,
+  contados antes de deduplicar).
 
 ## 4. Datos (cifras verificadas)
 
@@ -118,6 +125,7 @@ uv run python -m demandcast.evaluation.ejecutar_cuantiles    # cuantílicos W0-W
 uv run python -m demandcast.evaluation.informe_<baselines|modelos|coste|intervalos|bootstrap>
 uv run python -m demandcast.evaluation.analisis_naive_estacional
 uv run python -m demandcast.models.entrenamiento_final       # artefactos finales + MLflow (~23 min en el Mac; --out-dir, --no-mlflow)
+uv run --extra api uvicorn demandcast.api.app:app            # API (artefactos en DEMANDCAST_ARTIFACTS_DIR, por defecto artifacts/forecast)
 uv run mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db
 uv run ruff check . && uv run ruff format --check . && uv run pytest
 ```
@@ -186,10 +194,21 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
   `predict_from_artifacts`; factor legible `exp(φ)`. Categóricas alineadas con las del entrenamiento
   (`_feature_matrix`). `shap`/`matplotlib` en el extra `explicacion`, solo en `informe_shap`; nunca en
   `models/` ni en la API. ~0,25 s por serie; el informe tarda ~214 s.
-- **Hallazgo 5.3 (para la 5.4, sin tocar el modelo):** series con muchos días sin vender reciben
+- **Hallazgo 5.3 (resuelto en la 5.4 con un aviso):** series con muchos días sin vender reciben
   previsión alta por `item_id` (memoriza el nivel histórico). Ej.: `FOODS_3_524` y `FOODS_3_024`,
-  52 días sin venta (`mean_28` = 0), prevén ~6 ud/día (177 y 161 en 28 días). Probable rotura o
-  descatalogado; el pedido de la 5.4 lo heredaría. Consultar al usuario cómo tratarlo.
+  52 días sin venta (`mean_28` = 0), prevén ~6 ud/día (177 y 161 en 28 días). La API las marca con
+  `warning` (62 series, 1.851 uds de pedido de 246.245) sin cambiar previsión ni pedido.
+- **API (5.4)**, `src/demandcast/api/`, extra `api` (`fastapi`, `uvicorn`; `httpx` en `dev`):
+  `create_app(artifacts_dir=None)` (o `DEMANDCAST_ARTIFACTS_DIR`) carga los artefactos una vez en el
+  `lifespan`; si faltan, `RuntimeError` con la ruta y el comando. `GET /health` → `{status,
+  model_version, origin, horizon, n_series, created_at}`. `POST /forecast` `{ids, include_history=false}`
+  → `{origin, model_version, interval_level, rounding_rule, series: [{id, item_id, cat_id, tau,
+  days_since_last_sale, warning, forecast: [{date, h, mean, lo_80, hi_80, order_qty}]×28,
+  history: [{date, sales}] | null}]}`. `GET /explain/{id}` → `ProductExplanation` en JSON (sin NaN).
+  Ids: completo o `item_id` (1:1), deduplicados en orden; desconocidos → 404 «Series desconocidas:
+  A, B.»; 0 o > 100 ids → 422. Constantes `MAX_IDS_PER_REQUEST`, `STALE_SALES_DAYS` en `servicio`.
+  Importar la API no carga shap/matplotlib/mlflow (test en subproceso). Tiempos reales: arranque
+  0,7 s, una serie ~0,25 s, `/explain` ~0,35 s. `TestClient` avisa de que `httpx` está obsoleto.
 - Pendiente menor: mover `DEFAULT_OUT_DIR` a un módulo de rutas cuando se toquen los runners.
 
 ## 7. Próximos pasos
@@ -199,7 +218,20 @@ el bootstrap, 2.173 €/ventana); **pedir el cuantil τ_c ahorra 19.854 €/vent
 directo. Según SHAP, las ventas hasta el origen explican el 58,9 % de |φ|
 y `item_id` es la 2.ª feature (16,4 %): memoriza el nivel de cada serie (ver hallazgo en §6).
 
-**Fase 5:** ~~5.1~~ → ~~5.2~~ → ~~5.3~~ → **5.4** API
-FastAPI (`/health`, `POST /forecast`, `GET /explain/{id}`, reutiliza `predict_from_artifacts`) →
+**Fase 5:** ~~5.1~~ → ~~5.2~~ → ~~5.3~~ → ~~5.4~~ →
 **5.5** demo Streamlit → **5.6** tests y CI (GitHub Actions). Al final del proyecto, pasada corta de
 sobreingeniería sobre lo nuevo. Fase 6: Docker, despliegue (a decidir), README, vídeo y post.
+
+**Para preparar la 5.5 (demo Streamlit, F3):** la demo llama a la API (dos servicios); por producto,
+historia reciente (`include_history`), previsión 28 días con banda del 80 %, pedido recomendado,
+aviso si lo hay y SHAP del producto (`/explain`); pestaña con resultados del backtesting (WAPE y €).
+Decisiones a consultar al usuario antes del encargo:
+1. Resumen del backtesting para la pestaña: ¿exportar un archivo pequeño versionado (CSV/JSON desde
+   `metrics.parquet` y los informes) o leer cifras de los `.md`? (la demo no debe tocar la base ni
+   los parquet completos).
+2. Gráficos: Plotly (interactivo) o Altair/nativos de Streamlit; cómo mostrar el SHAP (barras del
+   `summary` con factor `exp(φ)` en vez de waterfall de `shap`, para no meter `shap` en la demo).
+3. Selección de producto: buscador por `item_id` + filtro por categoría; ¿lista de ids desde un
+   endpoint nuevo o desde `/forecast` por lotes? (hoy no hay endpoint que liste las series).
+4. URL de la API configurable (`DEMANDCAST_API_URL`) y qué hace la demo si la API no responde.
+5. Extra `demo` (`streamlit`, cliente HTTP) y si la demo admite varios productos a la vez.
