@@ -177,6 +177,10 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
   (`final_forecast`) para no confundir a `informe_modelos`. `cryptography<49` (Mac Intel).
 - **Reproducción Mac/Windows**: LightGBM es determinista en un equipo pero difiere entre equipos en
   el 3.er decimal y unos euros; los `.md` son del Mac salvo `coste.md` (Windows).
+- **Hallazgo 5.3 (para la 5.4, sin tocar el modelo):** series con muchos días sin vender reciben
+  previsión alta por `item_id` (memoriza el nivel histórico). Ej.: `FOODS_3_524` y `FOODS_3_024`,
+  52 días sin venta (`mean_28` = 0), prevén ~6 ud/día (177 y 161 en 28 días). Probable rotura o
+  descatalogado; el pedido de la 5.4 lo heredaría. Consultar al usuario cómo tratarlo.
 - Pendiente menor: mover `DEFAULT_OUT_DIR` a un módulo de rutas cuando se toquen los runners.
 
 ## 7. Próximos pasos
