@@ -99,6 +99,22 @@ def _mean_abs(contrib: pd.DataFrame) -> pd.Series:
     return phi_frame(contrib).abs().mean()
 
 
+def _global_shares(mean_abs: pd.Series) -> pd.Series:
+    """Cuota (fracción) de la media de |φ| de cada feature: suman 1 (100 %)."""
+    return mean_abs / mean_abs.sum()
+
+
+def _family_shares(mean_abs: pd.Series) -> pd.Series:
+    """Cuota (fracción) de la media de |φ| de cada familia: suman 1 (100 %)."""
+    total = float(mean_abs.sum())
+    return pd.Series(
+        {
+            family: float(mean_abs[list(features)].sum() / total)
+            for family, features in FEATURE_FAMILIES.items()
+        }
+    )
+
+
 def _sample_indices(n_rows: int, size: int) -> np.ndarray:
     """Índices de una muestra sin reemplazo, con la semilla fija (y `size` limitado a `n_rows`)."""
     rng = np.random.default_rng(SEED)
@@ -166,17 +182,23 @@ def _global_importance_table(contrib: pd.DataFrame, booster) -> tuple[str, float
     """Sección 3: las 26 features con media de |φ|, % del total, posición y posición por gain."""
     mean_abs = _mean_abs(contrib)
     total = float(mean_abs.sum())
+    shares = _global_shares(mean_abs)
 
     gain = pd.Series(booster.feature_importance("gain"), index=FEATURE_COLUMNS)
     gain_position = gain.rank(ascending=False, method="min").astype(int)
 
     table = (
-        pd.DataFrame({"feature": FEATURE_COLUMNS, "mean_abs": mean_abs.to_numpy()})
+        pd.DataFrame(
+            {
+                "feature": FEATURE_COLUMNS,
+                "mean_abs": mean_abs.to_numpy(),
+                "share": shares.to_numpy(),
+            }
+        )
         .sort_values("mean_abs", ascending=False, kind="stable")
         .reset_index(drop=True)
     )
     table["position"] = table.index + 1
-    table["share"] = table["mean_abs"] / total
     table["gain_position"] = table["feature"].map(gain_position)
 
     rows = [
@@ -196,12 +218,13 @@ def _global_importance_table(contrib: pd.DataFrame, booster) -> tuple[str, float
 
 
 def _families_table(mean_abs: pd.Series) -> tuple[str, float]:
-    """Sección 4: cuota de la media de |φ| de cada familia (las 26 features, una sola vez)."""
+    """Sección 4: cuota de la media de |φ| de cada familia, ordenada por cuota descendente."""
     total = float(mean_abs.sum())
-    rows = []
-    for family, features in FEATURE_FAMILIES.items():
-        share = float(mean_abs[list(features)].sum() / total)
-        rows.append([family, str(len(features)), format_share(share, 1)])
+    shares = _family_shares(mean_abs).sort_values(ascending=False, kind="stable")
+    rows = [
+        [family, str(len(FEATURE_FAMILIES[family])), format_share(share, 1)]
+        for family, share in shares.items()
+    ]
     return markdown_table(["Familia", "Features", "Cuota de la media de |φ|"], rows), total
 
 
@@ -216,13 +239,24 @@ def _category_top_features(contrib: pd.DataFrame, cat_id: pd.Series, category: s
     return markdown_table(["Posición", "Feature", "Media |φ|"], rows)
 
 
+def _format_interval(interval: pd.Interval) -> str:
+    """Intervalo de un quintil en formato español: `(0,286; 0,571]`."""
+    left = format_number(interval.left, 3)
+    right = format_number(interval.right, 3)
+    if interval.closed == "right":
+        return f"({left}; {right}]"
+    if interval.closed == "left":
+        return f"[{left}; {right})"
+    return f"[{left}; {right}]"
+
+
 def _dependence_bins(feature_values: np.ndarray, phi: np.ndarray) -> pd.DataFrame:
     """Sección 6: media de φ por tramo (quintiles, o por valor si hay ≤ 10 valores distintos)."""
     values = pd.Series(feature_values)
     if values.nunique() <= 10:
         frame = pd.DataFrame({"tramo": values.to_numpy(), "phi": phi})
         grouped = frame.groupby("tramo", sort=True)["phi"].agg(["mean", "count"]).reset_index()
-        grouped["tramo"] = grouped["tramo"].astype(str)
+        grouped["tramo"] = grouped["tramo"].map(lambda value: format_number(value, 3))
     else:
         try:
             bins = pd.qcut(values, DEPENDENCE_BINS, duplicates="drop")
@@ -234,7 +268,7 @@ def _dependence_bins(feature_values: np.ndarray, phi: np.ndarray) -> pd.DataFram
             .agg(["mean", "count"])
             .reset_index()
         )
-        grouped["tramo"] = grouped["tramo"].astype(str)
+        grouped["tramo"] = grouped["tramo"].map(_format_interval)
     grouped["factor"] = np.exp(grouped["mean"])
     return grouped.rename(columns={"mean": "mean_phi", "count": "n_rows"})[
         ["tramo", "n_rows", "mean_phi", "factor"]
@@ -260,7 +294,9 @@ def _item_id_section(
     contrib: pd.DataFrame, artifacts, forecast: pd.DataFrame, item_share: float
 ) -> str:
     """Sección 7: hechos con cifras sobre `item_id` (sin conclusiones redactadas)."""
-    item_phi = contrib.groupby("id")["item_id"].mean()
+    item_phi = (
+        phi_frame(contrib).assign(id=contrib["id"].to_numpy()).groupby("id")["item_id"].mean()
+    )
     facts = (
         artifacts.future_rows.groupby("id", sort=False)
         .agg(item_id=("item_id", "first"), mean_28=("mean_28", "first"))

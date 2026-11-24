@@ -18,13 +18,12 @@ Escala y significado (importante para leer los números):
 Formato de `shap_contributions` (y de `ProductExplanation.daily`): una fila por día del futuro, en
 el orden de `rows`, con las columnas:
 
-    id, date, h, base_value, <una columna φ por feature (nombres de DIRECT_FEATURE_COLUMNS)>,
-    raw_score
+    id, date, h, base_value, <una columna `phi_<feature>` por feature>, raw_score
 
-`h` es el horizonte (1..28) y, como `h` también es una feature del modelo, su columna φ lleva el
-mismo nombre `h` dentro del bloque de features (por eso hay dos columnas «h»: la clave-horizonte y
-la φ de `h`). Para acceder a las φ de forma limpia se usa `phi_frame`, que devuelve las 26
-columnas φ con sus nombres, sin las claves.
+Cada feature `f` de `DIRECT_FEATURE_COLUMNS` aporta una columna `phi_f` (p. ej. `phi_h`,
+`phi_mean_28`); así no hay colisiones con la clave `h`. Para acceder a las φ de forma limpia se
+usa `phi_frame`, que devuelve las 26 columnas φ con los nombres limpios de `DIRECT_FEATURE_COLUMNS`
+(sin el prefijo y sin las claves).
 """
 
 from dataclasses import dataclass
@@ -39,18 +38,21 @@ from demandcast.models.lightgbm_direct import DIRECT_FEATURE_COLUMNS, _feature_m
 # Tolerancia de aditividad: |base + Σφ − raw_score| debe ser nula salvo error de coma flotante.
 ADDITIVITY_TOLERANCE = 1e-6
 
-# Número de columnas de claves antes de las φ: id, date, h, base_value.
-PHI_OFFSET = 4
+
+def phi_column(feature: str) -> str:
+    """Nombre de la columna φ de una feature: `phi_<feature>`."""
+    return f"phi_{feature}"
 
 
 def phi_frame(contrib: pd.DataFrame) -> pd.DataFrame:
     """Las 26 columnas φ de `shap_contributions`, con los nombres de `DIRECT_FEATURE_COLUMNS`.
 
-    `contrib` lleva las claves `id, date, h, base_value` delante y `raw_score` detrás; esta vista
-    descarta las claves y devuelve solo los φ (incluida la φ de la feature `h`).
+    `contrib` lleva las claves `id, date, h, base_value` delante, una columna `phi_<feature>` por
+    feature y `raw_score` detrás; esta vista selecciona por nombre las columnas φ y les devuelve el
+    nombre limpio de la feature.
     """
-    return contrib.iloc[:, PHI_OFFSET : PHI_OFFSET + len(DIRECT_FEATURE_COLUMNS)].set_axis(
-        list(DIRECT_FEATURE_COLUMNS), axis=1
+    return contrib[[phi_column(feature) for feature in DIRECT_FEATURE_COLUMNS]].rename(
+        columns={phi_column(feature): feature for feature in DIRECT_FEATURE_COLUMNS}
     )
 
 
@@ -61,8 +63,8 @@ def shap_contributions(
 
     Construye la matriz de features con `_feature_matrix(rows, categories)` —las categóricas se
     alinean **siempre** con las del entrenamiento, nunca con las de `rows`— y devuelve una tabla
-    ancha, en el orden de `rows`, con columnas `id, date, h, base_value`, una columna φ por
-    feature (los mismos nombres de `DIRECT_FEATURE_COLUMNS`) y `raw_score`.
+    ancha, en el orden de `rows`, con columnas `id, date, h, base_value`, una columna
+    `phi_<feature>` por feature y `raw_score`.
 
     Comprueba la aditividad `|base_value + Σφ − raw_score| ≤ 1e-6` y lanza `ValueError` si no se
     cumple (indicaría un booster que no es de media/Tweedie o features desalineadas).
@@ -90,7 +92,9 @@ def shap_contributions(
             "base_value": base_value,
         }
     )
-    features_phi = pd.DataFrame(phi, columns=list(DIRECT_FEATURE_COLUMNS))
+    features_phi = pd.DataFrame(
+        phi, columns=[phi_column(feature) for feature in DIRECT_FEATURE_COLUMNS]
+    )
     result = pd.concat([keys, features_phi], axis=1)
     result["raw_score"] = raw_score
     return result

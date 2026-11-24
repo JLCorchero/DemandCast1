@@ -19,6 +19,8 @@ import pytest
 
 from demandcast.evaluation.informe_shap import (
     FEATURE_FAMILIES,
+    _family_shares,
+    _global_shares,
     build_plots,
     build_report,
     main,
@@ -26,6 +28,7 @@ from demandcast.evaluation.informe_shap import (
 )
 from demandcast.models.explicacion import (
     explain_from_artifacts,
+    phi_column,
     phi_frame,
     shap_contributions,
 )
@@ -336,19 +339,30 @@ def test_pick_example_ids_foods_and_hobbies() -> None:
     }
 
 
+def test_daily_columns_have_no_duplicates_and_phi_prefix() -> None:
+    """`daily` no repite columnas y lleva exactamente `phi_<f>` para cada feature (corrección 1)."""
+    artifacts = _toy_artifacts()
+    explanation = explain_from_artifacts(artifacts, artifacts.future_rows["id"].iloc[0])
+    columns = list(explanation.daily.columns)
+
+    assert len(columns) == len(set(columns))
+    for key in ("id", "date", "h", "base_value", "raw_score"):
+        assert key in columns
+    for feature in DIRECT_FEATURE_COLUMNS:
+        assert phi_column(feature) in columns
+
+
 def test_global_and_family_shares_sum_to_100() -> None:
-    """Las cuotas de la importancia global y de las familias suman el 100 %."""
+    """Los % de la importancia global y de las familias suman 100, con las funciones del informe."""
     artifacts = _toy_artifacts()
     contrib = shap_contributions(
         artifacts.mean_booster, artifacts.future_rows, artifacts.categories
     )
     mean_abs = phi_frame(contrib).abs().mean()
-    total = float(mean_abs.sum())
-    assert total > 0  # el modelo de juguete sí tiene señal (protege el resto del test)
+    assert float(mean_abs.sum()) > 0  # el modelo de juguete sí tiene señal (protege el test)
 
-    assert mean_abs.sum() == pytest.approx(total, rel=1e-12)
-    family_sum = sum(mean_abs[list(features)].sum() for features in FEATURE_FAMILIES.values())
-    assert family_sum == pytest.approx(total, rel=1e-9)
+    assert float(_global_shares(mean_abs).sum()) == pytest.approx(1.0, rel=1e-12)
+    assert float(_family_shares(mean_abs).sum()) == pytest.approx(1.0, rel=1e-12)
 
 
 def test_report_with_toy_artifacts(tmp_path: Path) -> None:
