@@ -4,15 +4,14 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-23, tras cerrar el bloque 5.2 (entrenamiento final, artefactos e
-inferencia). Fase 5 en curso (diseño en `docs/superpowers/specs/2026-11-22-fase5-design.md`);
-siguiente: encargo de la 5.3 (SHAP).
+**Última actualización:** 2026-11-24, tras cerrar el bloque 5.3 (explicación SHAP). Fase 5 en curso
+(diseño en `docs/superpowers/specs/2026-11-22-fase5-design.md`); siguiente: encargo de la 5.4 (API).
 
 ---
 
 ## 1. Estado actual
 
-- **Fases 1-4 CERRADAS**; fase 5: 5.1 y 5.2 cerradas.
+- **Fases 1-4 CERRADAS**; fase 5: 5.1, 5.2 y 5.3 cerradas.
 - Base `data/demandcast.duckdb` (471 MB, fuera de Git): `sales_daily`, `sales_eda` (hasta el corte),
   `features_daily`, `future_features`. Análisis `sql/10-19` + `notebooks/01_exploracion.ipynb`.
 - Código (`src/demandcast/`):
@@ -20,14 +19,16 @@ siguiente: encargo de la 5.3 (SHAP).
     `ejecutar_backtesting` (5 modelos → `data/interim/backtesting/{predictions,metrics}.parquet`),
     `coste`, `intervalos` (posproceso, CQR, métricas), `ejecutar_cuantiles` (W0-W4 →
     `quantile_predictions.parquet`, brutos), `bootstrap`, `registro_mlflow`, `informe_comun` y los 6
-    informes → `docs/resultados/{baselines,modelos,naive_estacional,coste,intervalos,bootstrap}.md`.
+    informes → `docs/resultados/{baselines,modelos,naive_estacional,coste,intervalos,bootstrap}.md`;
+    `informe_shap` → `docs/resultados/shap.md` + `shap/*.png` (desde artefactos, sin DuckDB).
   - `models`: `baselines` (`Naive`, `SeasonalNaive7`, `MovingAverage28`), `lightgbm_model`
     (`lightgbm_lag28`), `lightgbm_direct` (`lightgbm_direct`), `quantile_models`
-    (`LightGBMQuantileForecaster`, `EmpiricalQuantileBaseline`), `inferencia`, `entrenamiento_final`.
+    (`LightGBMQuantileForecaster`, `EmpiricalQuantileBaseline`), `inferencia`, `entrenamiento_final`,
+    `explicacion` (TreeSHAP nativo, `explain_from_artifacts`).
   - `features`: `cargar_duckdb`, `consultas_analisis`, `features_origen` (`build_origin_dataset`,
     `training_origins`, `build_future_dataset`).
 - Artefactos de la previsión final en `artifacts/forecast/` (65 MB, fuera de Git; ver §6).
-- ruff limpio; pytest **386 tests** en verde (los `datos_reales` se omiten si no hay base).
+- ruff limpio; pytest **401 tests** en verde (los `datos_reales` se omiten si no hay base).
 
 ## 2. Bloques cerrados
 
@@ -49,6 +50,7 @@ siguiente: encargo de la 5.3 (SHAP).
 | 4.3b | `ejecutar_cuantiles` pide `sell_price` en el split; tests del runner. | cdc6dd8, 07fde34 |
 | 5.1 | `sql/05_dias_futuros.sql` + `sql/06_features.sql` → `future_features` (85.372 filas) sin cambiar `features_daily`; `build_future_dataset`. | 815ba85 … aa51db4 |
 | 5.2 | `entrenamiento_final` (media + cuantiles con origen d_1941, CQR con W4 recalculado = 4.3 con diferencia 0) → artefactos de 65 MB; `inferencia` (`load_artifacts`, `predict_from_artifacts`) sin DuckDB; run `final_forecast` en MLflow. Ejecutor: OpenCode (DeepSeek V4 Pro); 2 correcciones menores del Arquitecto. | fbc047f … 6b3fb42 |
+| 5.3 | `explicacion` (TreeSHAP nativo con `pred_contrib`, escala log, aditividad comprobada; `explain_from_artifacts` → `daily` + `summary`) e `informe_shap` (8 secciones, 5 PNG; ventas hasta el origen 58,9 % de \|φ\|, `item_id` 2.ª con 16,4 %). Ejecutor: OpenCode (DeepSeek V4 Pro); 1 ronda de correcciones (columna `h` duplicada → prefijo `phi_`). | 57db62b … 831cd74 |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -177,6 +179,13 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
   (`final_forecast`) para no confundir a `informe_modelos`. `cryptography<49` (Mac Intel).
 - **Reproducción Mac/Windows**: LightGBM es determinista en un equipo pero difiere entre equipos en
   el 3.er decimal y unos euros; los `.md` son del Mac salvo `coste.md` (Windows).
+- **Explicación (5.3):** `explain_from_artifacts(artifacts, series_id)` → `ProductExplanation`
+  (`series_id`, `base_value`, `mean_forecast`, `daily`, `summary`); id desconocido → ValueError.
+  `daily`: `id, date, h, base_value, phi_<feature>×26, raw_score` (sin columnas repetidas, apto para
+  JSON). φ en escala log: `base_value + Σφ = raw_score`, `exp(raw_score)` = `mean` de
+  `predict_from_artifacts`; factor legible `exp(φ)`. Categóricas alineadas con las del entrenamiento
+  (`_feature_matrix`). `shap`/`matplotlib` en el extra `explicacion`, solo en `informe_shap`; nunca en
+  `models/` ni en la API. ~0,25 s por serie; el informe tarda ~214 s.
 - **Hallazgo 5.3 (para la 5.4, sin tocar el modelo):** series con muchos días sin vender reciben
   previsión alta por `item_id` (memoriza el nivel histórico). Ej.: `FOODS_3_524` y `FOODS_3_024`,
   52 días sin venta (`mean_28` = 0), prevén ~6 ud/día (177 y 161 en 28 días). Probable rotura o
@@ -187,9 +196,10 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
 
 **Resultados clave:** `lightgbm_direct` WAPE 0,725 (−3,1 % frente a la media móvil 0,748, real según
 el bootstrap, 2.173 €/ventana); **pedir el cuantil τ_c ahorra 19.854 €/ventana (−30,7 %)** frente al
-directo. `item_id` es la 3.ª feature por gain (posible memorización por serie).
+directo. Según SHAP, las ventas hasta el origen explican el 58,9 % de |φ|
+y `item_id` es la 2.ª feature (16,4 %): memoriza el nivel de cada serie (ver hallazgo en §6).
 
-**Fase 5:** ~~5.1~~ → ~~5.2~~ → **5.3** SHAP e informe (`docs/resultados/shap.md`) → **5.4** API
+**Fase 5:** ~~5.1~~ → ~~5.2~~ → ~~5.3~~ → **5.4** API
 FastAPI (`/health`, `POST /forecast`, `GET /explain/{id}`, reutiliza `predict_from_artifacts`) →
 **5.5** demo Streamlit → **5.6** tests y CI (GitHub Actions). Al final del proyecto, pasada corta de
 sobreingeniería sobre lo nuevo. Fase 6: Docker, despliegue (a decidir), README, vídeo y post.
