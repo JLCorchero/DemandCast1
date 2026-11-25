@@ -125,7 +125,7 @@ def test_filas_modelos_orden_y_formato() -> None:
     assert rows[1][0] == "A" and rows[1][4] == "100 €"
 
 
-def test_figura_coste_ordena_todo_y_distigue_el_pedido() -> None:
+def test_figura_coste_ordena_todo_y_distingue_el_pedido() -> None:
     summary = {
         "models": [
             {"model": "A", "cost_eur": {"mean": 100.0}},

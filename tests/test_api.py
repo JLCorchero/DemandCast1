@@ -13,17 +13,20 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 import pytest
-from fastapi.testclient import TestClient
 
-from demandcast.api.app import create_app
-from demandcast.api.servicio import (
+pytest.importorskip("fastapi")
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from demandcast.api.app import create_app  # noqa: E402
+from demandcast.api.servicio import (  # noqa: E402
     STALE_SALES_DAYS,
     UnknownSeriesError,
     build_indexes,
     resolve_series_ids,
     warning_for,
 )
-from demandcast.models.inferencia import load_artifacts, predict_from_artifacts
+from demandcast.models.inferencia import load_artifacts, predict_from_artifacts  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -111,12 +114,11 @@ def test_mixed_list_deduplicates_keeping_order(client, artifacts_dir: Path) -> N
     assert [series["id"] for series in body["series"]] == [ids[0], ids[1]]
 
 
-def test_unknown_ids_return_404_with_all_of_them(client) -> None:
-    response = client.post("/forecast", json={"ids": ["NO_EXISTE_1", "NO_EXISTE_2", "FOODS_1_001"]})
+def test_unknown_ids_return_404_with_sorted_detail(client) -> None:
+    # Ids pedidos en orden inverso al alfabético: el detail los devuelve ordenados.
+    response = client.post("/forecast", json={"ids": ["NO_EXISTE_2", "NO_EXISTE_1", "FOODS_1_001"]})
     assert response.status_code == 404
-    detail = response.json()["detail"]
-    assert "NO_EXISTE_1" in detail
-    assert "NO_EXISTE_2" in detail
+    assert response.json()["detail"] == "Series desconocidas: NO_EXISTE_1, NO_EXISTE_2."
     assert "series" not in response.json()
 
 

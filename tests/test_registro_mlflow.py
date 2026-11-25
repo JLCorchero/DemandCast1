@@ -2,19 +2,22 @@
 
 import time
 
-import mlflow
 import pandas as pd
 import pytest
 
-from demandcast.evaluation import registro_mlflow
-from demandcast.evaluation.registro_mlflow import (
+pytest.importorskip("mlflow")
+
+import mlflow  # noqa: E402
+
+from demandcast.evaluation import registro_mlflow  # noqa: E402
+from demandcast.evaluation.registro_mlflow import (  # noqa: E402
     build_run_metrics,
     feature_importance_table,
     git_tags,
     load_feature_importance,
     register_runs,
 )
-from demandcast.models.lightgbm_model import TrainingSummary
+from demandcast.models.lightgbm_model import TrainingSummary  # noqa: E402
 
 TAGS = {"git_commit": "abc123", "git_dirty": "false"}
 

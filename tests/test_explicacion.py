@@ -17,15 +17,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from demandcast.evaluation.informe_shap import (
-    FEATURE_FAMILIES,
-    _family_shares,
-    _global_shares,
-    build_plots,
-    build_report,
-    main,
-    pick_example_ids,
-)
 from demandcast.models.explicacion import (
     explain_from_artifacts,
     phi_column,
@@ -319,6 +310,9 @@ def test_explicacion_module_does_not_import_shap_nor_duckdb() -> None:
 
 def test_families_cover_all_features_exactly_once() -> None:
     """Las familias cubren las 26 features sin repetir ninguna."""
+    pytest.importorskip("matplotlib")
+    from demandcast.evaluation.informe_shap import FEATURE_FAMILIES
+
     flat = [feature for features in FEATURE_FAMILIES.values() for feature in features]
     assert sorted(flat) == sorted(DIRECT_FEATURE_COLUMNS)
     assert len(flat) == len(set(flat)) == N_FEATURES
@@ -329,6 +323,9 @@ def test_families_cover_all_features_exactly_once() -> None:
 
 def test_pick_example_ids_foods_and_hobbies() -> None:
     """Cada ejemplo es el id con mayor Σ mean de su categoría."""
+    pytest.importorskip("matplotlib")
+    from demandcast.evaluation.informe_shap import pick_example_ids
+
     forecast = pd.DataFrame({"id": ["f1", "f2", "h1", "h2"], "mean": [10.0, 20.0, 5.0, 8.0]})
     id_cat = pd.DataFrame(
         {"id": ["f1", "f2", "h1", "h2"], "cat_id": ["FOODS", "FOODS", "HOBBIES", "HOBBIES"]}
@@ -354,6 +351,9 @@ def test_daily_columns_have_no_duplicates_and_phi_prefix() -> None:
 
 def test_global_and_family_shares_sum_to_100() -> None:
     """Los % de la importancia global y de las familias suman 100, con las funciones del informe."""
+    pytest.importorskip("matplotlib")
+    from demandcast.evaluation.informe_shap import _family_shares, _global_shares
+
     artifacts = _toy_artifacts()
     contrib = shap_contributions(
         artifacts.mean_booster, artifacts.future_rows, artifacts.categories
@@ -367,6 +367,9 @@ def test_global_and_family_shares_sum_to_100() -> None:
 
 def test_report_with_toy_artifacts(tmp_path: Path) -> None:
     """El informe escribe el `.md` con las 8 secciones y los 5 PNG en `tmp_path` (no en docs/)."""
+    pytest.importorskip("matplotlib")
+    from demandcast.evaluation.informe_shap import build_plots, build_report, pick_example_ids
+
     artifacts = _toy_artifacts()
     contrib = shap_contributions(
         artifacts.mean_booster, artifacts.future_rows, artifacts.categories
@@ -406,6 +409,9 @@ def test_report_with_toy_artifacts(tmp_path: Path) -> None:
 
 def test_report_missing_artifacts_returns_exit_code_1(tmp_path: Path) -> None:
     """Sin artefactos: código 1 y ningún informe escrito."""
+    pytest.importorskip("matplotlib")
+    from demandcast.evaluation.informe_shap import main
+
     code = main(
         ["--artifacts-dir", str(tmp_path / "no_existe")],
         output_path=tmp_path / "out.md",
