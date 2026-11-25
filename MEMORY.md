@@ -4,15 +4,15 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-25, tras cerrar el bloque 5.5 (demo Streamlit). Fase 5 en curso
-(diseño en `docs/superpowers/specs/2026-11-22-fase5-design.md`); siguiente: revisar la 5.6 (tests
-y CI con GitHub Actions), encargada (ver §7).
+**Última actualización:** 2026-11-25, tras cerrar el bloque 5.6 (CI en GitHub Actions). **Fase 5
+CERRADA**; siguiente: fase 6 (Docker, despliegue a decidir, README, vídeo y post), por planificar con
+el usuario (ver §7).
 
 ---
 
 ## 1. Estado actual
 
-- **Fases 1-4 CERRADAS**; fase 5: 5.1-5.5 cerradas.
+- **Fases 1-5 CERRADAS**. CI en GitHub Actions (`.github/workflows/ci.yml`) en verde.
 - Base `data/demandcast.duckdb` (471 MB, fuera de Git): `sales_daily`, `sales_eda` (hasta el corte),
   `features_daily`, `future_features`. Análisis `sql/10-19` + `notebooks/01_exploracion.ipynb`.
 - Código (`src/demandcast/`):
@@ -34,8 +34,9 @@ y CI con GitHub Actions), encargada (ver §7).
   - `features`: `cargar_duckdb`, `consultas_analisis`, `features_origen` (`build_origin_dataset`,
     `training_origins`, `build_future_dataset`).
 - Artefactos de la previsión final en `artifacts/forecast/` (65 MB, fuera de Git; ver §6).
-- ruff limpio; pytest **445 tests** en verde (los `datos_reales` se omiten si no hay base; los de
-  la demo con streamlit/plotly, si falta el extra `demo`).
+- ruff limpio; pytest **445 tests** en verde (los `datos_reales` se omiten si no hay base; los que
+  necesitan un extra opcional, si falta). Clon limpio con los extras de la CI: 436 passed, 9 skipped;
+  solo con `dev`: 381 passed, 23 skipped, sin errores de colección.
 
 ## 2. Bloques cerrados
 
@@ -60,6 +61,7 @@ y CI con GitHub Actions), encargada (ver §7).
 | 5.3 | `explicacion` (TreeSHAP nativo con `pred_contrib`, escala log, aditividad comprobada; `explain_from_artifacts` → `daily` + `summary`) e `informe_shap` (8 secciones, 5 PNG; ventas hasta el origen 58,9 % de \|φ\|, `item_id` 2.ª con 16,4 %). Ejecutor: OpenCode (DeepSeek V4 Pro); 1 ronda de correcciones (columna `h` duplicada → prefijo `phi_`). | 57db62b … 831cd74 |
 | 5.4 | API FastAPI (`/health`, `POST /forecast`, `GET /explain/{id}`) sobre `predict_from_artifacts`/`explain_from_artifacts`; aviso de series sin ventas ≥ 28 días (62 series) sin tocar el pedido; límite de 100 ids. 17 tests. Ejecutor: OpenCode (DeepSeek V4 Pro); aprobado sin correcciones. | 6af3b0e |
 | 5.5 | Demo Streamlit (pestañas Producto y Backtesting) que solo habla con la API; `GET /series`; `exportar_resumen` → JSON versionado del backtesting. 445 tests. Ejecutor: OpenCode (DeepSeek V4 Pro); 1 ronda de 5 correcciones (la clave: `test_demo` rompía la suite sin el extra `demo`). | 1311820 … 9cbd9d9 |
+| 5.6 | CI en GitHub Actions (ruff + pytest en `ubuntu-latest`, clon limpio sin datos): 436 passed, 9 skipped `datos_reales`. `importorskip` coherente en todo `tests/` (nada rompe la colección sin un extra); 404 con `detail` exacto y ordenado. Ejecutor: OpenCode (DeepSeek V4 Pro); 1 corrección (`setup-uv` no publica etiqueta mayor → `@v10.4.0`). Cierra la fase 5. | 5f120d9 … 1e5d77e |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -115,6 +117,9 @@ y CI con GitHub Actions), encargada (ver §7).
   informes; gráficos Plotly; SHAP como barras del `summary` con `exp(φ)` (sin `shap` en la demo);
   endpoint `GET /series` para el selector (categoría + búsqueda por `item_id`); un producto a la vez;
   extra `demo` (`streamlit`, `plotly`, `httpx`); URL en `DEMANDCAST_API_URL`.
+- **CI (2026-11-25)**: GitHub Actions con todos los extras menos `datos` y `notebooks`; solo
+  `ubuntu-latest`; push y PR a `main` + `workflow_dispatch`; `uv sync --locked` con caché; sin
+  cobertura ni badge (fase 6 si acaso).
 
 ## 4. Datos (cifras verificadas)
 
@@ -139,6 +144,7 @@ uv run --extra demo streamlit run app/streamlit_app.py       # demo (API arranca
 uv run python -m demandcast.evaluation.exportar_resumen      # regenera docs/resultados/resumen_backtesting.json
 uv run mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db
 uv run ruff check . && uv run ruff format --check . && uv run pytest
+gh run list --repo JLCorchero/DemandCast1 --workflow CI --limit 3   # estado de la CI (gh en ~/.local/bin del Mac)
 ```
 
 Dos equipos (Mac Intel y Windows 11), sincronizados por GitHub en los dos repos (proyecto y
@@ -233,7 +239,11 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
   `importorskip`** y comprobado en un venv limpio (`UV_PROJECT_ENVIRONMENT=<dir> uv run --extra dev ...`).
 - **JSON del resumen** (`docs/resultados/resumen_backtesting.json`): métricas, coste por modelo,
   pedido τ_c y bootstrap; sus euros pueden diferir unos € de los `.md` según el equipo (LightGBM).
-- Pendiente menor: errata `distigue` en un nombre de test de `tests/test_demo.py`.
+- **CI (5.6)**: `.github/workflows/ci.yml` (`uv sync --locked --extra dev --extra api --extra demo
+  --extra experimentos --extra explicacion` + `uv run --no-sync ruff check/format --check/pytest -rs`).
+  `actions/checkout@v7`; `astral-sh/setup-uv` **no publica etiqueta mayor** desde la v8: fijar versión
+  completa (`@v10.4.0`). Si se añade un extra o una dependencia opcional en tests: `importorskip`
+  (dentro del test si en el archivo hay tests que no la necesitan) y probar en clon limpio solo con `dev`.
 - Pendiente menor: mover `DEFAULT_OUT_DIR` a un módulo de rutas cuando se toquen los runners.
 
 ## 7. Próximos pasos
@@ -243,13 +253,8 @@ el bootstrap, 2.173 €/ventana); **pedir el cuantil τ_c ahorra 19.854 €/vent
 directo. Según SHAP, las ventas hasta el origen explican el 58,9 % de |φ|
 y `item_id` es la 2.ª feature (16,4 %): memoriza el nivel de cada serie (ver hallazgo en §6).
 
-**Fase 5:** ~~5.1~~ → ~~5.2~~ → ~~5.3~~ → ~~5.4~~ → ~~5.5~~ →
-**5.6** tests y CI (GitHub Actions). Al final del proyecto, pasada corta de
-sobreingeniería sobre lo nuevo. Fase 6: Docker, despliegue (a decidir), README, vídeo y post.
+**Fase 5 CERRADA:** ~~5.1~~ → ~~5.2~~ → ~~5.3~~ → ~~5.4~~ → ~~5.5~~ → ~~5.6~~.
+Al final del proyecto, pasada corta de sobreingeniería sobre lo nuevo.
 
-**5.6 encargada (2026-11-25), `docs/tareas/5.6.md`.** Decisiones del usuario: la CI instala todos
-los extras menos `datos` y `notebooks` (en un clon limpio sin datos: 436 passed, 9 skipped
-`datos_reales`); solo `ubuntu-latest`; disparadores push y PR a `main` + `workflow_dispatch`; caché de
-`uv` y `uv sync --locked`. Pasada de tests limitada a `importorskip` coherente (hoy `test_api` rompe la
-colección sin el extra `api`) y a dos huecos de revisiones (orden del 404, errata). Sin cobertura ni
-badge (fase 6).
+**Siguiente: fase 6** (Docker, despliegue —preferiblemente Azure, a decidir con el usuario—, README
+en español con tabla de resultados, vídeo y post). Primero, planificarla con el usuario en tareas.
