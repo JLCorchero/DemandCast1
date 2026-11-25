@@ -1,0 +1,29 @@
+# Datos, base y experimentos: nunca dentro de una imagen.
+data/
+mlruns/
+mlartifacts/
+*.duckdb
+*.duckdb.wal
+
+# Entornos virtuales y cachés locales.
+.venv/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+.eggs/
+build/
+dist/
+*.egg-info/
+
+# Git, secretos y notas personales.
+.git/
+.env
+kaggle.json
+docs/diario/
+
+# Notebooks y tests: no forman parte de la imagen.
+notebooks/
+tests/
+
+# Nota: artifacts/forecast/ NO se excluye: la API lo necesita para arrancar.

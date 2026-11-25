@@ -1,0 +1,21 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    platform: linux/amd64
+    ports:
+      - "8000:8000"
+
+  demo:
+    build:
+      context: .
+      dockerfile: docker/demo.Dockerfile
+    platform: linux/amd64
+    ports:
+      - "8501:8501"
+    environment:
+      DEMANDCAST_API_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
