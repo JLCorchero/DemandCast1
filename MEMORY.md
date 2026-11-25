@@ -4,9 +4,11 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-25, tras cerrar el bloque 6.2 (publicación en GHCR y guía de Azure).
+**Última actualización:** 2026-11-26, tras cerrar el bloque 6.3 (README final).
 **Fase 6 en curso** (diseño aprobado en `docs/superpowers/specs/2026-11-25-fase6-design.md`); siguiente:
-6.2b redesplegada (`:b3935db`, humo en Azure en verde) y comprobada en frío en el navegador por el usuario (aviso «Despertando la API…» y carga sin error) → 6.3 README. **Desplegado en Azure** (ver §6). Ver §7.
+6.4 vídeo y post con la skill del plugin **HyperFrames** (instalado el 2026-11-26: `hyperframes@hyperframes`,
+alcance de usuario; si falla por recursos, `git -C ~/.claude/plugins/marketplaces/hyperframes lfs pull`)
+→ pasada final de sobreingeniería. **Desplegado en Azure** (ver §6). Ver §7.
 
 ---
 
@@ -67,6 +69,7 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
 | 6.1 | Imágenes Docker `linux/amd64` de la API (740 MB, con artefactos sin `reference_forecast`) y la demo (822 MB, sin modelo), `compose.yaml`, humo que iguala la 5.2. Extra nuevo `modelo` (duckdb + lightgbm) fuera de la demo. Ejecutor: OpenCode (DeepSeek V4 Pro); correcciones (5) por Claude Sonnet 5.5 con Haiku 5.5 para los entornos de pytest. | 8424215, f17c83e |
 | 6.2 | `docker/publicar.sh` (árbol limpio, `linux/amd64`, etiquetas SHA + `latest` y OCI, `--no-push`) y `docs/despliegue.md` (9 secciones, cada `az` con su fuente). Rama de subida sin probar. Ejecutor: Claude Sonnet 5.5 (subagente); 1 ronda de 2 correcciones de la guía. | a84ea7c, 7895828 |
 | 6.2b | La demo despierta la API: `WAKE_TIMEOUT = 60.0` solo en la primera llamada a `/health` (timeout por petición de httpx) con `st.spinner`; el resto, 10 s. 451 tests. Ejecutor: Claude Sonnet 5.5 (+ Haiku); aprobado sin correcciones. | 756487f |
+| 6.3 | README final en español: demo y Swagger, tabla a mano desde `resumen_backtesting.json` (cifras contrastadas por Haiku y por el Arquitecto), hallazgos, supuestos de coste, arquitectura, ejecución local, datos, despliegue y limitaciones; viñeta del corte tras `az containerapp update` en la guía. Ejecutor: Claude Sonnet 5.5 (+ Haiku); 2 retoques del Arquitecto (`compose up -d --wait`, diagrama). | ea3a949, cierre |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -299,4 +302,4 @@ y `item_id` es la 2.ª feature (16,4 %): memoriza el nivel de cada serie (ver ha
 **Fase 5 CERRADA:** ~~5.1~~ → ~~5.2~~ → ~~5.3~~ → ~~5.4~~ → ~~5.5~~ → ~~5.6~~.
 Al final del proyecto, pasada corta de sobreingeniería sobre lo nuevo.
 
-**Fase 6 en curso:** ~~6.1~~ → ~~6.2~~ → ~~despliegue real~~ → ~~6.2b~~ → ~~redespliegue y prueba en frío~~ → 6.3 README (con las URL y los tiempos) → 6.4 vídeo y post (skill del usuario) → pasada final de sobreingeniería.
+**Fase 6 en curso:** ~~6.1~~ → ~~6.2~~ → ~~despliegue real~~ → ~~6.2b~~ → ~~redespliegue y prueba en frío~~ → ~~6.3 README~~ → 6.4 vídeo y post (plugin HyperFrames) → pasada final de sobreingeniería.

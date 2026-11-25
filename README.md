@@ -71,9 +71,11 @@ Los costes son supuestos documentados, no datos de Walmart. Rotura = margen brut
 
 ```text
 M5 (Kaggle) -> DuckDB + SQL -> features -> backtesting y modelos -> MLflow -> artefactos
-                                                                                  |
-Docker (imágenes en GHCR) -> Azure Container Apps <- demo Streamlit <- API FastAPI
+artefactos -> API FastAPI -> demo Streamlit
 ```
+
+La API y la demo se empaquetan en Docker, se suben a GHCR (privado) y corren en Azure Container
+Apps.
 
 ```text
 .github/workflows/    CI (ruff y pytest)
@@ -102,8 +104,8 @@ compose.yaml          API y demo en local con Docker
 La API necesita `artifacts/forecast/` (ver más abajo cómo generarlo) porque se copia a la imagen.
 
 ```bash
-docker compose up --build        # API en :8000 y demo en :8501
-uv run python docker/humo.py     # prueba de humo, con todo arrancado
+docker compose up -d --build --wait   # API en :8000 y demo en :8501
+uv run python docker/humo.py          # prueba de humo
 docker compose down
 ```
 
