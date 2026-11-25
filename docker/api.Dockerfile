@@ -14,16 +14,20 @@ RUN apt-get update \
 
 WORKDIR /app
 
-# Solo lo necesario para `uv sync` (capa cacheable): dependencias y paquete.
-COPY pyproject.toml uv.lock README.md ./
-COPY src ./src
+# Sin caché de uv dentro de la imagen (solo ocupa espacio).
+ENV UV_NO_CACHE=1
 
-# Instala únicamente el paquete y el extra `api`.
+# Capa de dependencias: solo cambia si cambian pyproject.toml, uv.lock o README.md.
+COPY pyproject.toml uv.lock README.md ./
+RUN uv sync --frozen --no-dev --no-install-project --extra api
+
+# Después, el paquete (un cambio en src/ ya no reinstala las dependencias).
+COPY src ./src
 RUN uv sync --frozen --no-dev --extra api
 
-# Artefactos de la 5.2; reference_forecast.parquet se descarta (la API nunca lo lee).
+# Artefactos de la 5.2. reference_forecast.parquet queda fuera por .dockerignore: así no entra en
+# ninguna capa (un `rm` posterior solo lo ocultaría).
 COPY artifacts/forecast /app/artifacts/forecast
-RUN rm -f /app/artifacts/forecast/reference_forecast.parquet
 
 ENV DEMANDCAST_ARTIFACTS_DIR=/app/artifacts/forecast
 

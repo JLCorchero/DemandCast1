@@ -64,6 +64,7 @@ def _reference() -> dict[tuple[str, str], dict[str, float | int]]:
 
 
 def comprobar_health() -> None:
+    antes = len(errores)
     response = httpx.get(f"{API_URL}/health", timeout=30.0)
     if response.status_code != 200:
         _fallo(f"/health responde {response.status_code} (se esperaba 200).")
@@ -77,15 +78,17 @@ def comprobar_health() -> None:
             f"/health: model_version = {body.get('model_version')}, se esperaba "
             f"{metadata['model_version']}."
         )
-    _ok(
-        f"/health 200: n_series = {body.get('n_series')}, "
-        f"model_version = {body.get('model_version')}."
-    )
+    if len(errores) == antes:
+        _ok(
+            f"/health 200: n_series = {body.get('n_series')}, "
+            f"model_version = {body.get('model_version')}."
+        )
 
 
 def comprobar_prevision() -> None:
     referencia = _reference()
     for series_id in IDS:
+        antes = len(errores)
         response = httpx.post(f"{API_URL}/forecast", json={"ids": [series_id]}, timeout=60.0)
         if response.status_code != 200:
             _fallo(f"/forecast de {series_id}: estado {response.status_code} (se esperaba 200).")
@@ -118,8 +121,9 @@ def comprobar_prevision() -> None:
             _fallo(f"{series_id}: se esperaba aviso y no lo trae.")
         if series_id != WARNING_ID and serie.get("warning"):
             _fallo(f"{series_id}: trae aviso sin esperarlo ({serie.get('warning')}).")
-        aviso = " y aviso presente" if series_id == WARNING_ID else ""
-        _ok(f"/forecast de {series_id}: 28 filas correctas{aviso}.")
+        if len(errores) == antes:
+            aviso = " y aviso presente" if series_id == WARNING_ID else ""
+            _ok(f"/forecast de {series_id}: 28 filas correctas{aviso}.")
 
 
 def comprobar_explicacion() -> None:

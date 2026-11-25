@@ -857,14 +857,14 @@ name = "demandcast"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "duckdb" },
-    { name = "lightgbm" },
     { name = "pandas" },
 ]
 
 [package.optional-dependencies]
 api = [
+    { name = "duckdb" },
     { name = "fastapi" },
+    { name = "lightgbm" },
     { name = "uvicorn" },
 ]
 datos = [
@@ -877,8 +877,10 @@ demo = [
     { name = "streamlit" },
 ]
 dev = [
+    { name = "duckdb" },
     { name = "httpx" },
     { name = "ipykernel" },
+    { name = "lightgbm" },
     { name = "nbclient" },
     { name = "nbformat" },
     { name = "pytest" },
@@ -886,28 +888,43 @@ dev = [
 ]
 experimentos = [
     { name = "cryptography" },
+    { name = "duckdb" },
+    { name = "lightgbm" },
     { name = "mlflow" },
 ]
 explicacion = [
+    { name = "duckdb" },
+    { name = "lightgbm" },
     { name = "matplotlib" },
     { name = "shap" },
 ]
+modelo = [
+    { name = "duckdb" },
+    { name = "lightgbm" },
+]
 notebooks = [
+    { name = "duckdb" },
     { name = "jupyter" },
+    { name = "lightgbm" },
     { name = "matplotlib" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "cryptography", marker = "extra == 'experimentos'", specifier = "<49" },
-    { name = "duckdb", specifier = ">=1.1" },
+    { name = "demandcast", extras = ["modelo"], marker = "extra == 'api'" },
+    { name = "demandcast", extras = ["modelo"], marker = "extra == 'dev'" },
+    { name = "demandcast", extras = ["modelo"], marker = "extra == 'experimentos'" },
+    { name = "demandcast", extras = ["modelo"], marker = "extra == 'explicacion'" },
+    { name = "demandcast", extras = ["modelo"], marker = "extra == 'notebooks'" },
+    { name = "duckdb", marker = "extra == 'modelo'", specifier = ">=1.1" },
     { name = "fastapi", marker = "extra == 'api'", specifier = ">=0.115" },
     { name = "httpx", marker = "extra == 'demo'", specifier = ">=0.27" },
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.27" },
     { name = "ipykernel", marker = "extra == 'dev'", specifier = ">=6.29" },
     { name = "jupyter", marker = "extra == 'notebooks'", specifier = ">=1.1.1" },
     { name = "kaggle", marker = "extra == 'datos'", specifier = ">=1.6" },
-    { name = "lightgbm", specifier = ">=4.7.0" },
+    { name = "lightgbm", marker = "extra == 'modelo'", specifier = ">=4.7.0" },
     { name = "matplotlib", marker = "extra == 'explicacion'", specifier = ">=3.11.2" },
     { name = "matplotlib", marker = "extra == 'notebooks'", specifier = ">=3.11.2" },
     { name = "mlflow", marker = "extra == 'experimentos'", specifier = ">=3.18.0" },
@@ -922,7 +939,7 @@ requires-dist = [
     { name = "streamlit", marker = "extra == 'demo'", specifier = ">=1.40" },
     { name = "uvicorn", marker = "extra == 'api'", specifier = ">=0.30" },
 ]
-provides-extras = ["datos", "dev", "notebooks", "experimentos", "explicacion", "api", "demo"]
+provides-extras = ["modelo", "datos", "dev", "notebooks", "experimentos", "explicacion", "api", "demo"]
 
 [[package]]
 name = "docker"

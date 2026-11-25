@@ -7,14 +7,18 @@ COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /uvx /bin/
 
 WORKDIR /app
 
-# Solo lo necesario para `uv sync` (capa cacheable): dependencias, paquete, app y resumen.
+# Sin caché de uv dentro de la imagen (solo ocupa espacio).
+ENV UV_NO_CACHE=1
+
+# Capa de dependencias: solo cambia si cambian pyproject.toml, uv.lock o README.md.
 COPY pyproject.toml uv.lock README.md ./
+RUN uv sync --frozen --no-dev --no-install-project --extra demo
+
+# Después, el paquete, la app y el resumen (un cambio aquí ya no reinstala las dependencias).
 COPY src ./src
+RUN uv sync --frozen --no-dev --extra demo
 COPY app ./app
 COPY docs/resultados/resumen_backtesting.json /app/docs/resultados/resumen_backtesting.json
-
-# Instala únicamente el paquete y el extra `demo`.
-RUN uv sync --frozen --no-dev --extra demo
 
 # El resumen del backtesting va en una ruta absoluta dentro de la imagen.
 ENV DEMANDCAST_SUMMARY_PATH=/app/docs/resultados/resumen_backtesting.json

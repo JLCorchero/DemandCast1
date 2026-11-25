@@ -26,4 +26,7 @@ docs/diario/
 notebooks/
 tests/
 
+# Verificación de la 5.2: solo para la prueba de humo en el host, nunca dentro de una imagen.
+artifacts/forecast/reference_forecast.parquet
+
 # Nota: artifacts/forecast/ NO se excluye: la API lo necesita para arrancar.
