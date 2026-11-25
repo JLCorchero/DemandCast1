@@ -52,6 +52,12 @@ api = [
     "fastapi>=0.115",
     "uvicorn>=0.30",
 ]
+# Demo Streamlit (5.5): la interfaz, Plotly para los gráficos y httpx para hablar con la API.
+demo = [
+    "streamlit>=1.40",
+    "plotly>=5.24",
+    "httpx>=0.27",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
