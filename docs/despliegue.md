@@ -25,7 +25,7 @@ export GHCR_OWNER="jlcorchero"             # propietario en GHCR (minúsculas)
 export GHCR_USER="JLCorchero"              # usuario de GitHub (para el token de lectura)
 export API_APP="demandcast-api"
 export DEMO_APP="demandcast-demo"
-export TAG="latest"                        # o el SHA corto que imprime docker/publicar.sh
+export TAG="$(git rev-parse --short HEAD)" # debe coincidir con el SHA que imprimió docker/publicar.sh
 export PATH="/Applications/Docker.app/Contents/Resources/bin:$PATH"   # Docker en el Mac
 ```
 
@@ -110,8 +110,8 @@ Los nombres salen con espacios y mayúsculas (por ejemplo `West Europe`).
    docker/publicar.sh --no-push  # solo construye y etiqueta en local
    ```
 
-   Etiqueta cada imagen con el SHA corto de Git y con `latest`, y anota el SHA en `TAG` si quieres
-   desplegar una versión concreta (`export TAG="<sha corto>"`).
+   Etiqueta cada imagen con el SHA corto de Git y con `latest`. Despliega siempre con el SHA
+   (`TAG`, definido arriba): debe ser el mismo que imprimió el script.
 
 3. **Comprobar que los paquetes son privados** (deben imprimir `private`):
 
@@ -257,7 +257,10 @@ Orden obligatorio: grupo → entorno → API → leer su dirección → demo.
    ```
 
    Apunta el tiempo en el README (6.3). Si la demo estaba dormida y la API también, hay un doble
-   arranque en frío.
+   arranque en frío. Mide también **la primera carga de la demo con las dos apps dormidas**
+   (`time curl -s -o /dev/null "https://$DEMO_FQDN"` y, en el navegador, si la página muestra
+   «API no disponible»). Con ese dato se decide en la 6.3 si hay que subir el timeout del cliente
+   de la demo (10 s); lo decide el usuario.
 
 4. **Logs** (sin Log Analytics, solo en directo):
 
@@ -285,7 +288,8 @@ Orden obligatorio: grupo → entorno → API → leer su dirección → demo.
 
 2. **Volver a la versión anterior:** repite el comando con la etiqueta anterior (por eso se
    publica con SHA además de `latest`; **despliega siempre con el SHA**, no con `latest`, para
-   poder volver):
+   poder volver). Con la misma etiqueta (`latest` otra vez) Container Apps no ve cambios en la
+   plantilla, no crea una revisión nueva y la imagen nueva no se despliega:
 
    ```bash
    az containerapp update --name "$API_APP" --resource-group "$RG" \
@@ -353,6 +357,11 @@ correo no cumple el objetivo, así que no lo uses solo.
   ```
   Causas habituales: puerto de ingreso distinto del de la app (API 8000, demo 8501), memoria
   insuficiente o imagen `linux/arm64` en lugar de `linux/amd64` (el script ya construye amd64).
+- **La primera visita a la demo dice «API no disponible» con las dos apps dormidas:** el cliente
+  de la demo espera 10 s (`timeout=10.0`) y el primer arranque de la API suma la descarga de la
+  imagen (176 MB comprimidos) y unos 14 s de carga. No es un fallo de configuración. Remedio:
+  recarga la página al cabo de unos 30 s, o despierta antes la API con
+  `curl -s "https://$API_FQDN/health"`.
 - **La demo carga pero dice que no conecta con la API:** `DEMANDCAST_API_URL` mal puesta. Comprueba
   que es `https://<fqdn de la API>` **sin barra final ni `/docs`**, y corrígela:
 
