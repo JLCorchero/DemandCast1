@@ -42,10 +42,21 @@ export PATH="/Applications/Docker.app/Contents/Resources/bin:$PATH"   # Docker e
    - **Instalación manual de Linux**: la página de macOS la cita como alternativa si no se puede
      usar Homebrew, pero avisa de que *"no se mantiene oficialmente para macOS"*. Fuente:
      [Install the Azure CLI on Linux](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli-linux).
-   - **`uv tool install azure-cli`**: **[no confirmado]**. Ni la documentación de Microsoft ni el
-     README del proyecto mencionan `pip`, `pipx` o `uv` para instalaciones estables (solo `pip`
-     para compilaciones *edge*). El paquete existe en PyPI, pero no es un método soportado:
-     pruébalo solo si no hay otra opción y comprueba con `az version`.
+   - **`uv tool install azure-cli`** (**la que se usó en el despliegue del 2026-11-25**, `az`
+     2.93.0). No es un método oficial (Microsoft solo cita `pip` para compilaciones *edge*), pero
+     el paquete de PyPI es el mismo de Microsoft. Queda aislado en `~/.local` y se quita con
+     `uv tool uninstall azure-cli`. En el Mac Intel hay que hacer dos apaños:
+
+     ```bash
+     uv tool install azure-cli --with "cryptography<49" --with pip
+     export PATH="$HOME/.local/bin:$PATH"
+     ```
+
+     - `cryptography<49`: la versión 49 y posteriores no publican rueda para macOS x86_64, y
+       compilarla exige Rust y OpenSSL. Es el mismo problema que el extra `experimentos` con
+       MLflow.
+     - `pip`: los entornos de `uv` no lo traen, y `az extension add` lo usa para instalar las
+       extensiones (sin él: `No module named pip`).
    - **Azure Cloud Shell** (<https://shell.azure.com>): `az` ya instalado en el navegador. Sirve
      para los comandos de las secciones 2 y 4-7, pero **no** para `docker/publicar.sh` ni para el
      humo, que necesitan el Mac.
@@ -63,6 +74,18 @@ export PATH="/Applications/Docker.app/Contents/Resources/bin:$PATH"   # Docker e
    az extension add --name containerapp --upgrade
    ```
    Fuente: la misma página (apartado «Setup»).
+
+   **Con `az` instalado con `uv` en el Mac Intel**, `az extension add` lanza `pip install --target`,
+   que vuelve a resolver las dependencias de la extensión e intenta compilar `cryptography` 50
+   (falla en `openssl-sys`). Hay que limitarla con una restricción de pip:
+
+   ```bash
+   echo "cryptography<49" > /tmp/pip-constraints.txt
+   PIP_CONSTRAINT=/tmp/pip-constraints.txt az extension add --name containerapp --upgrade
+   ```
+
+   Comprobación: `az extension list -o table` muestra `containerapp`. En el despliegue se instaló
+   la 1.3.0b6.
 
    ```bash
    az provider register --namespace Microsoft.App --wait
