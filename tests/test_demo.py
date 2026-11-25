@@ -1,8 +1,7 @@
-"""Pruebas de la demo Streamlit (5.5): cliente HTTP, gráficos Plotly, resumen e interfaz.
+"""Pruebas de gráficos, resumen e interfaz de la demo (5.5).
 
-El cliente se prueba con `httpx.MockTransport` (sin red); los gráficos y el resumen, con datos de
-juguete; la interfaz, con `streamlit.testing.v1.AppTest` apuntando a un puerto sin servidor; y el
-aislamiento, en un subproceso que importa los módulos de `demandcast.demo`.
+Necesitan el extra `demo` (streamlit y plotly); se omiten si no está instalado. Las del cliente
+HTTP (solo `httpx`) están en `test_demo_cliente.py`.
 """
 
 import math
@@ -10,18 +9,15 @@ import subprocess
 import sys
 from pathlib import Path
 
-import httpx
 import pytest
-from streamlit.testing.v1 import AppTest
 
-from demandcast.demo.cliente import (
-    ApiError,
-    ApiUnavailableError,
-    Cliente,
-    UnknownSeriesError,
-)
-from demandcast.demo.formato import format_es, format_euros
-from demandcast.demo.graficos import (
+pytest.importorskip("streamlit")
+pytest.importorskip("plotly")
+
+from streamlit.testing.v1 import AppTest  # noqa: E402
+
+import demandcast.demo.cliente as cliente_mod  # noqa: E402
+from demandcast.demo.graficos import (  # noqa: E402
     TRACE_BANDA_ALTA,
     TRACE_BANDA_BAJA,
     TRACE_HISTORIA,
@@ -30,84 +26,12 @@ from demandcast.demo.graficos import (
     figura_prevision,
     figura_shap,
 )
-from demandcast.demo.resumen import (
+from demandcast.demo.resumen import (  # noqa: E402
     cargar_resumen,
     figura_coste,
     filas_modelos,
     textos_bootstrap,
 )
-
-
-def _cliente(handler) -> Cliente:
-    return Cliente(base_url="http://test", transport=httpx.MockTransport(handler))
-
-
-# --- Cliente -----------------------------------------------------------------------------------
-
-
-def test_health_200() -> None:
-    cliente = _cliente(lambda request: httpx.Response(200, json={"status": "ok"}))
-    assert cliente.health() == {"status": "ok"}
-
-
-def test_series_200() -> None:
-    cliente = _cliente(lambda request: httpx.Response(200, json={"n_series": 1, "series": []}))
-    assert cliente.series()["n_series"] == 1
-
-
-def test_forecast_200_envia_una_serie_y_historia() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        body = request.read().decode("utf-8")
-        assert "X" in body and "include_history" in body
-        return httpx.Response(200, json={"series": [{"id": "X"}]})
-
-    cliente = _cliente(handler)
-    assert cliente.forecast("X", include_history=True)["series"][0]["id"] == "X"
-
-
-def test_explain_200() -> None:
-    cliente = _cliente(lambda request: httpx.Response(200, json={"id": "X"}))
-    assert cliente.explain("X")["id"] == "X"
-
-
-def test_404_lanza_unknown_series_con_el_detail() -> None:
-    cliente = _cliente(
-        lambda request: httpx.Response(404, json={"detail": "Series desconocidas: X."})
-    )
-    with pytest.raises(UnknownSeriesError) as info:
-        cliente.forecast("X")
-    assert "Series desconocidas" in str(info.value)
-
-
-def test_500_lanza_error_generico_con_estado_y_cuerpo() -> None:
-    cliente = _cliente(lambda request: httpx.Response(500, text="error interno"))
-    with pytest.raises(ApiError) as info:
-        cliente.health()
-    assert "500" in str(info.value)
-    assert "error interno" in str(info.value)
-
-
-def test_connect_error_lanza_unavailable_con_url_y_comando() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        raise httpx.ConnectError("connection refused")
-
-    cliente = _cliente(handler)
-    with pytest.raises(ApiUnavailableError) as info:
-        cliente.health()
-    assert "http://test" in str(info.value)
-    assert "uvicorn" in str(info.value)
-
-
-def test_timeout_lanza_unavailable_con_url_y_comando() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        raise httpx.ReadTimeout("timed out")
-
-    cliente = _cliente(handler)
-    with pytest.raises(ApiUnavailableError) as info:
-        cliente.health()
-    assert "http://test" in str(info.value)
-    assert "uvicorn" in str(info.value)
-
 
 # --- Gráficos -----------------------------------------------------------------------------------
 
@@ -159,11 +83,14 @@ def test_figura_shap_orden_numero_y_factor() -> None:
     assert list(bar.marker.color) == ["#1f77b4", "#d62728"]
 
 
-def test_formato_espanol() -> None:
-    assert format_es(1596.368, 1) == "1.596,4"
-    assert format_es(2.0, 2) == "2,00"
-    assert format_es(1234567.0, 0) == "1.234.567"
-    assert format_euros(64652.0) == "64.652 €"
+def test_figuras_usan_separadores_espanoles() -> None:
+    """Las tres figuras configuran `separators=",."` (coma decimal, punto de millar)."""
+    resumen = {
+        "models": [{"model": "A", "cost_eur": {"mean": 100.0}}],
+        "order_policy": {"model": "pedido τ_c", "cost_eur": {"mean": 40.0}},
+    }
+    for fig in (figura_prevision(_serie()), figura_shap([], top_n=1), figura_coste(resumen)):
+        assert fig.layout.separators == ",."
 
 
 # --- Resumen ------------------------------------------------------------------------------------
@@ -198,7 +125,7 @@ def test_filas_modelos_orden_y_formato() -> None:
     assert rows[1][0] == "A" and rows[1][4] == "100 €"
 
 
-def test_figura_coste_incluye_pedido() -> None:
+def test_figura_coste_ordena_todo_y_distigue_el_pedido() -> None:
     summary = {
         "models": [
             {"model": "A", "cost_eur": {"mean": 100.0}},
@@ -207,8 +134,14 @@ def test_figura_coste_incluye_pedido() -> None:
         "order_policy": {"model": "pedido τ_c", "cost_eur": {"mean": 40.0}},
     }
     fig = figura_coste(summary)
-    assert list(fig.data[0].x) == ["B", "A", "pedido τ_c"]
-    assert list(fig.data[0].y) == [50.0, 100.0, 40.0]
+    bar = fig.data[0]
+
+    # Las seis barras (2 modelos + pedido) ordenadas juntas por coste.
+    assert list(bar.x) == ["pedido τ_c", "B", "A"]
+    assert list(bar.y) == [40.0, 50.0, 100.0]
+    # El pedido τ_c lleva otro color y cada barra, su valor en euros.
+    assert list(bar.marker.color) == ["#d62728", "#1f77b4", "#1f77b4"]
+    assert list(bar.text) == ["40 €", "50 €", "100 €"]
 
 
 def test_textos_bootstrap() -> None:
@@ -242,10 +175,55 @@ def test_textos_bootstrap() -> None:
 # --- Interfaz (AppTest) -------------------------------------------------------------------------
 
 
+def _app_path() -> str:
+    return str(Path(__file__).resolve().parents[1] / "app" / "streamlit_app.py")
+
+
 def test_app_sin_api_muestra_error_y_no_hay_excepcion(monkeypatch) -> None:
     monkeypatch.setenv("DEMANDCAST_API_URL", "http://127.0.0.1:9")
-    app_path = Path(__file__).resolve().parents[1] / "app" / "streamlit_app.py"
-    at = AppTest.from_file(str(app_path), default_timeout=30).run()
+    at = AppTest.from_file(_app_path(), default_timeout=30).run()
+
+    assert not at.exception
+    mensajes = "\n".join(str(error.value) for error in at.error)
+    assert "API" in mensajes
+    assert "uvicorn" in mensajes
+
+
+def test_app_forecast_falla_muestra_error_sin_traza(monkeypatch) -> None:
+    """Con /health y /series respondiendo pero /forecast fallando, se muestra el error y no hay
+    excepción (la API puede caerse a mitad de sesión)."""
+
+    class ClienteFake:
+        base_url = "http://test"
+
+        def health(self) -> dict:
+            return {"model_version": "v", "origin": "2016-05-22", "n_series": 1}
+
+        def series(self) -> dict:
+            return {
+                "n_series": 1,
+                "series": [
+                    {
+                        "id": "FOODS_1_001_CA_1_evaluation",
+                        "item_id": "FOODS_1_001",
+                        "cat_id": "FOODS",
+                        "days_since_last_sale": 0,
+                        "warning": None,
+                    }
+                ],
+            }
+
+        def forecast(self, series_id: str, include_history: bool = True) -> dict:
+            raise cliente_mod.ApiUnavailableError(
+                "No se puede conectar con la API en http://test. "
+                f"Arráncala con: {cliente_mod.API_COMMAND}."
+            )
+
+        def explain(self, series_id: str) -> dict:
+            raise AssertionError("no debería llegar a /explain")
+
+    monkeypatch.setattr(cliente_mod, "Cliente", ClienteFake)
+    at = AppTest.from_file(_app_path(), default_timeout=30).run()
 
     assert not at.exception
     mensajes = "\n".join(str(error.value) for error in at.error)

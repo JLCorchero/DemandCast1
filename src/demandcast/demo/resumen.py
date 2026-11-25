@@ -38,17 +38,35 @@ def filas_modelos(summary: dict) -> tuple[list[str], list[list[str]]]:
 
 
 def figura_coste(summary: dict) -> go.Figure:
-    """Coste medio por ventana de cada modelo, incluyendo el pedido τ_c."""
-    modelos = sorted(summary["models"], key=lambda model: model["cost_eur"]["mean"])
-    names = [model["model"] for model in modelos] + [summary["order_policy"]["model"]]
-    costes = [model["cost_eur"]["mean"] for model in modelos] + [
-        summary["order_policy"]["cost_eur"]["mean"]
-    ]
-    fig = go.Figure(go.Bar(x=names, y=costes))
+    """Coste medio por ventana de cada modelo, incluyendo el pedido τ_c.
+
+    Las seis barras (los modelos y el pedido) se ordenan juntas por coste; la del pedido se
+    distingue con otro color y cada barra lleva su valor en euros.
+    """
+    entradas = [(model["model"], model["cost_eur"]["mean"], False) for model in summary["models"]]
+    entradas.append(
+        (summary["order_policy"]["model"], summary["order_policy"]["cost_eur"]["mean"], True)
+    )
+    entradas.sort(key=lambda entrada: entrada[1])
+    names = [entrada[0] for entrada in entradas]
+    costes = [entrada[1] for entrada in entradas]
+    colors = ["#d62728" if es_pedido else "#1f77b4" for _, _, es_pedido in entradas]
+    textos = [format_euros(coste) for coste in costes]
+
+    fig = go.Figure(
+        go.Bar(
+            x=names,
+            y=costes,
+            marker_color=colors,
+            text=textos,
+            textposition="outside",
+        )
+    )
     fig.update_layout(
         title="Coste medio por ventana (28 días) por modelo",
         xaxis_title="Modelo",
         yaxis_title="Coste (€)",
+        separators=",.",
     )
     return fig
 

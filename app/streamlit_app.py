@@ -17,6 +17,7 @@ import streamlit as st
 
 from demandcast.demo.cliente import (
     API_COMMAND,
+    ApiError,
     ApiUnavailableError,
     Cliente,
     UnknownSeriesError,
@@ -25,21 +26,27 @@ from demandcast.demo.formato import format_es
 from demandcast.demo.graficos import SHAP_FACTOR_TEXT, figura_prevision, figura_shap
 from demandcast.demo.resumen import cargar_resumen, figura_coste, filas_modelos, textos_bootstrap
 
-API_URL = os.environ.get("DEMANDCAST_API_URL", "http://localhost:8000")
 SUMMARY_PATH = os.environ.get(
     "DEMANDCAST_SUMMARY_PATH", str(Path("docs") / "resultados" / "resumen_backtesting.json")
 )
 SERIES_TTL = 30  # segundos de caché para /health y /series (datos poco cambiantes)
 
 
-@st.cache_data(ttl=SERIES_TTL)
-def _health(base_url: str) -> dict:
-    return Cliente(base_url).health()
+@st.cache_resource
+def _cliente() -> Cliente:
+    """Cliente de la API, creado una sola vez (resuelve `DEMANDCAST_API_URL` o la URL por
+    defecto)."""
+    return Cliente()
 
 
 @st.cache_data(ttl=SERIES_TTL)
-def _series(base_url: str) -> dict:
-    return Cliente(base_url).series()
+def _health() -> dict:
+    return _cliente().health()
+
+
+@st.cache_data(ttl=SERIES_TTL)
+def _series() -> dict:
+    return _cliente().series()
 
 
 def _cabecera(health: dict) -> None:
@@ -47,6 +54,13 @@ def _cabecera(health: dict) -> None:
         f"Modelo {health.get('model_version')} · origen {health.get('origin')} · "
         f"{health.get('n_series')} series"
     )
+
+
+def _error_api(error: Exception) -> None:
+    """Muestra el error de la API y, si es inalcanzable, también el comando para arrancarla."""
+    st.error(str(error))
+    if isinstance(error, ApiUnavailableError):
+        st.caption(f"Comando de arranque: `{API_COMMAND}`")
 
 
 def _pestana_producto(cliente: Cliente, series: dict) -> None:
@@ -73,8 +87,8 @@ def _pestana_producto(cliente: Cliente, series: dict) -> None:
     try:
         forecast = cliente.forecast(item_id, include_history=True)
         explanation = cliente.explain(item_id)
-    except UnknownSeriesError as error:
-        st.error(str(error))
+    except (ApiUnavailableError, ApiError, UnknownSeriesError) as error:
+        _error_api(error)
         return
 
     serie = forecast["series"][0]
@@ -118,14 +132,13 @@ def _pestana_backtesting() -> None:
 
 def main() -> None:
     st.set_page_config(page_title="DemandCast · Demo", layout="wide")
-    cliente = Cliente(API_URL)
+    cliente = _cliente()
 
     try:
-        health = _health(API_URL)
-        series = _series(API_URL)
+        health = _health()
+        series = _series()
     except ApiUnavailableError as error:
-        st.error(str(error))
-        st.caption(f"Comando de arranque: `{API_COMMAND}`")
+        _error_api(error)
         return
 
     st.title("DemandCast · demo de previsión")

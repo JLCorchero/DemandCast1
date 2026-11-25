@@ -115,6 +115,7 @@ def figura_prevision(series: dict) -> go.Figure:
         yaxis_title="Unidades",
         legend_title="Serie",
         hovermode="x unified",
+        separators=",.",
     )
     return fig
 
@@ -149,5 +150,6 @@ def figura_shap(summary: list[dict], top_n: int = 10) -> go.Figure:
         xaxis_title="φ medio (escala log)",
         yaxis_title="Feature",
         margin={"l": 0},
+        separators=",.",
     )
     return fig
