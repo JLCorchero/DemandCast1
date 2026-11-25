@@ -4,15 +4,17 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-25, tras cerrar el bloque 5.6 (CI en GitHub Actions). **Fase 5
-CERRADA**; siguiente: fase 6 (Docker, despliegue a decidir, README, vídeo y post), por planificar con
-el usuario (ver §7).
+**Última actualización:** 2026-11-25, tras cerrar el bloque 6.1 (Docker, compose y prueba de humo).
+**Fase 6 en curso** (diseño aprobado en `docs/superpowers/specs/2026-11-25-fase6-design.md`); siguiente:
+6.2 (subida a GHCR y guía de despliegue en Azure). Ver §7.
 
 ---
 
 ## 1. Estado actual
 
-- **Fases 1-5 CERRADAS**. CI en GitHub Actions (`.github/workflows/ci.yml`) en verde.
+- **Fases 1-5 CERRADAS**; fase 6: 6.1 cerrada. CI en GitHub Actions (`.github/workflows/ci.yml`) en verde.
+- Docker (6.1): `docker/api.Dockerfile`, `docker/demo.Dockerfile`, `compose.yaml`, `.dockerignore` y
+  `docker/humo.py` (ver §6).
 - Base `data/demandcast.duckdb` (471 MB, fuera de Git): `sales_daily`, `sales_eda` (hasta el corte),
   `features_daily`, `future_features`. Análisis `sql/10-19` + `notebooks/01_exploracion.ipynb`.
 - Código (`src/demandcast/`):
@@ -34,7 +36,7 @@ el usuario (ver §7).
   - `features`: `cargar_duckdb`, `consultas_analisis`, `features_origen` (`build_origin_dataset`,
     `training_origins`, `build_future_dataset`).
 - Artefactos de la previsión final en `artifacts/forecast/` (65 MB, fuera de Git; ver §6).
-- ruff limpio; pytest **445 tests** en verde (los `datos_reales` se omiten si no hay base; los que
+- ruff limpio; pytest **448 tests** en verde (los `datos_reales` se omiten si no hay base; los que
   necesitan un extra opcional, si falta). Clon limpio con los extras de la CI: 436 passed, 9 skipped;
   solo con `dev`: 381 passed, 23 skipped, sin errores de colección.
 
@@ -62,6 +64,7 @@ el usuario (ver §7).
 | 5.4 | API FastAPI (`/health`, `POST /forecast`, `GET /explain/{id}`) sobre `predict_from_artifacts`/`explain_from_artifacts`; aviso de series sin ventas ≥ 28 días (62 series) sin tocar el pedido; límite de 100 ids. 17 tests. Ejecutor: OpenCode (DeepSeek V4 Pro); aprobado sin correcciones. | 6af3b0e |
 | 5.5 | Demo Streamlit (pestañas Producto y Backtesting) que solo habla con la API; `GET /series`; `exportar_resumen` → JSON versionado del backtesting. 445 tests. Ejecutor: OpenCode (DeepSeek V4 Pro); 1 ronda de 5 correcciones (la clave: `test_demo` rompía la suite sin el extra `demo`). | 1311820 … 9cbd9d9 |
 | 5.6 | CI en GitHub Actions (ruff + pytest en `ubuntu-latest`, clon limpio sin datos): 436 passed, 9 skipped `datos_reales`. `importorskip` coherente en todo `tests/` (nada rompe la colección sin un extra); 404 con `detail` exacto y ordenado. Ejecutor: OpenCode (DeepSeek V4 Pro); 1 corrección (`setup-uv` no publica etiqueta mayor → `@v10.4.0`). Cierra la fase 5. | 5f120d9 … 1e5d77e |
+| 6.1 | Imágenes Docker `linux/amd64` de la API (740 MB, con artefactos sin `reference_forecast`) y la demo (822 MB, sin modelo), `compose.yaml`, humo que iguala la 5.2. Extra nuevo `modelo` (duckdb + lightgbm) fuera de la demo. Ejecutor: OpenCode (DeepSeek V4 Pro); correcciones (5) por Claude Sonnet 5.5 con Haiku 5.5 para los entornos de pytest. | 8424215, f17c83e |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -121,6 +124,15 @@ el usuario (ver §7).
   `ubuntu-latest`; push y PR a `main` + `workflow_dispatch`; `uv sync --locked` con caché; sin
   cobertura ni badge (fase 6 si acaso).
 
+**Fase 6** (diseño en `docs/superpowers/specs/2026-11-25-fase6-design.md`, aprobado 2026-11-25)
+- **G1** Azure Container Apps (Consumption, escala a cero); **G2** imágenes **privadas** en GHCR
+  (los artefactos llevan historia de M5); **G3** la 6.4 (vídeo y post) con una skill del usuario;
+  **G4** construir y subir desde el Mac, despliegue a mano con `az` siguiendo `docs/despliegue.md`,
+  sin credenciales de Azure en la CI. API pública (Swagger), `westeurope` salvo `spaincentral`,
+  0,5 vCPU / 1 GiB por app, tabla del README a mano. Objetivo 0 €/mes, alerta de presupuesto 5 €.
+- **Demo sin modelo (2026-11-25)**: extra `modelo` (duckdb + lightgbm); las dependencias principales
+  son solo `pandas`.
+
 ## 4. Datos (cifras verificadas)
 
 - `sales_daily`: 4.788.267 filas, 3.049 series (FOODS 1.437, HOUSEHOLD 1.047, HOBBIES 565),
@@ -142,6 +154,9 @@ uv run python -m demandcast.models.entrenamiento_final       # artefactos finale
 uv run --extra api uvicorn demandcast.api.app:app            # API (artefactos en DEMANDCAST_ARTIFACTS_DIR, por defecto artifacts/forecast)
 uv run --extra demo streamlit run app/streamlit_app.py       # demo (API arrancada; DEMANDCAST_API_URL, DEMANDCAST_SUMMARY_PATH)
 uv run python -m demandcast.evaluation.exportar_resumen      # regenera docs/resultados/resumen_backtesting.json
+docker compose build && docker compose up -d --wait          # imágenes api y demo (docker en /Applications/Docker.app/Contents/Resources/bin en el Mac)
+uv run python docker/humo.py                                 # humo: API = reference_forecast.parquet + demo viva (API_URL, DEMO_URL)
+docker compose down                                          # (--rmi local borra también las imágenes)
 uv run mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db
 uv run ruff check . && uv run ruff format --check . && uv run pytest
 gh run list --repo JLCorchero/DemandCast1 --workflow CI --limit 3   # estado de la CI (gh en ~/.local/bin del Mac)
@@ -244,6 +259,16 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
   `actions/checkout@v7`; `astral-sh/setup-uv` **no publica etiqueta mayor** desde la v8: fijar versión
   completa (`@v10.4.0`). Si se añade un extra o una dependencia opcional en tests: `importorskip`
   (dentro del test si en el archivo hay tests que no la necesitan) y probar en clon limpio solo con `dev`.
+- **Docker (6.1)**: contexto = raíz; `.dockerignore` excluye `artifacts/forecast/reference_forecast.parquet`
+  (un `RUN rm` lo dejaba en la capa del `COPY`: comprobar contenido con `docker save` + capas, no con
+  `find`). `python:3.12-slim` + `uv:0.13.9`, `UV_NO_CACHE=1`, primero `uv sync --frozen --no-dev
+  --no-install-project --extra <x>` y luego el código; arranque con `/app/.venv/bin/...`; `appuser`
+  uid 1000; `HEALTHCHECK` con `urllib`. API: `libgomp1`, `DEMANDCAST_ARTIFACTS_DIR=/app/artifacts/forecast`,
+  ~14 s hasta `healthy`, ~257 MiB. Demo: `DEMANDCAST_SUMMARY_PATH` fijo, `DEMANDCAST_API_URL` desde
+  compose. Inferencia Mac ↔ Linux: diferencia ≤ 1e-15, pedido idéntico. Tests:
+  `tests/test_dockerignore.py` (también vigila que `demo` no arrastre `modelo`).
+- **Extra `modelo`**: lo incluyen `api`, `dev`, `experimentos`, `explicacion` y `notebooks` vía
+  `demandcast[modelo]`; `demo` y `datos` no. Un extra nuevo que use LightGBM/DuckDB debe incluirlo.
 - Pendiente menor: mover `DEFAULT_OUT_DIR` a un módulo de rutas cuando se toquen los runners.
 
 ## 7. Próximos pasos
@@ -256,5 +281,6 @@ y `item_id` es la 2.ª feature (16,4 %): memoriza el nivel de cada serie (ver ha
 **Fase 5 CERRADA:** ~~5.1~~ → ~~5.2~~ → ~~5.3~~ → ~~5.4~~ → ~~5.5~~ → ~~5.6~~.
 Al final del proyecto, pasada corta de sobreingeniería sobre lo nuevo.
 
-**Siguiente: fase 6** (Docker, despliegue —preferiblemente Azure, a decidir con el usuario—, README
-en español con tabla de resultados, vídeo y post). Primero, planificarla con el usuario en tareas.
+**Fase 6 en curso:** ~~6.1~~ → 6.2 (script de subida a GHCR + `docs/despliegue.md`; despliegue real
+usuario + Arquitecto, necesita cuenta de Azure) → 6.3 README (con la URL) → 6.4 vídeo y post (skill
+del usuario) → pasada final de sobreingeniería.
