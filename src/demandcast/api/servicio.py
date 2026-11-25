@@ -160,6 +160,26 @@ def build_forecast_response(
     }
 
 
+def build_series_list_response(meta: dict[str, SeriesMeta]) -> dict:
+    """Respuesta de `GET /series`: todas las series ordenadas por `id`, sin predecir nada.
+
+    Es un listado a partir de los metadatos ya calculados al arrancar (`app.state.meta`): no llama
+    a `predict_from_artifacts`. `days_since_last_sale` (entero) y `warning` deben coincidir con los
+    que devuelve `/forecast` para la misma serie.
+    """
+    series = [
+        {
+            "id": series_id,
+            "item_id": info.item_id,
+            "cat_id": info.cat_id,
+            "days_since_last_sale": int(info.days_since_last_sale),
+            "warning": warning_for(info.days_since_last_sale),
+        }
+        for series_id, info in sorted(meta.items())
+    ]
+    return {"n_series": len(series), "series": series}
+
+
 def build_explain_response(explanation) -> dict:
     """Respuesta de `/explain/{id}` a partir de una `ProductExplanation`."""
     daily = []

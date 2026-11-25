@@ -100,6 +100,10 @@ def create_app(artifacts_dir: str | Path | None = None) -> FastAPI:
             state.artifacts, resolved, prediction, state.meta, payload.include_history
         )
 
+    @app.get("/series")
+    def series(request: Request) -> dict:
+        return servicio.build_series_list_response(request.app.state.meta)
+
     @app.get("/explain/{series_id}")
     def explain(series_id: str, request: Request) -> dict:
         state = request.app.state

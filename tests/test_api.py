@@ -150,6 +150,52 @@ def test_include_history(client, artifacts_dir: Path) -> None:
     assert [row["sales"] for row in history] == [int(s) for s in hist["sales"]]
 
 
+# --- /series -----------------------------------------------------------------------------------
+
+
+def test_series_lists_all_ids_ordered(client, artifacts_dir: Path) -> None:
+    artifacts = load_artifacts(artifacts_dir)
+    ids = sorted(artifacts.future_rows["id"].unique())
+    body = client.get("/series").json()
+
+    assert body["n_series"] == len(ids)
+    assert [series["id"] for series in body["series"]] == ids
+    for series in body["series"]:
+        assert set(series) == {"id", "item_id", "cat_id", "days_since_last_sale", "warning"}
+
+
+def test_series_matches_forecast_warning_and_days(client, artifacts_dir: Path) -> None:
+    body = client.get("/series").json()
+    for series in body["series"]:
+        forecast = client.post("/forecast", json={"ids": [series["id"]]}).json()["series"][0]
+        assert series["warning"] == forecast["warning"]
+        assert series["days_since_last_sale"] == forecast["days_since_last_sale"]
+
+
+def test_series_warning_threshold_27_vs_28(artifacts_dir: Path, tmp_path: Path) -> None:
+    """Solo la serie con 28 días sin ventas lleva aviso; la de 27, no."""
+    ids = _series_ids(artifacts_dir)
+    first, second = ids[0], ids[1]
+    destination = tmp_path / "modified"
+    shutil.copytree(artifacts_dir, destination, dirs_exist_ok=True)
+    future_rows = load_artifacts(artifacts_dir).future_rows.copy()
+    future_rows.loc[future_rows["id"] == first, "days_since_last_sale"] = 27
+    future_rows.loc[future_rows["id"] == second, "days_since_last_sale"] = 28
+    with duckdb.connect() as con:
+        con.register("frame", future_rows)
+        target = (destination / "future_features.parquet").as_posix()
+        con.execute(f"COPY frame TO '{target}' (FORMAT parquet)")
+
+    with TestClient(create_app(destination)) as client:
+        body = client.get("/series").json()
+
+    by_id = {series["id"]: series for series in body["series"]}
+    assert by_id[first]["days_since_last_sale"] == 27
+    assert by_id[first]["warning"] is None
+    assert by_id[second]["days_since_last_sale"] == 28
+    assert "28 días" in by_id[second]["warning"]
+
+
 # --- Aviso -------------------------------------------------------------------------------------
 
 
