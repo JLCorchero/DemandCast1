@@ -6,7 +6,7 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
 
 **Última actualización:** 2026-11-25, tras cerrar el bloque 6.2 (publicación en GHCR y guía de Azure).
 **Fase 6 en curso** (diseño aprobado en `docs/superpowers/specs/2026-11-25-fase6-design.md`); siguiente:
-redesplegar con la 6.2b → 6.3 README. **Desplegado en Azure** (ver §6). Ver §7.
+6.2b redesplegada (`:b3935db`, humo en Azure en verde); falta la comprobación en frío en el navegador → 6.3 README. **Desplegado en Azure** (ver §6). Ver §7.
 
 ---
 
@@ -279,12 +279,13 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
   `demandcast[modelo]`; `demo` y `datos` no. Un extra nuevo que use LightGBM/DuckDB debe incluirlo.
 - **Despliegue (2026-11-25)**: grupo `demandcast-rg`, `spaincentral`, entorno `demandcast-env`
   (sin Log Analytics), apps `demandcast-api` y `demandcast-demo` (0,5 vCPU / 1 GiB, 0-1 réplicas),
-  imagen `:f73087e`. Demo: https://demandcast-demo.blackocean-2254d834.spaincentral.azurecontainerapps.io ·
+  imagen `:b3935db` (con la 6.2b; antes `:f73087e`). Demo: https://demandcast-demo.blackocean-2254d834.spaincentral.azurecontainerapps.io ·
   API: https://demandcast-api.blackocean-2254d834.spaincentral.azurecontainerapps.io/docs. Humo en
   Azure en verde. Paquetes GHCR privados; token PAT classic `demandcast-azure` (`read:packages`, 90 días)
   como secreto de las apps. Alerta de 5 € creada en el portal. `az` 2.93.0 con `uv tool` (apaños en la
   guía §1). **Arranque en frío** (las dos a cero): demo 23,2 s, API 25,6 s; en caliente `/health`
-  0,33 s, `/forecast` 0,47 s.
+  0,33 s, `/forecast` 0,47 s. Justo después de un `az containerapp update` puede haber ~1 min en el
+  que las peticiones se cuelgan mientras se retira la revisión anterior (visto al redesplegar).
 - Pendiente menor: mover `DEFAULT_OUT_DIR` a un módulo de rutas cuando se toquen los runners.
 
 ## 7. Próximos pasos
