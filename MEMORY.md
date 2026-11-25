@@ -6,7 +6,7 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
 
 **Última actualización:** 2026-11-25, tras cerrar el bloque 6.2 (publicación en GHCR y guía de Azure).
 **Fase 6 en curso** (diseño aprobado en `docs/superpowers/specs/2026-11-25-fase6-design.md`); siguiente:
-6.2b (la demo despierta la API) → redesplegar → 6.3 README. **Desplegado en Azure** (ver §6). Ver §7.
+redesplegar con la 6.2b → 6.3 README. **Desplegado en Azure** (ver §6). Ver §7.
 
 ---
 
@@ -36,7 +36,7 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
   - `features`: `cargar_duckdb`, `consultas_analisis`, `features_origen` (`build_origin_dataset`,
     `training_origins`, `build_future_dataset`).
 - Artefactos de la previsión final en `artifacts/forecast/` (65 MB, fuera de Git; ver §6).
-- ruff limpio; pytest **448 tests** en verde (los `datos_reales` se omiten si no hay base; los que
+- ruff limpio; pytest **451 tests** en verde (los `datos_reales` se omiten si no hay base; los que
   necesitan un extra opcional, si falta). Clon limpio con los extras de la CI: 436 passed, 9 skipped;
   solo con `dev`: 381 passed, 23 skipped, sin errores de colección.
 
@@ -66,6 +66,7 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
 | 5.6 | CI en GitHub Actions (ruff + pytest en `ubuntu-latest`, clon limpio sin datos): 436 passed, 9 skipped `datos_reales`. `importorskip` coherente en todo `tests/` (nada rompe la colección sin un extra); 404 con `detail` exacto y ordenado. Ejecutor: OpenCode (DeepSeek V4 Pro); 1 corrección (`setup-uv` no publica etiqueta mayor → `@v10.4.0`). Cierra la fase 5. | 5f120d9 … 1e5d77e |
 | 6.1 | Imágenes Docker `linux/amd64` de la API (740 MB, con artefactos sin `reference_forecast`) y la demo (822 MB, sin modelo), `compose.yaml`, humo que iguala la 5.2. Extra nuevo `modelo` (duckdb + lightgbm) fuera de la demo. Ejecutor: OpenCode (DeepSeek V4 Pro); correcciones (5) por Claude Sonnet 5.5 con Haiku 5.5 para los entornos de pytest. | 8424215, f17c83e |
 | 6.2 | `docker/publicar.sh` (árbol limpio, `linux/amd64`, etiquetas SHA + `latest` y OCI, `--no-push`) y `docs/despliegue.md` (9 secciones, cada `az` con su fuente). Rama de subida sin probar. Ejecutor: Claude Sonnet 5.5 (subagente); 1 ronda de 2 correcciones de la guía. | a84ea7c, 7895828 |
+| 6.2b | La demo despierta la API: `WAKE_TIMEOUT = 60.0` solo en la primera llamada a `/health` (timeout por petición de httpx) con `st.spinner`; el resto, 10 s. 451 tests. Ejecutor: Claude Sonnet 5.5 (+ Haiku); aprobado sin correcciones. | 756487f |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -296,5 +297,5 @@ y `item_id` es la 2.ª feature (16,4 %): memoriza el nivel de cada serie (ver ha
 **Fase 5 CERRADA:** ~~5.1~~ → ~~5.2~~ → ~~5.3~~ → ~~5.4~~ → ~~5.5~~ → ~~5.6~~.
 Al final del proyecto, pasada corta de sobreingeniería sobre lo nuevo.
 
-**Fase 6 en curso:** ~~6.1~~ → ~~6.2~~ → ~~despliegue real~~ → **6.2b** (la demo despierta la API) → redesplegar
+**Fase 6 en curso:** ~~6.1~~ → ~~6.2~~ → ~~despliegue real~~ → ~~6.2b~~ → redesplegar
 con `publicar.sh` + `az containerapp update` (SHA nuevo) y humo → 6.3 README (con las URL y los tiempos) → 6.4 vídeo y post (skill del usuario) → pasada final de sobreingeniería.
