@@ -4,17 +4,17 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-25, tras cerrar el bloque 6.1 (Docker, compose y prueba de humo).
+**Última actualización:** 2026-11-25, tras cerrar el bloque 6.2 (publicación en GHCR y guía de Azure).
 **Fase 6 en curso** (diseño aprobado en `docs/superpowers/specs/2026-11-25-fase6-design.md`); siguiente:
-6.2 (subida a GHCR y guía de despliegue en Azure). Ver §7.
+despliegue real (usuario + Arquitecto, siguiendo `docs/despliegue.md`). Ver §7.
 
 ---
 
 ## 1. Estado actual
 
-- **Fases 1-5 CERRADAS**; fase 6: 6.1 cerrada. CI en GitHub Actions (`.github/workflows/ci.yml`) en verde.
+- **Fases 1-5 CERRADAS**; fase 6: 6.1 y 6.2 cerradas. CI en GitHub Actions (`.github/workflows/ci.yml`) en verde.
 - Docker (6.1): `docker/api.Dockerfile`, `docker/demo.Dockerfile`, `compose.yaml`, `.dockerignore` y
-  `docker/humo.py` (ver §6).
+  `docker/humo.py` (ver §6). Publicación: `docker/publicar.sh`; guía: `docs/despliegue.md`.
 - Base `data/demandcast.duckdb` (471 MB, fuera de Git): `sales_daily`, `sales_eda` (hasta el corte),
   `features_daily`, `future_features`. Análisis `sql/10-19` + `notebooks/01_exploracion.ipynb`.
 - Código (`src/demandcast/`):
@@ -65,6 +65,7 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
 | 5.5 | Demo Streamlit (pestañas Producto y Backtesting) que solo habla con la API; `GET /series`; `exportar_resumen` → JSON versionado del backtesting. 445 tests. Ejecutor: OpenCode (DeepSeek V4 Pro); 1 ronda de 5 correcciones (la clave: `test_demo` rompía la suite sin el extra `demo`). | 1311820 … 9cbd9d9 |
 | 5.6 | CI en GitHub Actions (ruff + pytest en `ubuntu-latest`, clon limpio sin datos): 436 passed, 9 skipped `datos_reales`. `importorskip` coherente en todo `tests/` (nada rompe la colección sin un extra); 404 con `detail` exacto y ordenado. Ejecutor: OpenCode (DeepSeek V4 Pro); 1 corrección (`setup-uv` no publica etiqueta mayor → `@v10.4.0`). Cierra la fase 5. | 5f120d9 … 1e5d77e |
 | 6.1 | Imágenes Docker `linux/amd64` de la API (740 MB, con artefactos sin `reference_forecast`) y la demo (822 MB, sin modelo), `compose.yaml`, humo que iguala la 5.2. Extra nuevo `modelo` (duckdb + lightgbm) fuera de la demo. Ejecutor: OpenCode (DeepSeek V4 Pro); correcciones (5) por Claude Sonnet 5.5 con Haiku 5.5 para los entornos de pytest. | 8424215, f17c83e |
+| 6.2 | `docker/publicar.sh` (árbol limpio, `linux/amd64`, etiquetas SHA + `latest` y OCI, `--no-push`) y `docs/despliegue.md` (9 secciones, cada `az` con su fuente). Rama de subida sin probar. Ejecutor: Claude Sonnet 5.5 (subagente); 1 ronda de 2 correcciones de la guía. | a84ea7c, 7895828 |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -130,6 +131,10 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
   **G4** construir y subir desde el Mac, despliegue a mano con `az` siguiendo `docs/despliegue.md`,
   sin credenciales de Azure en la CI. API pública (Swagger), `westeurope` salvo `spaincentral`,
   0,5 vCPU / 1 GiB por app, tabla del README a mano. Objetivo 0 €/mes, alerta de presupuesto 5 €.
+- **6.2 (2026-11-25)**: `--max-replicas 1` en las dos apps; entorno con `--logs-destination none`;
+  `publicar.sh` aborta con el árbol sucio; desplegar **siempre con el SHA** (con la misma etiqueta
+  Container Apps no crea revisión). Alerta de 5 € **por el portal** (`az consumption budget` no
+  avisa por correo). Token de Azure para GHCR: **PAT classic** solo `read:packages`, con caducidad.
 - **Demo sin modelo (2026-11-25)**: extra `modelo` (duckdb + lightgbm); las dependencias principales
   son solo `pandas`.
 
@@ -281,6 +286,8 @@ y `item_id` es la 2.ª feature (16,4 %): memoriza el nivel de cada serie (ver ha
 **Fase 5 CERRADA:** ~~5.1~~ → ~~5.2~~ → ~~5.3~~ → ~~5.4~~ → ~~5.5~~ → ~~5.6~~.
 Al final del proyecto, pasada corta de sobreingeniería sobre lo nuevo.
 
-**Fase 6 en curso:** ~~6.1~~ → 6.2 (script de subida a GHCR + `docs/despliegue.md`; despliegue real
-usuario + Arquitecto, necesita cuenta de Azure) → 6.3 README (con la URL) → 6.4 vídeo y post (skill
-del usuario) → pasada final de sobreingeniería.
+**Fase 6 en curso:** ~~6.1~~ → ~~6.2~~ → **despliegue real** (usuario + Arquitecto, `docs/despliegue.md`;
+necesita cuenta de Azure y `az`, que en macOS solo tiene instalación oficial con Homebrew y el Mac
+usa MacPorts; probar la rama de subida de `publicar.sh`; medir el arranque en frío de la API y de la
+demo: el cliente de la demo tiene `timeout=10.0`) → 6.3 README (con la URL; decidir si se sube el
+timeout) → 6.4 vídeo y post (skill del usuario) → pasada final de sobreingeniería.
