@@ -1,43 +1,138 @@
 # DemandCast
 
-DemandCast es un proyecto de previsión de ventas diarias a 28 días para retail. Utiliza el
-subconjunto de M5 Forecasting correspondiente a la tienda **CA_1** y a las categorías **FOODS**,
-**HOUSEHOLD** y **HOBBIES**: 3.049 series diarias de 1.941 días (2011-01-29 a 2016-05-22).
-DuckDB, SQL y pandas forman el núcleo del tratamiento de datos.
+Previsión de ventas diarias a 28 días para retail, con el error del modelo traducido a euros
+perdidos por roturas de stock y por sobrestock. Usa el subconjunto de M5 Forecasting (Walmart) de la
+tienda **CA_1** y las categorías **FOODS**, **HOUSEHOLD** y **HOBBIES**: 3.049 series diarias de
+1.941 días (2011-01-29 a 2016-05-22). DuckDB y SQL preparan los datos y parte de las features; un
+modelo global LightGBM predice, con intervalos y una política de pedido, y todo se valida con
+backtesting temporal de origen móvil.
 
-## Estado
+## Pruébalo
 
-**Fase 1: datos y SQL.** Datos descargados, subconjunto generado y cargado en DuckDB
-(`sales_daily`: 4.788.267 filas). Siguiente paso: exploración y consultas de análisis.
+- Demo: <https://demandcast-demo.blackocean-2254d834.spaincentral.azurecontainerapps.io>
+- API (Swagger): <https://demandcast-api.blackocean-2254d834.spaincentral.azurecontainerapps.io/docs>
 
-## Estructura
+Las dos apps escalan a cero para costar 0 €: la primera visita puede tardar unos 25-50 s. La demo
+muestra el aviso «Despertando la API…» mientras arranca.
+
+## Resultados
+
+Media de 4 ventanas de backtesting de 28 días con origen móvil e historia expansiva (nunca un split
+aleatorio). Coste en € por ventana para toda la tienda, con los supuestos de
+[coste](docs/resultados/coste.md).
+
+| Modelo | WAPE | MAE | RMSE | Coste medio (€/ventana) |
+| :--- | ---: | ---: | ---: | ---: |
+| naive | 1,034 | 1,542 | 3,309 | 74.249 |
+| naive estacional (7 días) | 0,875 | 1,306 | 2,778 | 77.742 |
+| media móvil (28 días) | 0,748 | 1,118 | 2,280 | 66.825 |
+| LightGBM con lag 28 | 0,743 | 1,109 | 2,188 | 65.972 |
+| **LightGBM directo** | **0,725** | **1,083** | **2,159** | **64.649** |
+
+Política de pedido (cuantil de coste óptimo τ_c de LightGBM cuantílico + calibración CQR): **44.797
+€/ventana**, un **30,7 %** menos que pedir la previsión del LightGBM directo.
+
+- **Intervalos** (LightGBM cuantílico con CQR, media de las 4 ventanas): el intervalo nominal del
+  80 % cubre el 87,2 % y el del 95 %, el 96,3 %. Redondeados a enteros hacia fuera, cubren el 95,4 %
+  y el 98,5 %. Detalle en [intervalos](docs/resultados/intervalos.md).
+- **Bootstrap** (pareado por serie, 10.000 remuestreos, IC 95 %; [bootstrap](docs/resultados/bootstrap.md)):
+  - LightGBM directo frente a la media móvil: **mejora real** en WAPE (−0,023) y en € (2.176
+    €/ventana).
+  - LightGBM con lag 28 frente a la media móvil: **no concluyente** en WAPE (el IC incluye 0) y
+    mejora real en € (853 €/ventana).
+  - Pedir el cuantil τ_c frente al LightGBM directo: **mejora real** (19.852 €/ventana).
+
+Las cifras de la tabla salen de [`resumen_backtesting.json`](docs/resultados/resumen_backtesting.json);
+los euros de [coste](docs/resultados/coste.md), [intervalos](docs/resultados/intervalos.md) y
+[bootstrap](docs/resultados/bootstrap.md) pueden diferir unos € (hasta 3) por el equipo en que se
+entrenó LightGBM; el README usa siempre los del JSON.
+
+## Hallazgos
+
+- **LightGBM directo gana a la media móvil por poco, pero de verdad:** WAPE 0,725 frente a 0,748 y
+  el IC del bootstrap no incluye 0 ([modelos](docs/resultados/modelos.md),
+  [bootstrap](docs/resultados/bootstrap.md)).
+- **Pedir el cuantil τ_c ahorra mucho más que afinar el modelo:** un 30,7 % del coste frente a unos
+  2.176 € por ventana de ganar a la media móvil ([coste](docs/resultados/coste.md)).
+- **El naive estacional gana en series de poca venta e intermitentes**, y no por la estacionalidad
+  semanal: copia los ceros, que es la mediana de esas series y lo que premia el error absoluto
+  ([naive estacional](docs/resultados/naive_estacional.md)).
+- **SHAP:** las ventas hasta el origen explican el 58,9 % de |φ| e `item_id` es la segunda
+  variable (16,4 %), porque memoriza el nivel de cada serie ([SHAP](docs/resultados/shap.md)).
+
+## Supuestos del coste
+
+Los costes son supuestos documentados, no datos de Walmart. Rotura = margen bruto × precio (FOODS
+30 %, HOUSEHOLD 35 %, HOBBIES 40 %); sobrestock = merma y almacenaje como % del precio (10 %, 3 % y
+3 %); se calcula por día y serie, sin compensar errores entre días. Detalle y sensibilidad en
+[coste](docs/resultados/coste.md).
+
+## Arquitectura
 
 ```text
-data/                 Script de descarga (los datos no se incluyen en Git)
-  raw/                Originales de Kaggle, sin modificar
-  interim/            Subconjunto CA_1 derivado de raw/
-sql/                  Consultas numeradas de DuckDB
-src/demandcast/
-  features/           Creación de variables
-  models/             Modelos de previsión
-  evaluation/         Backtesting y evaluación
-  api/                API de previsión
-notebooks/            Exploración
-app/                  Demo
-tests/                Pruebas automatizadas
-docs/                 Documentación técnica
+M5 (Kaggle) -> DuckDB + SQL -> features -> backtesting y modelos -> MLflow -> artefactos
+                                                                                  |
+Docker (imágenes en GHCR) -> Azure Container Apps <- demo Streamlit <- API FastAPI
 ```
 
-## Instalación
+```text
+.github/workflows/    CI (ruff y pytest)
+app/                  Demo Streamlit
+data/                 Script de descarga (raw/, interim/ y la base DuckDB no van a Git)
+docker/               Dockerfiles de la API y la demo, prueba de humo y publicación en GHCR
+docs/                 Guía de despliegue, resultados/ (informes, JSON y gráficos) y diseños
+notebooks/            Exploración
+sql/                  Consultas numeradas de DuckDB (carga, features y análisis)
+src/demandcast/
+  api/                API de previsión (/forecast, /explain, /series, /health)
+  demo/               Cliente HTTP y gráficos de la demo
+  evaluation/         Backtesting, métricas, coste, intervalos, bootstrap e informes
+  features/           Carga en DuckDB y features
+  models/             Baselines, LightGBM, entrenamiento final, inferencia y SHAP
+tests/                Pruebas automatizadas
+compose.yaml          API y demo en local con Docker
+```
 
-Requiere **Python 3.12** y [uv](https://docs.astral.sh/uv/), que instala las versiones exactas
-de `uv.lock`:
+`artifacts/` (modelos finales) y `mlruns/` se generan en local y no van a Git.
+
+## Ejecutar en local
+
+### Con Docker
+
+La API necesita `artifacts/forecast/` (ver más abajo cómo generarlo) porque se copia a la imagen.
+
+```bash
+docker compose up --build        # API en :8000 y demo en :8501
+uv run python docker/humo.py     # prueba de humo, con todo arrancado
+docker compose down
+```
+
+### Sin Docker
 
 ```bash
 uv sync --all-extras
+uv run --extra api uvicorn demandcast.api.app:app            # API en :8000
+uv run --extra demo streamlit run app/streamlit_app.py       # demo (con la API arrancada)
 ```
 
-Extras: `datos` (cliente de Kaggle, solo para descargar) y `dev` (ruff y pytest).
+La demo lee la URL de la API de `DEMANDCAST_API_URL` y la API busca los artefactos en
+`DEMANDCAST_ARTIFACTS_DIR` (por defecto `artifacts/forecast`).
+
+### De dónde salen los artefactos
+
+Del entrenamiento final, que necesita la base DuckDB (sección Datos) y tarda unos 23 min:
+
+```bash
+uv run python -m demandcast.models.entrenamiento_final       # --no-mlflow para no registrar el run
+```
+
+Para reproducir el backtesting y los informes:
+
+```bash
+uv run python -m demandcast.evaluation.ejecutar_backtesting  # 5 modelos x 4 ventanas (~14 min)
+uv run python -m demandcast.evaluation.ejecutar_cuantiles    # cuantílicos para intervalos y pedido
+uv run python -m demandcast.evaluation.informe_modelos       # también informe_baselines, _coste, _intervalos y _bootstrap
+```
 
 ## Datos
 
@@ -63,16 +158,34 @@ El script es idempotente: si los originales ya están en `data/raw/`, no se cone
 uv run python -m demandcast.features.cargar_duckdb
 ```
 
-Ejecuta en orden `sql/01_cargar_tablas.sql`, `02_ventas_largo.sql` y `03_ventas_diarias.sql`.
-La tabla final `sales_daily` tiene una fila por producto y día, con calendario, SNAP de
-California y precio semanal, y empieza en la primera semana con precio de cada producto.
+Ejecuta en orden las consultas `sql/01` a `sql/06` (~35 s). `sales_daily` tiene una fila por
+producto y día, con calendario, SNAP de California y precio semanal, y empieza en la primera semana
+con precio de cada producto; `features_daily` y `future_features` añaden las variables del modelo.
+Las consultas de análisis están en `sql/10` a `sql/19` y la exploración, en `notebooks/`.
 
-## Comprobaciones de desarrollo
+## Despliegue
+
+La API y la demo corren en Azure Container Apps (plan Consumption, escala a cero) a partir de
+imágenes privadas en GHCR; el coste objetivo es 0 €/mes, con una alerta de presupuesto de 5 €. Se
+construye y se sube desde un equipo local y se despliega a mano con `az`. Guía paso a paso en
+[docs/despliegue.md](docs/despliegue.md).
+
+## Desarrollo
 
 ```bash
 uv run ruff check .
+uv run ruff format --check .
 uv run pytest
 ```
 
-El test marcado `datos_reales` verifica las cifras del subconjunto real y se omite si no se ha
-descargado.
+La CI de GitHub Actions ejecuta lo mismo en cada push y PR a `main`, en un clon limpio sin datos.
+Los tests marcados `datos_reales` verifican las cifras del subconjunto real y se omiten si no se ha
+descargado M5.
+
+## Limitaciones
+
+- Una sola tienda (CA_1) y tres categorías: no se sabe si los resultados se mantienen en otras.
+- CQR supone intercambiabilidad, que en series temporales no se cumple: es una corrección empírica,
+  y la cobertura se mide fuera de la calibración.
+- Arranque en frío: tras un rato sin visitas, la primera petición tarda unos 25-50 s.
+- Los datos y los artefactos no van a Git por la licencia de M5.

@@ -385,6 +385,9 @@ correo no cumple el objetivo, así que no lo uses solo.
   imagen (176 MB comprimidos) y unos 14 s de carga. No es un fallo de configuración. Remedio:
   recarga la página al cabo de unos 30 s, o despierta antes la API con
   `curl -s "https://$API_FQDN/health"`.
+- **Las peticiones se quedan colgadas ~1 min justo después de `az containerapp update`:** es la
+  retirada de la revisión anterior mientras entra la nueva. Se resuelve sola; espera ese minuto
+  antes de pasar la prueba de humo (`docker/humo.py`) o de dar el despliegue por fallido.
 - **La demo carga pero dice que no conecta con la API:** `DEMANDCAST_API_URL` mal puesta. Comprueba
   que es `https://<fqdn de la API>` **sin barra final ni `/docs`**, y corrígela:
 
