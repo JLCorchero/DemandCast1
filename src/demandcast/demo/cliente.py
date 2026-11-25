@@ -11,6 +11,9 @@ import httpx
 DEFAULT_API_URL = "http://localhost:8000"
 # Comando de arranque que se muestra cuando la API no responde.
 API_COMMAND = "uv run --extra api uvicorn demandcast.api.app:app"
+# Espera máxima (s) de la primera llamada a /health: cubre el arranque en frío medido en Azure
+# (unos 25 s) cuando la API está escalada a cero.
+WAKE_TIMEOUT = 60.0
 
 
 class ApiUnavailableError(RuntimeError):
@@ -45,9 +48,13 @@ class Cliente:
     def _unavailable(self) -> str:
         return f"No se puede conectar con la API en {self.base_url}. Arráncala con: {API_COMMAND}."
 
-    def _request(self, method: str, path: str, json: dict | None = None) -> dict:
+    def _request(
+        self, method: str, path: str, json: dict | None = None, timeout: float | None = None
+    ) -> dict:
+        # `timeout` por petición: si es None se usa el del cliente.
+        extra = {} if timeout is None else {"timeout": timeout}
         try:
-            response = self._client.request(method, path, json=json)
+            response = self._client.request(method, path, json=json, **extra)
         except httpx.TimeoutException as error:
             raise ApiUnavailableError(self._unavailable()) from error
         except httpx.TransportError as error:
@@ -65,8 +72,9 @@ class Cliente:
         except ValueError:
             return response.text
 
-    def health(self) -> dict:
-        return self._request("GET", "/health")
+    def health(self, timeout: float | None = None) -> dict:
+        """Estado de la API. `timeout` opcional, solo para esta petición (p. ej. `WAKE_TIMEOUT`)."""
+        return self._request("GET", "/health", timeout=timeout)
 
     def series(self) -> dict:
         return self._request("GET", "/series")

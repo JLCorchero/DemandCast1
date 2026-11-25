@@ -14,6 +14,7 @@ import pytest
 pytest.importorskip("streamlit")
 pytest.importorskip("plotly")
 
+import streamlit as st  # noqa: E402
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 import demandcast.demo.cliente as cliente_mod  # noqa: E402
@@ -196,7 +197,7 @@ def test_app_forecast_falla_muestra_error_sin_traza(monkeypatch) -> None:
     class ClienteFake:
         base_url = "http://test"
 
-        def health(self) -> dict:
+        def health(self, timeout: float | None = None) -> dict:
             return {"model_version": "v", "origin": "2016-05-22", "n_series": 1}
 
         def series(self) -> dict:
@@ -229,6 +230,34 @@ def test_app_forecast_falla_muestra_error_sin_traza(monkeypatch) -> None:
     mensajes = "\n".join(str(error.value) for error in at.error)
     assert "API" in mensajes
     assert "uvicorn" in mensajes
+
+
+def test_app_health_con_wake_timeout_y_series_sin_el(monkeypatch) -> None:
+    """/health se pide con WAKE_TIMEOUT; /series (y el resto) con el timeout normal."""
+    llamadas: list[tuple[str, float | None]] = []
+    # Las cachés de la app persisten entre `AppTest` del mismo proceso: se vacían para que /health
+    # llegue de verdad al cliente falso.
+    st.cache_data.clear()
+    st.cache_resource.clear()
+
+    class ClienteFake:
+        base_url = "http://test"
+
+        def health(self, timeout: float | None = None) -> dict:
+            llamadas.append(("health", timeout))
+            return {"model_version": "v", "origin": "2016-05-22", "n_series": 0}
+
+        def series(self) -> dict:
+            llamadas.append(("series", None))
+            return {"n_series": 0, "series": []}
+
+    monkeypatch.setattr(cliente_mod, "Cliente", ClienteFake)
+    at = AppTest.from_file(_app_path(), default_timeout=30).run()
+
+    assert not at.exception
+    assert llamadas[0] == ("health", cliente_mod.WAKE_TIMEOUT)
+    assert ("series", None) in llamadas
+    assert cliente_mod.WAKE_TIMEOUT == 60.0
 
 
 # --- Aislamiento --------------------------------------------------------------------------------

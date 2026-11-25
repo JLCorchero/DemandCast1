@@ -17,6 +17,7 @@ import streamlit as st
 
 from demandcast.demo.cliente import (
     API_COMMAND,
+    WAKE_TIMEOUT,
     ApiError,
     ApiUnavailableError,
     Cliente,
@@ -41,7 +42,8 @@ def _cliente() -> Cliente:
 
 @st.cache_data(ttl=SERIES_TTL)
 def _health() -> dict:
-    return _cliente().health()
+    # Espera hasta WAKE_TIMEOUT: con la API escalada a cero la primera llamada tarda ~25 s.
+    return _cliente().health(timeout=WAKE_TIMEOUT)
 
 
 @st.cache_data(ttl=SERIES_TTL)
@@ -135,7 +137,8 @@ def main() -> None:
     cliente = _cliente()
 
     try:
-        health = _health()
+        with st.spinner("Despertando la API… si estaba en reposo puede tardar unos 30 s."):
+            health = _health()
         series = _series()
     except ApiUnavailableError as error:
         _error_api(error)

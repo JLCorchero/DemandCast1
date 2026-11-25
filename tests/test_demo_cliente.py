@@ -29,6 +29,30 @@ def test_health_200() -> None:
     assert cliente.health() == {"status": "ok"}
 
 
+def test_health_timeout_por_peticion_y_resto_con_10_s() -> None:
+    vistos: dict[str, dict] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        vistos[request.url.path] = request.extensions["timeout"]
+        return httpx.Response(200, json={})
+
+    cliente = _cliente(handler)
+    cliente.health(timeout=60.0)
+    cliente.series()
+    assert vistos["/health"]["read"] == 60.0 and vistos["/health"]["connect"] == 60.0
+    assert vistos["/series"]["read"] == 10.0 and vistos["/series"]["connect"] == 10.0
+    cliente.health()
+    assert vistos["/health"]["read"] == 10.0
+
+
+def test_health_con_timeout_lanza_api_unavailable() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("lento", request=request)
+
+    with pytest.raises(ApiUnavailableError):
+        _cliente(handler).health(timeout=60.0)
+
+
 def test_series_200() -> None:
     cliente = _cliente(lambda request: httpx.Response(200, json={"n_series": 1, "series": []}))
     assert cliente.series()["n_series"] == 1
