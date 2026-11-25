@@ -6,7 +6,7 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
 
 **Última actualización:** 2026-11-25, tras cerrar el bloque 6.2 (publicación en GHCR y guía de Azure).
 **Fase 6 en curso** (diseño aprobado en `docs/superpowers/specs/2026-11-25-fase6-design.md`); siguiente:
-6.2b redesplegada (`:b3935db`, humo en Azure en verde); falta la comprobación en frío en el navegador → 6.3 README. **Desplegado en Azure** (ver §6). Ver §7.
+6.2b redesplegada (`:b3935db`, humo en Azure en verde) y comprobada en frío en el navegador por el usuario (aviso «Despertando la API…» y carga sin error) → 6.3 README. **Desplegado en Azure** (ver §6). Ver §7.
 
 ---
 
@@ -286,6 +286,7 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
   guía §1). **Arranque en frío** (las dos a cero): demo 23,2 s, API 25,6 s; en caliente `/health`
   0,33 s, `/forecast` 0,47 s. Justo después de un `az containerapp update` puede haber ~1 min en el
   que las peticiones se cuelgan mientras se retira la revisión anterior (visto al redesplegar).
+  Con la 6.2b, comprobado en el navegador con las dos a cero: sale el aviso y la demo carga sin error.
 - Pendiente menor: mover `DEFAULT_OUT_DIR` a un módulo de rutas cuando se toquen los runners.
 
 ## 7. Próximos pasos
@@ -298,5 +299,4 @@ y `item_id` es la 2.ª feature (16,4 %): memoriza el nivel de cada serie (ver ha
 **Fase 5 CERRADA:** ~~5.1~~ → ~~5.2~~ → ~~5.3~~ → ~~5.4~~ → ~~5.5~~ → ~~5.6~~.
 Al final del proyecto, pasada corta de sobreingeniería sobre lo nuevo.
 
-**Fase 6 en curso:** ~~6.1~~ → ~~6.2~~ → ~~despliegue real~~ → ~~6.2b~~ → redesplegar
-con `publicar.sh` + `az containerapp update` (SHA nuevo) y humo → 6.3 README (con las URL y los tiempos) → 6.4 vídeo y post (skill del usuario) → pasada final de sobreingeniería.
+**Fase 6 en curso:** ~~6.1~~ → ~~6.2~~ → ~~despliegue real~~ → ~~6.2b~~ → ~~redespliegue y prueba en frío~~ → 6.3 README (con las URL y los tiempos) → 6.4 vídeo y post (skill del usuario) → pasada final de sobreingeniería.
