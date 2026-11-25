@@ -5,8 +5,8 @@ Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloq
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
 **Última actualización:** 2026-11-25, tras cerrar el bloque 5.5 (demo Streamlit). Fase 5 en curso
-(diseño en `docs/superpowers/specs/2026-11-22-fase5-design.md`); siguiente: encargo de la 5.6 (tests
-y CI con GitHub Actions), con las decisiones a consultar listadas en §7.
+(diseño en `docs/superpowers/specs/2026-11-22-fase5-design.md`); siguiente: revisar la 5.6 (tests
+y CI con GitHub Actions), encargada (ver §7).
 
 ---
 
@@ -247,8 +247,9 @@ y `item_id` es la 2.ª feature (16,4 %): memoriza el nivel de cada serie (ver ha
 **5.6** tests y CI (GitHub Actions). Al final del proyecto, pasada corta de
 sobreingeniería sobre lo nuevo. Fase 6: Docker, despliegue (a decidir), README, vídeo y post.
 
-**Siguiente: encargo de la 5.6 (tests y CI).** Decisiones a consultar al usuario antes del encargo:
-qué extras instala la CI (p. ej. `dev` + `api` + `demo`, sin `experimentos`/`explicacion` pesados o
-con ellos); cómo tratar los tests `datos_reales` (sin base en la CI → se omiten) y los lentos;
-versión de Python y SO (ubuntu, ¿matriz con Windows/macOS?); disparadores (push y PR a `main`);
-caché de `uv`; si se añaden huecos de tests detectados en las revisiones (orden del 404, etc.).
+**5.6 encargada (2026-11-25), `docs/tareas/5.6.md`.** Decisiones del usuario: la CI instala todos
+los extras menos `datos` y `notebooks` (en un clon limpio sin datos: 436 passed, 9 skipped
+`datos_reales`); solo `ubuntu-latest`; disparadores push y PR a `main` + `workflow_dispatch`; caché de
+`uv` y `uv sync --locked`. Pasada de tests limitada a `importorskip` coherente (hoy `test_api` rompe la
+colección sin el extra `api`) y a dos huecos de revisiones (orden del 404, errata). Sin cobertura ni
+badge (fase 6).
