@@ -4,15 +4,15 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-24, tras cerrar el bloque 5.4 (API FastAPI). Fase 5 en curso
-(diseño en `docs/superpowers/specs/2026-11-22-fase5-design.md`); siguiente: encargo de la 5.5 (demo
-Streamlit), con las decisiones a consultar listadas en §7.
+**Última actualización:** 2026-11-25, tras cerrar el bloque 5.5 (demo Streamlit). Fase 5 en curso
+(diseño en `docs/superpowers/specs/2026-11-22-fase5-design.md`); siguiente: encargo de la 5.6 (tests
+y CI con GitHub Actions), con las decisiones a consultar listadas en §7.
 
 ---
 
 ## 1. Estado actual
 
-- **Fases 1-4 CERRADAS**; fase 5: 5.1, 5.2, 5.3 y 5.4 cerradas.
+- **Fases 1-4 CERRADAS**; fase 5: 5.1-5.5 cerradas.
 - Base `data/demandcast.duckdb` (471 MB, fuera de Git): `sales_daily`, `sales_eda` (hasta el corte),
   `features_daily`, `future_features`. Análisis `sql/10-19` + `notebooks/01_exploracion.ipynb`.
 - Código (`src/demandcast/`):
@@ -21,17 +21,21 @@ Streamlit), con las decisiones a consultar listadas en §7.
     `coste`, `intervalos` (posproceso, CQR, métricas), `ejecutar_cuantiles` (W0-W4 →
     `quantile_predictions.parquet`, brutos), `bootstrap`, `registro_mlflow`, `informe_comun` y los 6
     informes → `docs/resultados/{baselines,modelos,naive_estacional,coste,intervalos,bootstrap}.md`;
-    `informe_shap` → `docs/resultados/shap.md` + `shap/*.png` (desde artefactos, sin DuckDB).
+    `informe_shap` → `docs/resultados/shap.md` + `shap/*.png` (desde artefactos, sin DuckDB);
+    `exportar_resumen` → `docs/resultados/resumen_backtesting.json` (versionado, para la demo).
   - `models`: `baselines` (`Naive`, `SeasonalNaive7`, `MovingAverage28`), `lightgbm_model`
     (`lightgbm_lag28`), `lightgbm_direct` (`lightgbm_direct`), `quantile_models`
     (`LightGBMQuantileForecaster`, `EmpiricalQuantileBaseline`), `inferencia`, `entrenamiento_final`,
     `explicacion` (TreeSHAP nativo, `explain_from_artifacts`).
   - `api`: `app` (FastAPI, `create_app`, `lifespan`), `esquemas` (Pydantic), `servicio` (resolución de
     ids, aviso, respuestas). Ver contrato en §6.
+  - `demo`: `cliente` (httpx), `formato`, `graficos` y `resumen` (Plotly), sin Streamlit; la
+    interfaz está en `app/streamlit_app.py`.
   - `features`: `cargar_duckdb`, `consultas_analisis`, `features_origen` (`build_origin_dataset`,
     `training_origins`, `build_future_dataset`).
 - Artefactos de la previsión final en `artifacts/forecast/` (65 MB, fuera de Git; ver §6).
-- ruff limpio; pytest **418 tests** en verde (los `datos_reales` se omiten si no hay base).
+- ruff limpio; pytest **445 tests** en verde (los `datos_reales` se omiten si no hay base; los de
+  la demo con streamlit/plotly, si falta el extra `demo`).
 
 ## 2. Bloques cerrados
 
@@ -55,6 +59,7 @@ Streamlit), con las decisiones a consultar listadas en §7.
 | 5.2 | `entrenamiento_final` (media + cuantiles con origen d_1941, CQR con W4 recalculado = 4.3 con diferencia 0) → artefactos de 65 MB; `inferencia` (`load_artifacts`, `predict_from_artifacts`) sin DuckDB; run `final_forecast` en MLflow. Ejecutor: OpenCode (DeepSeek V4 Pro); 2 correcciones menores del Arquitecto. | fbc047f … 6b3fb42 |
 | 5.3 | `explicacion` (TreeSHAP nativo con `pred_contrib`, escala log, aditividad comprobada; `explain_from_artifacts` → `daily` + `summary`) e `informe_shap` (8 secciones, 5 PNG; ventas hasta el origen 58,9 % de \|φ\|, `item_id` 2.ª con 16,4 %). Ejecutor: OpenCode (DeepSeek V4 Pro); 1 ronda de correcciones (columna `h` duplicada → prefijo `phi_`). | 57db62b … 831cd74 |
 | 5.4 | API FastAPI (`/health`, `POST /forecast`, `GET /explain/{id}`) sobre `predict_from_artifacts`/`explain_from_artifacts`; aviso de series sin ventas ≥ 28 días (62 series) sin tocar el pedido; límite de 100 ids. 17 tests. Ejecutor: OpenCode (DeepSeek V4 Pro); aprobado sin correcciones. | 6af3b0e |
+| 5.5 | Demo Streamlit (pestañas Producto y Backtesting) que solo habla con la API; `GET /series`; `exportar_resumen` → JSON versionado del backtesting. 445 tests. Ejecutor: OpenCode (DeepSeek V4 Pro); 1 ronda de 5 correcciones (la clave: `test_demo` rompía la suite sin el extra `demo`). | 1311820 … 9cbd9d9 |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -106,6 +111,10 @@ Streamlit), con las decisiones a consultar listadas en §7.
 - **API (2026-11-24)**: series con `days_since_last_sale ≥ 28` en el origen → `warning` informativo;
   **la previsión y el pedido no cambian** (hallazgo 5.3). Máximo **100 ids** por `/forecast` (422,
   contados antes de deduplicar).
+- **Demo (2026-11-25)**: resumen del backtesting en JSON versionado generado reutilizando los
+  informes; gráficos Plotly; SHAP como barras del `summary` con `exp(φ)` (sin `shap` en la demo);
+  endpoint `GET /series` para el selector (categoría + búsqueda por `item_id`); un producto a la vez;
+  extra `demo` (`streamlit`, `plotly`, `httpx`); URL en `DEMANDCAST_API_URL`.
 
 ## 4. Datos (cifras verificadas)
 
@@ -126,6 +135,8 @@ uv run python -m demandcast.evaluation.informe_<baselines|modelos|coste|interval
 uv run python -m demandcast.evaluation.analisis_naive_estacional
 uv run python -m demandcast.models.entrenamiento_final       # artefactos finales + MLflow (~23 min en el Mac; --out-dir, --no-mlflow)
 uv run --extra api uvicorn demandcast.api.app:app            # API (artefactos en DEMANDCAST_ARTIFACTS_DIR, por defecto artifacts/forecast)
+uv run --extra demo streamlit run app/streamlit_app.py       # demo (API arrancada; DEMANDCAST_API_URL, DEMANDCAST_SUMMARY_PATH)
+uv run python -m demandcast.evaluation.exportar_resumen      # regenera docs/resultados/resumen_backtesting.json
 uv run mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db
 uv run ruff check . && uv run ruff format --check . && uv run pytest
 ```
@@ -209,6 +220,20 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
   A, B.»; 0 o > 100 ids → 422. Constantes `MAX_IDS_PER_REQUEST`, `STALE_SALES_DAYS` en `servicio`.
   Importar la API no carga shap/matplotlib/mlflow (test en subproceso). Tiempos reales: arranque
   0,7 s, una serie ~0,25 s, `/explain` ~0,35 s. `TestClient` avisa de que `httpx` está obsoleto.
+- **`GET /series` (5.5)** → `{n_series, series: [{id, item_id, cat_id, days_since_last_sale,
+  warning}]}` ordenado por id, desde `app.state.meta` con `warning_for` (mismo aviso que
+  `/forecast`), sin llamar al modelo (`servicio.build_series_list_response`).
+- **Demo (5.5)**: `demandcast.demo` no importa `duckdb`/`lightgbm`/`shap`/`mlflow` ni
+  `demandcast.models`/`evaluation` (test en subproceso). `Cliente(base_url=None, timeout=10.0,
+  transport=None)` con `health/series/forecast/explain`; errores `ApiUnavailableError`,
+  `UnknownSeriesError`, `ApiError`. App: `Cliente` único con `st.cache_resource`, `/health` y
+  `/series` con `st.cache_data(ttl=30)`; `/forecast` y `/explain` sin caché. Figuras con
+  `separators=",."`. Tests: `test_demo_cliente.py` (solo httpx) y `test_demo.py` (con
+  `importorskip` de streamlit y plotly; `AppTest`). **Toda dependencia opcional en tests, con
+  `importorskip`** y comprobado en un venv limpio (`UV_PROJECT_ENVIRONMENT=<dir> uv run --extra dev ...`).
+- **JSON del resumen** (`docs/resultados/resumen_backtesting.json`): métricas, coste por modelo,
+  pedido τ_c y bootstrap; sus euros pueden diferir unos € de los `.md` según el equipo (LightGBM).
+- Pendiente menor: errata `distigue` en un nombre de test de `tests/test_demo.py`.
 - Pendiente menor: mover `DEFAULT_OUT_DIR` a un módulo de rutas cuando se toquen los runners.
 
 ## 7. Próximos pasos
@@ -218,14 +243,12 @@ el bootstrap, 2.173 €/ventana); **pedir el cuantil τ_c ahorra 19.854 €/vent
 directo. Según SHAP, las ventas hasta el origen explican el 58,9 % de |φ|
 y `item_id` es la 2.ª feature (16,4 %): memoriza el nivel de cada serie (ver hallazgo en §6).
 
-**Fase 5:** ~~5.1~~ → ~~5.2~~ → ~~5.3~~ → ~~5.4~~ →
-**5.5** demo Streamlit → **5.6** tests y CI (GitHub Actions). Al final del proyecto, pasada corta de
+**Fase 5:** ~~5.1~~ → ~~5.2~~ → ~~5.3~~ → ~~5.4~~ → ~~5.5~~ →
+**5.6** tests y CI (GitHub Actions). Al final del proyecto, pasada corta de
 sobreingeniería sobre lo nuevo. Fase 6: Docker, despliegue (a decidir), README, vídeo y post.
 
-**5.5 encargada (2026-11-25), `docs/tareas/5.5.md`.** Decisiones del usuario: resumen del
-backtesting en JSON versionado (`docs/resultados/resumen_backtesting.json`, generado por
-`evaluation/exportar_resumen.py`); gráficos Plotly y SHAP como barras del `summary` con `exp(φ)` (sin
-`shap` en la demo); endpoint nuevo `GET /series` para el selector (filtro por categoría + búsqueda por
-`item_id`); un producto a la vez, extra `demo` (`streamlit`, `plotly`, `httpx`), lógica en
-`src/demandcast/demo/` e interfaz en `app/streamlit_app.py`. URL en `DEMANDCAST_API_URL`
-(por defecto `http://localhost:8000`); si la API no responde, error claro con el comando.
+**Siguiente: encargo de la 5.6 (tests y CI).** Decisiones a consultar al usuario antes del encargo:
+qué extras instala la CI (p. ej. `dev` + `api` + `demo`, sin `experimentos`/`explicacion` pesados o
+con ellos); cómo tratar los tests `datos_reales` (sin base en la CI → se omiten) y los lentos;
+versión de Python y SO (ubuntu, ¿matriz con Windows/macOS?); disparadores (push y PR a `main`);
+caché de `uv`; si se añaden huecos de tests detectados en las revisiones (orden del 404, etc.).
