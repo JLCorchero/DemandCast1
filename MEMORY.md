@@ -222,16 +222,10 @@ y `item_id` es la 2.ª feature (16,4 %): memoriza el nivel de cada serie (ver ha
 **5.5** demo Streamlit → **5.6** tests y CI (GitHub Actions). Al final del proyecto, pasada corta de
 sobreingeniería sobre lo nuevo. Fase 6: Docker, despliegue (a decidir), README, vídeo y post.
 
-**Para preparar la 5.5 (demo Streamlit, F3):** la demo llama a la API (dos servicios); por producto,
-historia reciente (`include_history`), previsión 28 días con banda del 80 %, pedido recomendado,
-aviso si lo hay y SHAP del producto (`/explain`); pestaña con resultados del backtesting (WAPE y €).
-Decisiones a consultar al usuario antes del encargo:
-1. Resumen del backtesting para la pestaña: ¿exportar un archivo pequeño versionado (CSV/JSON desde
-   `metrics.parquet` y los informes) o leer cifras de los `.md`? (la demo no debe tocar la base ni
-   los parquet completos).
-2. Gráficos: Plotly (interactivo) o Altair/nativos de Streamlit; cómo mostrar el SHAP (barras del
-   `summary` con factor `exp(φ)` en vez de waterfall de `shap`, para no meter `shap` en la demo).
-3. Selección de producto: buscador por `item_id` + filtro por categoría; ¿lista de ids desde un
-   endpoint nuevo o desde `/forecast` por lotes? (hoy no hay endpoint que liste las series).
-4. URL de la API configurable (`DEMANDCAST_API_URL`) y qué hace la demo si la API no responde.
-5. Extra `demo` (`streamlit`, cliente HTTP) y si la demo admite varios productos a la vez.
+**5.5 encargada (2026-11-25), `docs/tareas/5.5.md`.** Decisiones del usuario: resumen del
+backtesting en JSON versionado (`docs/resultados/resumen_backtesting.json`, generado por
+`evaluation/exportar_resumen.py`); gráficos Plotly y SHAP como barras del `summary` con `exp(φ)` (sin
+`shap` en la demo); endpoint nuevo `GET /series` para el selector (filtro por categoría + búsqueda por
+`item_id`); un producto a la vez, extra `demo` (`streamlit`, `plotly`, `httpx`), lógica en
+`src/demandcast/demo/` e interfaz en `app/streamlit_app.py`. URL en `DEMANDCAST_API_URL`
+(por defecto `http://localhost:8000`); si la API no responde, error claro con el comando.
