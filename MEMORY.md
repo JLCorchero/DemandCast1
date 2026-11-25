@@ -6,7 +6,7 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
 
 **Última actualización:** 2026-11-25, tras cerrar el bloque 6.2 (publicación en GHCR y guía de Azure).
 **Fase 6 en curso** (diseño aprobado en `docs/superpowers/specs/2026-11-25-fase6-design.md`); siguiente:
-despliegue real (usuario + Arquitecto, siguiendo `docs/despliegue.md`). Ver §7.
+6.2b (la demo despierta la API) → redesplegar → 6.3 README. **Desplegado en Azure** (ver §6). Ver §7.
 
 ---
 
@@ -135,6 +135,8 @@ despliegue real (usuario + Arquitecto, siguiendo `docs/despliegue.md`). Ver §7.
   `publicar.sh` aborta con el árbol sucio; desplegar **siempre con el SHA** (con la misma etiqueta
   Container Apps no crea revisión). Alerta de 5 € **por el portal** (`az consumption budget` no
   avisa por correo). Token de Azure para GHCR: **PAT classic** solo `read:packages`, con caducidad.
+- **Arranque en frío (2026-11-25)**: «despertar con aviso»: la demo llama a `/health` con 60 s y
+  `st.spinner`; el resto, 10 s (tarea 6.2b). Descartados: timeout global, `min-replicas 1`, nada.
 - **Demo sin modelo (2026-11-25)**: extra `modelo` (duckdb + lightgbm); las dependencias principales
   son solo `pandas`.
 
@@ -274,6 +276,14 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
   `tests/test_dockerignore.py` (también vigila que `demo` no arrastre `modelo`).
 - **Extra `modelo`**: lo incluyen `api`, `dev`, `experimentos`, `explicacion` y `notebooks` vía
   `demandcast[modelo]`; `demo` y `datos` no. Un extra nuevo que use LightGBM/DuckDB debe incluirlo.
+- **Despliegue (2026-11-25)**: grupo `demandcast-rg`, `spaincentral`, entorno `demandcast-env`
+  (sin Log Analytics), apps `demandcast-api` y `demandcast-demo` (0,5 vCPU / 1 GiB, 0-1 réplicas),
+  imagen `:f73087e`. Demo: https://demandcast-demo.blackocean-2254d834.spaincentral.azurecontainerapps.io ·
+  API: https://demandcast-api.blackocean-2254d834.spaincentral.azurecontainerapps.io/docs. Humo en
+  Azure en verde. Paquetes GHCR privados; token PAT classic `demandcast-azure` (`read:packages`, 90 días)
+  como secreto de las apps. Alerta de 5 € creada en el portal. `az` 2.93.0 con `uv tool` (apaños en la
+  guía §1). **Arranque en frío** (las dos a cero): demo 23,2 s, API 25,6 s; en caliente `/health`
+  0,33 s, `/forecast` 0,47 s.
 - Pendiente menor: mover `DEFAULT_OUT_DIR` a un módulo de rutas cuando se toquen los runners.
 
 ## 7. Próximos pasos
@@ -286,8 +296,5 @@ y `item_id` es la 2.ª feature (16,4 %): memoriza el nivel de cada serie (ver ha
 **Fase 5 CERRADA:** ~~5.1~~ → ~~5.2~~ → ~~5.3~~ → ~~5.4~~ → ~~5.5~~ → ~~5.6~~.
 Al final del proyecto, pasada corta de sobreingeniería sobre lo nuevo.
 
-**Fase 6 en curso:** ~~6.1~~ → ~~6.2~~ → **despliegue real** (usuario + Arquitecto, `docs/despliegue.md`;
-necesita cuenta de Azure y `az`, que en macOS solo tiene instalación oficial con Homebrew y el Mac
-usa MacPorts; probar la rama de subida de `publicar.sh`; medir el arranque en frío de la API y de la
-demo: el cliente de la demo tiene `timeout=10.0`) → 6.3 README (con la URL; decidir si se sube el
-timeout) → 6.4 vídeo y post (skill del usuario) → pasada final de sobreingeniería.
+**Fase 6 en curso:** ~~6.1~~ → ~~6.2~~ → ~~despliegue real~~ → **6.2b** (la demo despierta la API) → redesplegar
+con `publicar.sh` + `az containerapp update` (SHA nuevo) y humo → 6.3 README (con las URL y los tiempos) → 6.4 vídeo y post (skill del usuario) → pasada final de sobreingeniería.
