@@ -15,6 +15,8 @@ NOTEBOOK_PATH = PROJECT_ROOT / "notebooks" / "01_exploracion.ipynb"
     reason="Base real no construida: ejecuta python -m demandcast.features.cargar_duckdb.",
 )
 def test_real_exploration_notebook_runs() -> None:
+    # El notebook importa matplotlib (extra `notebooks`): sin él, se omite en vez de fallar.
+    pytest.importorskip("matplotlib")
     """nbclient detecta cualquier error de las consultas, tablas o gráficos del notebook."""
     notebook = nbformat.read(NOTEBOOK_PATH, as_version=4)
 

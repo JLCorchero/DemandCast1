@@ -33,33 +33,34 @@ interface OverviewViewProps {
   onSelectProduct: (itemId: string) => void;
 }
 
+// Respaldo sin API: valores copiados de `/overview` con los artefactos de `model_version` b7d1819-dirty.
 const DEFAULT_CATEGORIES = [
   {
     cat_id: "FOODS",
     n_series: 1437,
-    n_warnings: 31,
+    n_warnings: 25,
     tau: 0.75,
     stockout_margin: 0.3,
     overstock_rate: 0.1,
-    avg_days_since_last_sale: 4.2,
+    avg_days_since_last_sale: 2.35,
   },
   {
     cat_id: "HOUSEHOLD",
     n_series: 1047,
-    n_warnings: 20,
+    n_warnings: 22,
     tau: 0.921,
     stockout_margin: 0.35,
     overstock_rate: 0.03,
-    avg_days_since_last_sale: 5.1,
+    avg_days_since_last_sale: 3.25,
   },
   {
     cat_id: "HOBBIES",
     n_series: 565,
-    n_warnings: 11,
+    n_warnings: 15,
     tau: 0.93,
     stockout_margin: 0.4,
     overstock_rate: 0.03,
-    avg_days_since_last_sale: 6.4,
+    avg_days_since_last_sale: 5.68,
   },
 ];
 
