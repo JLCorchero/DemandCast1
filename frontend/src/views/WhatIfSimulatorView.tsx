@@ -12,21 +12,37 @@ import {
   YAxis,
 } from "recharts";
 import { KpiCard } from "../components/KpiCard";
-import { formatEs, formatPct } from "../lib/format";
+import { formatEs, formatEuros, formatPct } from "../lib/format";
+import { cheapestPolicy, nearestLevel, policyCosts } from "../lib/policyCost";
+import type { BacktestSummary } from "../types/api";
 
 interface CategoryDefaults {
   marginPct: number;
   overstockPct: number;
 }
 
-const DEFAULTS: Record<string, CategoryDefaults> = {
-  FOODS: { marginPct: 30, overstockPct: 10 },
-  HOUSEHOLD: { marginPct: 35, overstockPct: 3 },
-  HOBBIES: { marginPct: 40, overstockPct: 3 },
-};
+interface WhatIfSimulatorViewProps {
+  summary: BacktestSummary;
+}
 
-export function WhatIfSimulatorView() {
-  const [category, setCategory] = useState<string>("FOODS");
+function policyLabel(level: number | null): string {
+  return level === null ? "Media del directo" : `Cuantil ${formatEs(level, 3)}`;
+}
+
+export function WhatIfSimulatorView({ summary }: WhatIfSimulatorViewProps) {
+  const sweep = summary.order_policy_sweep;
+  // Supuestos base del backtesting (los mismos de coste.py), en % del precio.
+  const DEFAULTS = useMemo(() => {
+    const result: Record<string, CategoryDefaults> = {};
+    for (const [cat, a] of Object.entries(sweep.assumptions)) {
+      result[cat] = {
+        marginPct: Math.round(a.stockout_margin * 100),
+        overstockPct: Math.round(a.overstock_rate * 100),
+      };
+    }
+    return result;
+  }, [sweep]);
+  const [category, setCategory] = useState<string>(Object.keys(sweep.assumptions)[0]);
   const [marginPct, setMarginPct] = useState<number>(DEFAULTS.FOODS.marginPct);
   const [overstockPct, setOverstockPct] = useState<number>(DEFAULTS.FOODS.overstockPct);
 
@@ -46,6 +62,18 @@ export function WhatIfSimulatorView() {
   const baseDef = DEFAULTS[category];
   const baseTau = baseDef.marginPct / (baseDef.marginPct + baseDef.overstockPct);
   const baseRatio = baseDef.marginPct / baseDef.overstockPct;
+
+  const costs = useMemo(
+    () => policyCosts(sweep, category, marginPct / 100, overstockPct / 100),
+    [sweep, category, marginPct, overstockPct]
+  );
+  const meanCost = costs.find((c) => c.level === null);
+  const best = cheapestPolicy(costs);
+  const saving = meanCost && best ? meanCost.cost - best.cost : 0;
+  const savingPct = meanCost && meanCost.cost > 0 ? (saving / meanCost.cost) * 100 : 0;
+  const maxCost = Math.max(...costs.map((c) => c.cost), 1);
+  const nearest = nearestLevel(tau, sweep.levels);
+  const lowestLevel = Math.min(...sweep.levels);
 
   const sensitivityData = useMemo(() => {
     const ratios = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20];
@@ -80,10 +108,13 @@ export function WhatIfSimulatorView() {
 
 
       <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-700 dark:text-amber-300">
-        <strong>Nota:</strong> los <span className="font-mono">τ_c</span> del modelo desplegado son
-        los de los supuestos base (FOODS 0,750, HOUSEHOLD 0,921, HOBBIES 0,930). Cambiar los
-        sliders <strong>no</strong> recalcula previsiones ni pedidos: solo muestra el cuantil
-        teórico τ* = c_u / (c_u + c_o).
+        <strong>Nota:</strong> coste real del backtesting W1-W4 recalculado con tus supuestos; las
+        previsiones no cambian. El modelo desplegado pide con los{" "}
+        <span className="font-mono">τ_c</span> de los supuestos base (
+        {Object.entries(sweep.assumptions)
+          .map(([cat, a]) => `${cat} ${formatEs(a.tau, 3)}`)
+          .join(", ")}
+        ); los sliders no recalculan pedidos, solo el coste de las políticas ya entrenadas.
       </p>
 
       {/* Selector de categoría y sliders */}
@@ -187,6 +218,75 @@ export function WhatIfSimulatorView() {
               badge={ratio >= 3 ? "Asimetría alta" : "Equilibrado"}
               badgeTone={ratio >= 3 ? "amber" : "slate"}
             />
+          </div>
+
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/70">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Coste real por política de pedido · {category}
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              Media de las ventanas W1-W4 (€ por ventana de 28 días) con margen {marginPct} % y
+              merma {overstockPct} %. Pedido calibrado con CQR y redondeo «{sweep.rounding_rule}».
+            </p>
+            <div className="mt-3 space-y-2">
+              {costs.map((c) => {
+                const isBest = best?.policy === c.policy;
+                return (
+                  <div key={c.policy} className="text-xs">
+                    <div className="flex justify-between">
+                      <span
+                        className={`font-medium ${
+                          isBest
+                            ? "text-emerald-600 dark:text-emerald-300"
+                            : "text-slate-700 dark:text-slate-300"
+                        }`}
+                      >
+                        {policyLabel(c.level)}
+                        {isBest && (
+                          <span className="ml-2 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold">
+                            Más barata
+                          </span>
+                        )}
+                      </span>
+                      <span className="font-mono text-slate-900 dark:text-white">
+                        {formatEuros(c.cost)}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                      <div
+                        className="bg-rose-500"
+                        style={{ width: `${(c.stockout / maxCost) * 100}%` }}
+                        title={`Rotura ${formatEuros(c.stockout)}`}
+                      />
+                      <div
+                        className="bg-sky-400"
+                        style={{ width: `${(c.overstock / maxCost) * 100}%` }}
+                        title={`Sobrestock ${formatEuros(c.overstock)}`}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="text-rose-500">■</span> Rotura · <span className="text-sky-400">■</span>{" "}
+              Sobrestock
+            </p>
+            {best && meanCost && (
+              <p className="mt-3 rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-600 dark:bg-slate-800/70 dark:text-slate-300">
+                Mejor política: <strong>{policyLabel(best.level)}</strong>
+                {best.level === null
+                  ? ": con estos supuestos ningún cuantil mejora a la media."
+                  : `, ahorra ${formatEuros(saving)} por ventana (${formatPct(savingPct, 1)}) frente a la media del directo.`}{" "}
+                τ* teórico = {formatEs(tau, 3)}
+                {nearest !== null && <>; nivel entrenado más cercano: {formatEs(nearest, 3)}</>}.
+              </p>
+            )}
+            {tau < lowestLevel && (
+              <p className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
+                No hay cuantil entrenado cerca de τ*; la comparación es aproximada.
+              </p>
+            )}
           </div>
 
           <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/70">

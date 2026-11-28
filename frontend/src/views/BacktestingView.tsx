@@ -26,7 +26,8 @@ const LINE_COLORS = ["#6366f1", "#38bdf8", "#10b981", "#f59e0b", "#f43f5e"];
 const BAR_LABELS: Record<string, string> = {
   stockout: "Rotura de stock",
   overstock: "Sobrestock",
-  orderTotal: "Pedido τ_c (total)",
+  orderStockout: "Rotura (pedido τ_c)",
+  orderOverstock: "Sobrestock (pedido τ_c)",
 };
 
 export function BacktestingView({ summary }: BacktestingViewProps) {
@@ -43,7 +44,8 @@ export function BacktestingView({ summary }: BacktestingViewProps) {
       name: string;
       stockout?: number;
       overstock?: number;
-      orderTotal?: number;
+      orderStockout?: number;
+      orderOverstock?: number;
       total: number;
     }> = summary.models.map((m) => ({
       name: modelLabel(m.model),
@@ -51,10 +53,10 @@ export function BacktestingView({ summary }: BacktestingViewProps) {
       overstock: Math.round(m.overstock_eur_mean),
       total: Math.round(m.cost_eur.mean),
     }));
-    // El resumen no trae el desglose rotura/sobrestock del pedido τ_c: solo se muestra el total.
     rows.push({
       name: modelLabel(summary.order_policy.model),
-      orderTotal: Math.round(summary.order_policy.cost_eur.mean),
+      orderStockout: Math.round(summary.order_policy.stockout_eur_mean),
+      orderOverstock: Math.round(summary.order_policy.overstock_eur_mean),
       total: Math.round(summary.order_policy.cost_eur.mean),
     });
     return rows.sort((a, b) => a.total - b.total);
@@ -169,8 +171,8 @@ export function BacktestingView({ summary }: BacktestingViewProps) {
             Coste medio por ventana: Rotura vs. Sobrestock (€)
           </h2>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Los modelos puntuales se apilan con su rotura y sobrestock reales. El pedido τ_c
-            muestra solo el total: el resumen no incluye su desglose rotura/sobrestock.
+            Cada barra se apila con su rotura y sobrestock reales del backtesting, también el
+            pedido τ_c (tonos verdes).
           </p>
           <div className="mt-4 h-72">
             <ResponsiveContainer width="100%" height="100%">
@@ -207,7 +209,8 @@ export function BacktestingView({ summary }: BacktestingViewProps) {
                 <Legend formatter={(v) => BAR_LABELS[v] ?? v} />
                 <Bar dataKey="stockout" stackId="a" fill="#f43f5e" radius={[0, 0, 0, 0]} />
                 <Bar dataKey="overstock" stackId="a" fill="#38bdf8" radius={[0, 6, 6, 0]} />
-                <Bar dataKey="orderTotal" stackId="a" fill="#10b981" radius={[0, 6, 6, 0]} />
+                <Bar dataKey="orderStockout" stackId="a" fill="#059669" radius={[0, 0, 0, 0]} />
+                <Bar dataKey="orderOverstock" stackId="a" fill="#6ee7b7" radius={[0, 6, 6, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

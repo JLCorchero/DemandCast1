@@ -126,6 +126,29 @@ export interface BootstrapRow {
   verdict: string;
 }
 
+export interface PolicyAssumption {
+  stockout_margin: number;
+  overstock_rate: number;
+  tau: number;
+}
+
+export interface PolicySweepRow {
+  policy: string;
+  level: number | null;
+  cat_id: string;
+  backtest_window: string;
+  shortage_value_eur: number;
+  excess_value_eur: number;
+  n_rows: number;
+}
+
+export interface OrderPolicySweep {
+  levels: number[];
+  rounding_rule: string;
+  assumptions: Record<string, PolicyAssumption>;
+  rows: PolicySweepRow[];
+}
+
 export interface BacktestSummary {
   generated_on: string;
   windows: ("W1" | "W2" | "W3" | "W4")[];
@@ -135,6 +158,9 @@ export interface BacktestSummary {
     cost_eur: WindowMetric;
     saving_vs_direct_eur_mean: number;
     saving_vs_direct_pct: number;
+    stockout_eur_mean: number;
+    overstock_eur_mean: number;
   };
   bootstrap: BootstrapRow[];
+  order_policy_sweep: OrderPolicySweep;
 }

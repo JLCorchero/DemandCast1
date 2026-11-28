@@ -10,11 +10,24 @@ from datetime import date
 import numpy as np
 import pandas as pd
 import pytest
+from test_intervalos import ORIGINS, make_pipeline_inputs
 
+from demandcast.evaluation import coste
 from demandcast.evaluation.bootstrap import Differences
-from demandcast.evaluation.exportar_resumen import _bootstrap_rows, build_summary, main
+from demandcast.evaluation.coste import daily_cost
+from demandcast.evaluation.exportar_resumen import (
+    _bootstrap_rows,
+    build_policy_sweep,
+    build_summary,
+    main,
+    policy_name,
+    policy_sweep_rows,
+    policy_values,
+    sweep_levels,
+)
 from demandcast.evaluation.informe_bootstrap import SAVING, WAPE, Pair, PairResult
 from demandcast.evaluation.informe_comun import RESULTS_DIR
+from demandcast.evaluation.intervalos import build_evaluation, order_quantiles
 from demandcast.features.cargar_duckdb import DEFAULT_DB_PATH
 
 WINDOWS = ["W1", "W2", "W3", "W4"]
@@ -57,7 +70,24 @@ def _costs() -> pd.DataFrame:
 
 
 def _series_cost(values: list[float]) -> pd.DataFrame:
-    return pd.DataFrame({"backtest_window": WINDOWS, "cost": values})
+    # Desglose: 60 % rotura y 40 % sobrestock del coste de cada ventana.
+    return pd.DataFrame(
+        {
+            "backtest_window": WINDOWS,
+            "cost": values,
+            "stockout_cost": [value * 0.6 for value in values],
+            "overstock_cost": [value * 0.4 for value in values],
+        }
+    )
+
+
+def _sweep() -> dict:
+    return {
+        "levels": [0.75],
+        "rounding_rule": "nearest",
+        "assumptions": {},
+        "rows": [],
+    }
 
 
 BOOTSTRAP = [
@@ -82,6 +112,7 @@ def test_build_summary_con_cifras_a_mano() -> None:
         _series_cost([50.0, 60.0, 70.0, 80.0]),
         _series_cost([100.0, 120.0, 140.0, 160.0]),
         BOOTSTRAP,
+        _sweep(),
     )
 
     assert summary["generated_on"] == "2026-11-25"
@@ -106,6 +137,13 @@ def test_build_summary_con_cifras_a_mano() -> None:
     assert order["cost_eur"]["mean"] == pytest.approx(65.0)
     assert order["saving_vs_direct_eur_mean"] == pytest.approx(65.0)
     assert order["saving_vs_direct_pct"] == pytest.approx(50.0)
+    # Desglose real del pedido: 60 % / 40 % del coste medio (65 €).
+    assert order["stockout_eur_mean"] == pytest.approx(39.0)
+    assert order["overstock_eur_mean"] == pytest.approx(26.0)
+    assert order["stockout_eur_mean"] + order["overstock_eur_mean"] == pytest.approx(
+        order["cost_eur"]["mean"]
+    )
+    assert summary["order_policy_sweep"] == _sweep()
 
     assert summary["bootstrap"] == BOOTSTRAP
 
@@ -119,6 +157,7 @@ def test_build_summary_json_sin_nan() -> None:
         _series_cost([50.0, 60.0, 70.0, 80.0]),
         _series_cost([100.0, 120.0, 140.0, 160.0]),
         BOOTSTRAP,
+        _sweep(),
     )
 
     def rechazar(value: str) -> None:
@@ -185,3 +224,192 @@ def test_resumen_versionado_tiene_los_5_modelos() -> None:
     assert len(summary["models"]) == 5
     direct = next(m for m in summary["models"] if m["model"] == "lightgbm_direct")
     assert direct["wape"]["mean"] == pytest.approx(0.725, abs=0.001)
+
+
+# --- Barrido de políticas de pedido (6.2d) ------------------------------------------------------
+
+
+def test_sweep_levels_are_the_trained_order_levels_from_0_5() -> None:
+    levels = sweep_levels()
+    assert len(levels) == 5
+    assert levels[0] == 0.75 and levels[1] == 0.9 and levels[-1] == 0.975
+    assert levels[2] == pytest.approx(0.921, abs=1e-3)
+    assert levels[3] == pytest.approx(0.930, abs=1e-3)
+    assert all(level >= 0.5 for level in levels)
+    assert [policy_name(level) for level in levels] == [
+        "q0.75",
+        "q0.9",
+        "q0.921",
+        "q0.93",
+        "q0.975",
+    ]
+    assert policy_name(None) == "mean"
+
+
+def _four_rows() -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "backtest_window": ["W1"] * 4,
+            "cat_id": ["FOODS", "FOODS", "FOODS", "HOBBIES"],
+            # faltante, sobrante, acierto (precios distintos) y faltante con decimales
+            "sales": [5.0, 1.0, 2.0, 10.0],
+            "forecast": [3.0, 4.0, 2.0, 6.5],
+            "sell_price": [2.0, 3.0, 5.0, 1.0],
+        }
+    )
+
+
+def test_policy_values_by_hand_with_shortage_excess_and_hit() -> None:
+    result = policy_values(_four_rows(), "q0.75", 0.75).set_index("cat_id")
+
+    # FOODS: faltan 2 uds × 2 € = 4; sobran 3 uds × 3 € = 9; el acierto no suma.
+    assert result.loc["FOODS", "shortage_value_eur"] == pytest.approx(4.0)
+    assert result.loc["FOODS", "excess_value_eur"] == pytest.approx(9.0)
+    assert result.loc["FOODS", "n_rows"] == 3
+    # HOBBIES: faltan 3,5 uds × 1 € = 3,5.
+    assert result.loc["HOBBIES", "shortage_value_eur"] == pytest.approx(3.5)
+    assert result.loc["HOBBIES", "excess_value_eur"] == pytest.approx(0.0)
+    assert set(result["policy"]) == {"q0.75"}
+    assert set(result["level"]) == {0.75}
+
+
+def test_policy_values_rejects_missing_forecast_sales_or_price() -> None:
+    for column in ("forecast", "sales", "sell_price"):
+        broken = _four_rows()
+        broken.loc[0, column] = np.nan
+        with pytest.raises(ValueError, match=column):
+            policy_values(broken, "mean", None)
+
+
+def _sweep_inputs() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    raw, actuals = make_pipeline_inputs()
+    base = build_evaluation(raw, actuals, ORIGINS).rows[
+        ["backtest_window", "id", "date", "cat_id", "sales", "sell_price"]
+    ]
+    # Previsión continua del directo: 2,4 en todas las filas evaluadas (sin redondear).
+    direct = base[["backtest_window", "id", "date"]].assign(forecast=2.4)
+    return raw, actuals, base, direct
+
+
+def test_policy_sweep_mean_uses_continuous_forecast_and_quantiles_use_the_order() -> None:
+    raw, actuals, base, direct = _sweep_inputs()
+    levels = [0.75, 0.9]
+    rows = policy_sweep_rows(raw, actuals, ORIGINS, direct, levels, "nearest", base)
+
+    assert list(rows["policy"].unique()) == ["mean", "q0.75", "q0.9"]
+    assert rows["level"].isna().sum() == 6 and set(rows["level"].dropna()) == {0.75, 0.9}
+    # 3 políticas × 2 categorías × 3 ventanas evaluadas (W0 solo calibra); 10 series × 3 días.
+    assert len(rows) == 3 * 2 * 3
+    assert (rows["n_rows"] == 30).all()
+
+    # mean: faltante Σ max(y − 2,4; 0) × 2 € (sin redondear el 2,4) con las ventas de cada ventana.
+    mean = rows[rows["policy"] == "mean"].set_index(["cat_id", "backtest_window"])
+    sales = base[(base["cat_id"] == "FOODS") & (base["backtest_window"] == "W1")]["sales"]
+    assert mean.loc[("FOODS", "W1"), "shortage_value_eur"] == pytest.approx(
+        float(np.clip(sales - 2.4, 0, None).sum() * 2.0)
+    )
+    assert mean.loc[("FOODS", "W1"), "excess_value_eur"] == pytest.approx(
+        float(np.clip(2.4 - sales, 0, None).sum() * 2.0)
+    )
+
+    # q0.9: faltante − sobrante = Σ (y − pedido calibrado y redondeado) × precio (2 €).
+    evaluation = build_evaluation(
+        raw,
+        actuals,
+        ORIGINS,
+        tau_by_category=dict.fromkeys(["FOODS", "HOBBIES"], 0.9),
+        rounding_rule="nearest",
+    )
+    foods = evaluation.rows[
+        (evaluation.rows["cat_id"] == "FOODS") & (evaluation.rows["backtest_window"] == "W2")
+    ]
+    row = rows[(rows["policy"] == "q0.9") & (rows["cat_id"] == "FOODS")].set_index(
+        "backtest_window"
+    )
+    net = row.loc["W2", "shortage_value_eur"] - row.loc["W2", "excess_value_eur"]
+    assert net == pytest.approx(float(((foods["sales"] - foods["order_cal"]) * 2.0).sum()))
+
+
+def test_policy_sweep_requires_a_forecast_for_every_actual() -> None:
+    raw, actuals, base, direct = _sweep_inputs()
+    with pytest.raises(ValueError, match="sin previsión"):
+        policy_sweep_rows(raw, actuals, ORIGINS, direct.iloc[1:], [0.75], "nearest", base)
+
+
+def test_build_summary_sweep_shape_and_linearity_with_base_assumptions() -> None:
+    raw, actuals, base, direct = _sweep_inputs()
+    levels = [0.75, 0.9]
+    rows = policy_sweep_rows(raw, actuals, ORIGINS, direct, levels, "nearest", base)
+    sweep = build_policy_sweep(rows, levels, "nearest")
+
+    assert sweep["levels"] == levels and sweep["rounding_rule"] == "nearest"
+    assert set(sweep["assumptions"]) == {"FOODS", "HOUSEHOLD", "HOBBIES"}
+    assert sweep["assumptions"]["FOODS"] == {
+        "stockout_margin": 0.30,
+        "overstock_rate": 0.10,
+        "tau": 0.75,
+    }
+    first = sweep["rows"][0]
+    assert set(first) == {
+        "policy",
+        "level",
+        "cat_id",
+        "backtest_window",
+        "shortage_value_eur",
+        "excess_value_eur",
+        "n_rows",
+    }
+    assert first["policy"] == "mean" and first["level"] is None
+    json.dumps(sweep, allow_nan=False)  # sin NaN
+
+    # Linealidad: con los supuestos base, margen × faltante + tasa × sobrante = daily_cost.
+    direct_rows = base.merge(direct, on=["backtest_window", "id", "date"])
+    expected = daily_cost(direct_rows).groupby("backtest_window")["cost"].sum()
+    for window in ("W1", "W2", "W3"):
+        total = sum(
+            coste.STOCKOUT_MARGIN[r["cat_id"]] * r["shortage_value_eur"]
+            + coste.OVERSTOCK_RATE[r["cat_id"]] * r["excess_value_eur"]
+            for r in sweep["rows"]
+            if r["policy"] == "mean" and r["backtest_window"] == window
+        )
+        assert total == pytest.approx(float(expected[window]))
+    assert order_quantiles()["HOBBIES"] == sweep["assumptions"]["HOBBIES"]["tau"]
+
+
+@pytest.mark.datos_reales
+@pytest.mark.skipif(
+    not DEFAULT_DB_PATH.is_file(),
+    reason="Base real no construida: ejecuta python -m demandcast.features.cargar_duckdb.",
+)
+def test_barrido_versionado_reproduce_el_coste_del_directo_y_del_pedido() -> None:
+    summary = json.loads((RESULTS_DIR / "resumen_backtesting.json").read_text(encoding="utf-8"))
+    sweep = summary["order_policy_sweep"]
+    assumptions = sweep["assumptions"]
+    windows = summary["windows"]
+    by_key = {(r["policy"], r["cat_id"], r["backtest_window"]): r for r in sweep["rows"]}
+
+    def cost(policy_by_category: dict[str, str], window: str) -> float:
+        total = 0.0
+        for category, policy in policy_by_category.items():
+            row = by_key[(policy, category, window)]
+            total += (
+                assumptions[category]["stockout_margin"] * row["shortage_value_eur"]
+                + assumptions[category]["overstock_rate"] * row["excess_value_eur"]
+            )
+        return total
+
+    direct = next(m for m in summary["models"] if m["model"] == "lightgbm_direct")
+    mixture = {"FOODS": "q0.75", "HOUSEHOLD": "q0.921", "HOBBIES": "q0.93"}
+    for window in windows:
+        assert cost(dict.fromkeys(assumptions, "mean"), window) == pytest.approx(
+            direct["cost_eur"][window], abs=1.0
+        )
+        assert cost(mixture, window) == pytest.approx(
+            summary["order_policy"]["cost_eur"][window], abs=1.0
+        )
+    order = summary["order_policy"]
+    assert order["stockout_eur_mean"] + order["overstock_eur_mean"] == pytest.approx(
+        order["cost_eur"]["mean"], abs=1.0
+    )
+    assert direct["cost_eur"]["mean"] == pytest.approx(64649, abs=1.0)
+    assert order["cost_eur"]["mean"] == pytest.approx(44797, abs=1.0)

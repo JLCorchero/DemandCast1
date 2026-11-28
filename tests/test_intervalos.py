@@ -448,3 +448,56 @@ def test_pipeline_counts_inverted_intervals_and_crossings() -> None:
     fixed = fixed[fixed["date"] == ORIGINS["W1"] + pd.Timedelta(days=1)]
     assert (fixed[quantile_column(0.1)] <= fixed[quantile_column(0.9)]).all()
     assert (evaluation.corrections["n_inverted"] >= 0).all()
+
+
+# --- Parámetros opcionales de `build_evaluation` (6.2d) ---------------------------------------
+
+
+def test_build_evaluation_with_explicit_defaults_is_identical_to_no_parameters() -> None:
+    raw, actuals = make_pipeline_inputs()
+    default = build_evaluation(raw, actuals, ORIGINS)
+    explicit = build_evaluation(
+        raw,
+        actuals,
+        ORIGINS,
+        tau_by_category=order_quantiles(),
+        rounding_rule=default.rounding_rule,
+    )
+    pd.testing.assert_frame_equal(default.rows, explicit.rows)
+    pd.testing.assert_frame_equal(default.offsets, explicit.offsets)
+    assert explicit.rounding_rule == default.rounding_rule
+    assert len(default.rounding_costs) == 2  # por defecto sí se compara cada regla con W0
+
+
+def test_build_evaluation_forced_tau_orders_that_level_in_every_category() -> None:
+    raw, actuals = make_pipeline_inputs()
+    evaluation = build_evaluation(
+        raw, actuals, ORIGINS, tau_by_category={"FOODS": 0.9, "HOBBIES": 0.75}
+    )
+    rows = evaluation.rows
+    # Cuantil τ = centro + (τ − 0,5) × 10: FOODS (5) con 0,9 → 9; HOBBIES (3) con 0,75 → 5,5.
+    assert (rows.loc[rows["cat_id"] == "FOODS", "order_q"] == 9.0).all()
+    assert np.allclose(rows.loc[rows["cat_id"] == "HOBBIES", "order_q"], 5.5)
+    orders = evaluation.offsets[evaluation.offsets["kind"] == "order"]
+    assert set(orders.loc[orders["cat_id"] == "FOODS", "param"]) == {0.9}
+    assert set(orders.loc[orders["cat_id"] == "HOBBIES", "param"]) == {0.75}
+
+
+def test_build_evaluation_forced_rounding_rule_is_respected_and_skips_w0_choice() -> None:
+    raw, actuals = make_pipeline_inputs()
+    chosen = build_evaluation(raw, actuals, ORIGINS).rounding_rule
+    other = "ceil" if chosen == "nearest" else "nearest"
+    forced = build_evaluation(raw, actuals, ORIGINS, rounding_rule=other)
+    assert forced.rounding_rule == other
+    assert (forced.rows["order_raw"] == round_order(forced.rows["order_q"], other)).all()
+    assert (forced.rows["order_cal"] == round_order(forced.rows["order_cal_cont"], other)).all()
+    assert forced.rounding_costs.empty
+    assert list(forced.rounding_costs.columns) == ["rule", "cost"]
+
+
+def test_build_evaluation_rejects_untrained_level_and_unknown_rule() -> None:
+    raw, actuals = make_pipeline_inputs()
+    with pytest.raises(ValueError, match="no entrenados"):
+        build_evaluation(raw, actuals, ORIGINS, tau_by_category={"FOODS": 0.8, "HOBBIES": 0.9})
+    with pytest.raises(ValueError, match="Regla de redondeo desconocida"):
+        build_evaluation(raw, actuals, ORIGINS, rounding_rule="floor")

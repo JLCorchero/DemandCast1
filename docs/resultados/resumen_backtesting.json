@@ -1,5 +1,5 @@
 {
-  "generated_on": "2026-11-25",
+  "generated_on": "2026-11-28",
   "windows": [
     "W1",
     "W2",
@@ -183,7 +183,9 @@
       "mean": 44797.367675
     },
     "saving_vs_direct_eur_mean": 19851.815875166474,
-    "saving_vs_direct_pct": 30.706986206193715
+    "saving_vs_direct_pct": 30.706986206193715,
+    "stockout_eur_mean": 20987.8085,
+    "overstock_eur_mean": 23809.559175000002
   },
   "bootstrap": [
     {
@@ -231,5 +233,682 @@
       "ci_high": 21095.392824019666,
       "verdict": "mejora real"
     }
-  ]
+  ],
+  "order_policy_sweep": {
+    "levels": [
+      0.75,
+      0.9,
+      0.921052631579,
+      0.93023255814,
+      0.975
+    ],
+    "rounding_rule": "nearest",
+    "assumptions": {
+      "FOODS": {
+        "stockout_margin": 0.3,
+        "overstock_rate": 0.1,
+        "tau": 0.75
+      },
+      "HOUSEHOLD": {
+        "stockout_margin": 0.35,
+        "overstock_rate": 0.03,
+        "tau": 0.921052631579
+      },
+      "HOBBIES": {
+        "stockout_margin": 0.4,
+        "overstock_rate": 0.03,
+        "tau": 0.93023255814
+      }
+    },
+    "rows": [
+      {
+        "policy": "mean",
+        "level": null,
+        "cat_id": "FOODS",
+        "backtest_window": "W1",
+        "shortage_value_eur": 84304.12828366528,
+        "excess_value_eur": 69019.84598433788,
+        "n_rows": 40224
+      },
+      {
+        "policy": "mean",
+        "level": null,
+        "cat_id": "FOODS",
+        "backtest_window": "W2",
+        "shortage_value_eur": 85315.13716522585,
+        "excess_value_eur": 72991.83627203258,
+        "n_rows": 40236
+      },
+      {
+        "policy": "mean",
+        "level": null,
+        "cat_id": "FOODS",
+        "backtest_window": "W3",
+        "shortage_value_eur": 77082.84000962114,
+        "excess_value_eur": 80354.88484952226,
+        "n_rows": 40236
+      },
+      {
+        "policy": "mean",
+        "level": null,
+        "cat_id": "FOODS",
+        "backtest_window": "W4",
+        "shortage_value_eur": 91255.4746314059,
+        "excess_value_eur": 74123.8205757298,
+        "n_rows": 40236
+      },
+      {
+        "policy": "mean",
+        "level": null,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W1",
+        "shortage_value_eur": 29375.917670603107,
+        "excess_value_eur": 28115.03475016724,
+        "n_rows": 15820
+      },
+      {
+        "policy": "mean",
+        "level": null,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W2",
+        "shortage_value_eur": 28082.37211856472,
+        "excess_value_eur": 29336.110919742416,
+        "n_rows": 15820
+      },
+      {
+        "policy": "mean",
+        "level": null,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W3",
+        "shortage_value_eur": 28869.612559565936,
+        "excess_value_eur": 29570.275024417548,
+        "n_rows": 15820
+      },
+      {
+        "policy": "mean",
+        "level": null,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W4",
+        "shortage_value_eur": 30656.86618359071,
+        "excess_value_eur": 30537.69167565674,
+        "n_rows": 15820
+      },
+      {
+        "policy": "mean",
+        "level": null,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W1",
+        "shortage_value_eur": 49521.37736561462,
+        "excess_value_eur": 46881.33175131361,
+        "n_rows": 29316
+      },
+      {
+        "policy": "mean",
+        "level": null,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W2",
+        "shortage_value_eur": 48026.22649694943,
+        "excess_value_eur": 48780.118090562275,
+        "n_rows": 29316
+      },
+      {
+        "policy": "mean",
+        "level": null,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W3",
+        "shortage_value_eur": 51796.39670351832,
+        "excess_value_eur": 52516.467207340494,
+        "n_rows": 29316
+      },
+      {
+        "policy": "mean",
+        "level": null,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W4",
+        "shortage_value_eur": 54148.01948807605,
+        "excess_value_eur": 52406.5363688986,
+        "n_rows": 29316
+      },
+      {
+        "policy": "q0.75",
+        "level": 0.75,
+        "cat_id": "FOODS",
+        "backtest_window": "W1",
+        "shortage_value_eur": 48456.43,
+        "excess_value_eur": 131088.74,
+        "n_rows": 40224
+      },
+      {
+        "policy": "q0.75",
+        "level": 0.75,
+        "cat_id": "FOODS",
+        "backtest_window": "W2",
+        "shortage_value_eur": 51220.11,
+        "excess_value_eur": 137579.24,
+        "n_rows": 40236
+      },
+      {
+        "policy": "q0.75",
+        "level": 0.75,
+        "cat_id": "FOODS",
+        "backtest_window": "W3",
+        "shortage_value_eur": 48649.35,
+        "excess_value_eur": 135277.64,
+        "n_rows": 40236
+      },
+      {
+        "policy": "q0.75",
+        "level": 0.75,
+        "cat_id": "FOODS",
+        "backtest_window": "W4",
+        "shortage_value_eur": 55984.0,
+        "excess_value_eur": 137867.88,
+        "n_rows": 40236
+      },
+      {
+        "policy": "q0.75",
+        "level": 0.75,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W1",
+        "shortage_value_eur": 18900.31,
+        "excess_value_eur": 46873.62,
+        "n_rows": 15820
+      },
+      {
+        "policy": "q0.75",
+        "level": 0.75,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W2",
+        "shortage_value_eur": 18815.75,
+        "excess_value_eur": 44774.06,
+        "n_rows": 15820
+      },
+      {
+        "policy": "q0.75",
+        "level": 0.75,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W3",
+        "shortage_value_eur": 18815.6,
+        "excess_value_eur": 46839.82,
+        "n_rows": 15820
+      },
+      {
+        "policy": "q0.75",
+        "level": 0.75,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W4",
+        "shortage_value_eur": 21125.68,
+        "excess_value_eur": 48397.36,
+        "n_rows": 15820
+      },
+      {
+        "policy": "q0.75",
+        "level": 0.75,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W1",
+        "shortage_value_eur": 31192.07,
+        "excess_value_eur": 80044.08,
+        "n_rows": 29316
+      },
+      {
+        "policy": "q0.75",
+        "level": 0.75,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W2",
+        "shortage_value_eur": 30922.62,
+        "excess_value_eur": 77551.64,
+        "n_rows": 29316
+      },
+      {
+        "policy": "q0.75",
+        "level": 0.75,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W3",
+        "shortage_value_eur": 35369.32,
+        "excess_value_eur": 81077.05,
+        "n_rows": 29316
+      },
+      {
+        "policy": "q0.75",
+        "level": 0.75,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W4",
+        "shortage_value_eur": 35026.74,
+        "excess_value_eur": 86476.7,
+        "n_rows": 29316
+      },
+      {
+        "policy": "q0.9",
+        "level": 0.9,
+        "cat_id": "FOODS",
+        "backtest_window": "W1",
+        "shortage_value_eur": 20540.61,
+        "excess_value_eur": 266822.35,
+        "n_rows": 40224
+      },
+      {
+        "policy": "q0.9",
+        "level": 0.9,
+        "cat_id": "FOODS",
+        "backtest_window": "W2",
+        "shortage_value_eur": 20491.18,
+        "excess_value_eur": 286254.04,
+        "n_rows": 40236
+      },
+      {
+        "policy": "q0.9",
+        "level": 0.9,
+        "cat_id": "FOODS",
+        "backtest_window": "W3",
+        "shortage_value_eur": 17740.420000000002,
+        "excess_value_eur": 295419.96,
+        "n_rows": 40236
+      },
+      {
+        "policy": "q0.9",
+        "level": 0.9,
+        "cat_id": "FOODS",
+        "backtest_window": "W4",
+        "shortage_value_eur": 26757.58,
+        "excess_value_eur": 276903.77,
+        "n_rows": 40236
+      },
+      {
+        "policy": "q0.9",
+        "level": 0.9,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W1",
+        "shortage_value_eur": 8175.11,
+        "excess_value_eur": 104472.73,
+        "n_rows": 15820
+      },
+      {
+        "policy": "q0.9",
+        "level": 0.9,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W2",
+        "shortage_value_eur": 6582.65,
+        "excess_value_eur": 110701.33,
+        "n_rows": 15820
+      },
+      {
+        "policy": "q0.9",
+        "level": 0.9,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W3",
+        "shortage_value_eur": 6808.11,
+        "excess_value_eur": 109564.93000000001,
+        "n_rows": 15820
+      },
+      {
+        "policy": "q0.9",
+        "level": 0.9,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W4",
+        "shortage_value_eur": 8502.44,
+        "excess_value_eur": 110401.62,
+        "n_rows": 15820
+      },
+      {
+        "policy": "q0.9",
+        "level": 0.9,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W1",
+        "shortage_value_eur": 12312.98,
+        "excess_value_eur": 176180.24,
+        "n_rows": 29316
+      },
+      {
+        "policy": "q0.9",
+        "level": 0.9,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W2",
+        "shortage_value_eur": 10822.74,
+        "excess_value_eur": 185687.65,
+        "n_rows": 29316
+      },
+      {
+        "policy": "q0.9",
+        "level": 0.9,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W3",
+        "shortage_value_eur": 13474.57,
+        "excess_value_eur": 188856.55,
+        "n_rows": 29316
+      },
+      {
+        "policy": "q0.9",
+        "level": 0.9,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W4",
+        "shortage_value_eur": 13788.17,
+        "excess_value_eur": 189844.29,
+        "n_rows": 29316
+      },
+      {
+        "policy": "q0.921",
+        "level": 0.921052631579,
+        "cat_id": "FOODS",
+        "backtest_window": "W1",
+        "shortage_value_eur": 15708.210000000001,
+        "excess_value_eur": 313437.84,
+        "n_rows": 40224
+      },
+      {
+        "policy": "q0.921",
+        "level": 0.921052631579,
+        "cat_id": "FOODS",
+        "backtest_window": "W2",
+        "shortage_value_eur": 17060.670000000002,
+        "excess_value_eur": 323983.59,
+        "n_rows": 40236
+      },
+      {
+        "policy": "q0.921",
+        "level": 0.921052631579,
+        "cat_id": "FOODS",
+        "backtest_window": "W3",
+        "shortage_value_eur": 13524.1,
+        "excess_value_eur": 339519.1,
+        "n_rows": 40236
+      },
+      {
+        "policy": "q0.921",
+        "level": 0.921052631579,
+        "cat_id": "FOODS",
+        "backtest_window": "W4",
+        "shortage_value_eur": 22209.09,
+        "excess_value_eur": 319366.74,
+        "n_rows": 40236
+      },
+      {
+        "policy": "q0.921",
+        "level": 0.921052631579,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W1",
+        "shortage_value_eur": 6652.55,
+        "excess_value_eur": 119711.07,
+        "n_rows": 15820
+      },
+      {
+        "policy": "q0.921",
+        "level": 0.921052631579,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W2",
+        "shortage_value_eur": 5113.38,
+        "excess_value_eur": 124504.77,
+        "n_rows": 15820
+      },
+      {
+        "policy": "q0.921",
+        "level": 0.921052631579,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W3",
+        "shortage_value_eur": 5703.77,
+        "excess_value_eur": 123376.11,
+        "n_rows": 15820
+      },
+      {
+        "policy": "q0.921",
+        "level": 0.921052631579,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W4",
+        "shortage_value_eur": 6782.03,
+        "excess_value_eur": 125550.97,
+        "n_rows": 15820
+      },
+      {
+        "policy": "q0.921",
+        "level": 0.921052631579,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W1",
+        "shortage_value_eur": 9528.33,
+        "excess_value_eur": 205074.73,
+        "n_rows": 29316
+      },
+      {
+        "policy": "q0.921",
+        "level": 0.921052631579,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W2",
+        "shortage_value_eur": 8840.58,
+        "excess_value_eur": 206591.86000000002,
+        "n_rows": 29316
+      },
+      {
+        "policy": "q0.921",
+        "level": 0.921052631579,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W3",
+        "shortage_value_eur": 11008.9,
+        "excess_value_eur": 212676.58000000002,
+        "n_rows": 29316
+      },
+      {
+        "policy": "q0.921",
+        "level": 0.921052631579,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W4",
+        "shortage_value_eur": 10893.17,
+        "excess_value_eur": 215552.7,
+        "n_rows": 29316
+      },
+      {
+        "policy": "q0.93",
+        "level": 0.93023255814,
+        "cat_id": "FOODS",
+        "backtest_window": "W1",
+        "shortage_value_eur": 13756.79,
+        "excess_value_eur": 338865.61,
+        "n_rows": 40224
+      },
+      {
+        "policy": "q0.93",
+        "level": 0.93023255814,
+        "cat_id": "FOODS",
+        "backtest_window": "W2",
+        "shortage_value_eur": 15070.62,
+        "excess_value_eur": 347550.45,
+        "n_rows": 40236
+      },
+      {
+        "policy": "q0.93",
+        "level": 0.93023255814,
+        "cat_id": "FOODS",
+        "backtest_window": "W3",
+        "shortage_value_eur": 11723.77,
+        "excess_value_eur": 365601.52,
+        "n_rows": 40236
+      },
+      {
+        "policy": "q0.93",
+        "level": 0.93023255814,
+        "cat_id": "FOODS",
+        "backtest_window": "W4",
+        "shortage_value_eur": 20516.39,
+        "excess_value_eur": 337485.17,
+        "n_rows": 40236
+      },
+      {
+        "policy": "q0.93",
+        "level": 0.93023255814,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W1",
+        "shortage_value_eur": 5866.72,
+        "excess_value_eur": 130410.49,
+        "n_rows": 15820
+      },
+      {
+        "policy": "q0.93",
+        "level": 0.93023255814,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W2",
+        "shortage_value_eur": 4429.53,
+        "excess_value_eur": 133292.07,
+        "n_rows": 15820
+      },
+      {
+        "policy": "q0.93",
+        "level": 0.93023255814,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W3",
+        "shortage_value_eur": 4870.11,
+        "excess_value_eur": 132112.2,
+        "n_rows": 15820
+      },
+      {
+        "policy": "q0.93",
+        "level": 0.93023255814,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W4",
+        "shortage_value_eur": 6242.2,
+        "excess_value_eur": 132852.26,
+        "n_rows": 15820
+      },
+      {
+        "policy": "q0.93",
+        "level": 0.93023255814,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W1",
+        "shortage_value_eur": 8204.32,
+        "excess_value_eur": 223076.58000000002,
+        "n_rows": 29316
+      },
+      {
+        "policy": "q0.93",
+        "level": 0.93023255814,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W2",
+        "shortage_value_eur": 7823.2,
+        "excess_value_eur": 222351.69,
+        "n_rows": 29316
+      },
+      {
+        "policy": "q0.93",
+        "level": 0.93023255814,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W3",
+        "shortage_value_eur": 9590.02,
+        "excess_value_eur": 229641.76,
+        "n_rows": 29316
+      },
+      {
+        "policy": "q0.93",
+        "level": 0.93023255814,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W4",
+        "shortage_value_eur": 9622.39,
+        "excess_value_eur": 228777.14,
+        "n_rows": 29316
+      },
+      {
+        "policy": "q0.975",
+        "level": 0.975,
+        "cat_id": "FOODS",
+        "backtest_window": "W1",
+        "shortage_value_eur": 5369.53,
+        "excess_value_eur": 552122.25,
+        "n_rows": 40224
+      },
+      {
+        "policy": "q0.975",
+        "level": 0.975,
+        "cat_id": "FOODS",
+        "backtest_window": "W2",
+        "shortage_value_eur": 5738.63,
+        "excess_value_eur": 559264.4,
+        "n_rows": 40236
+      },
+      {
+        "policy": "q0.975",
+        "level": 0.975,
+        "cat_id": "FOODS",
+        "backtest_window": "W3",
+        "shortage_value_eur": 3769.78,
+        "excess_value_eur": 578853.79,
+        "n_rows": 40236
+      },
+      {
+        "policy": "q0.975",
+        "level": 0.975,
+        "cat_id": "FOODS",
+        "backtest_window": "W4",
+        "shortage_value_eur": 11022.36,
+        "excess_value_eur": 521546.01,
+        "n_rows": 40236
+      },
+      {
+        "policy": "q0.975",
+        "level": 0.975,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W1",
+        "shortage_value_eur": 2781.44,
+        "excess_value_eur": 193346.82,
+        "n_rows": 15820
+      },
+      {
+        "policy": "q0.975",
+        "level": 0.975,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W2",
+        "shortage_value_eur": 1618.39,
+        "excess_value_eur": 214732.77,
+        "n_rows": 15820
+      },
+      {
+        "policy": "q0.975",
+        "level": 0.975,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W3",
+        "shortage_value_eur": 1755.0,
+        "excess_value_eur": 207960.23,
+        "n_rows": 15820
+      },
+      {
+        "policy": "q0.975",
+        "level": 0.975,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W4",
+        "shortage_value_eur": 2463.97,
+        "excess_value_eur": 201368.35,
+        "n_rows": 15820
+      },
+      {
+        "policy": "q0.975",
+        "level": 0.975,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W1",
+        "shortage_value_eur": 3006.95,
+        "excess_value_eur": 356766.7,
+        "n_rows": 29316
+      },
+      {
+        "policy": "q0.975",
+        "level": 0.975,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W2",
+        "shortage_value_eur": 2458.88,
+        "excess_value_eur": 362843.1,
+        "n_rows": 29316
+      },
+      {
+        "policy": "q0.975",
+        "level": 0.975,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W3",
+        "shortage_value_eur": 3756.38,
+        "excess_value_eur": 356275.62,
+        "n_rows": 29316
+      },
+      {
+        "policy": "q0.975",
+        "level": 0.975,
+        "cat_id": "HOUSEHOLD",
+        "backtest_window": "W4",
+        "shortage_value_eur": 3468.18,
+        "excess_value_eur": 366583.47000000003,
+        "n_rows": 29316
+      }
+    ]
+  }
 }

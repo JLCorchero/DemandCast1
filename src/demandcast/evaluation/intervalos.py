@@ -361,6 +361,8 @@ def build_evaluation(
     actuals: pd.DataFrame,
     origins: Mapping[str, pd.Timestamp],
     cost_module: ModuleType = coste,
+    tau_by_category: Mapping[str, float] | None = None,
+    rounding_rule: str | None = None,
 ) -> Evaluation:
     """De cuantiles brutos a filas evaluadas con intervalos y pedidos, sin y con CQR.
 
@@ -368,9 +370,29 @@ def build_evaluation(
     `origins` (la primera solo calibra). `actuals`: [backtest_window, id, date, sales, cat_id, ...]
     con los reales de cada ventana (D6: todo real debe tener los 7 cuantiles). Cada ventana, salvo
     la primera, se calibra con las previsiones de la anterior.
+
+    Por defecto el cuantil de pedido de cada categoría es τ_c (`order_quantiles`) y la regla de
+    redondeo se elige con W0. Dos parámetros opcionales fuerzan ambas cosas (barrido de políticas
+    de la 6.2d); sin ellos el resultado es idéntico al de siempre:
+    - `tau_by_category`: nivel de pedido por categoría; cada nivel debe ser uno de los cuantiles
+      entrenados (`all_quantiles`), si no `ValueError`.
+    - `rounding_rule`: regla de `ROUNDING_RULES` ya decidida (no se vuelve a elegir con W0); en
+      ese caso `rounding_costs` queda vacío (columnas `rule`, `cost`) porque no se compara nada.
     """
     quantiles = all_quantiles(cost_module)
-    tau_by_category = order_quantiles(cost_module)
+    if tau_by_category is None:
+        tau_by_category = order_quantiles(cost_module)
+    else:
+        tau_by_category = dict(tau_by_category)
+        untrained = sorted({tau for tau in tau_by_category.values() if tau not in quantiles})
+        if untrained:
+            raise ValueError(
+                f"Cuantiles de pedido no entrenados: {untrained} (entrenados: {list(quantiles)})."
+            )
+    if rounding_rule is not None and rounding_rule not in ROUNDING_RULES:
+        raise ValueError(
+            f"Regla de redondeo desconocida: {rounding_rule!r} (válidas: {ROUNDING_RULES})."
+        )
     windows = list(origins)
     if len(windows) < 2:
         raise ValueError("Hacen falta al menos dos ventanas: una de calibración y una evaluada.")
@@ -387,7 +409,10 @@ def build_evaluation(
         processed[name] = _process_window(wide, window_actuals, tau_by_category)
 
     # La regla de redondeo del pedido se elige SOLO con la ventana de calibración (W0).
-    rounding_rule, rounding_costs = choose_rounding_rule(processed[windows[0]], cost_module)
+    if rounding_rule is None:
+        rounding_rule, rounding_costs = choose_rounding_rule(processed[windows[0]], cost_module)
+    else:
+        rounding_costs = pd.DataFrame({"rule": [], "cost": []})
 
     evaluated, offset_rows, correction_rows = [], [], []
     for previous, name in zip(windows[:-1], windows[1:], strict=True):

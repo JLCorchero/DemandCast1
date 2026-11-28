@@ -239,7 +239,7 @@ export default function App() {
           />
         )}
 
-        {activeTab === "simulator" && <WhatIfSimulatorView />}
+        {activeTab === "simulator" && <WhatIfSimulatorView summary={summary} />}
 
         {activeTab === "backtesting" && <BacktestingView summary={summary} />}
       </main>
