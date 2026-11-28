@@ -4,9 +4,9 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-26, tras cerrar el bloque 6.3 (README final).
-**Fase 6 en curso** (diseño aprobado en `docs/superpowers/specs/2026-11-25-fase6-design.md`); siguiente:
-6.4 vídeo y post con la skill del plugin **HyperFrames** (instalado el 2026-11-26: `hyperframes@hyperframes`,
+**Última actualización:** 2026-11-28, tras cerrar la 6.2c (dashboard React sustituye a Streamlit).
+**Fase 6 en curso** (diseño aprobado en `docs/superpowers/specs/2026-11-25-fase6-design.md`); en curso:
+6.2d (What-If con coste real) → despliegue (API + Vercel, ver §7) → 6.4 vídeo y post con la skill del plugin **HyperFrames** (instalado el 2026-11-26: `hyperframes@hyperframes`,
 alcance de usuario; si falla por recursos, `git -C ~/.claude/plugins/marketplaces/hyperframes lfs pull`)
 → pasada final de sobreingeniería. **Desplegado en Azure** (ver §6). Ver §7.
 
@@ -14,9 +14,12 @@ alcance de usuario; si falla por recursos, `git -C ~/.claude/plugins/marketplace
 
 ## 1. Estado actual
 
-- **Fases 1-5 CERRADAS**; fase 6: 6.1 y 6.2 cerradas. CI en GitHub Actions (`.github/workflows/ci.yml`) en verde.
-- Docker (6.1): `docker/api.Dockerfile`, `docker/demo.Dockerfile`, `compose.yaml`, `.dockerignore` y
-  `docker/humo.py` (ver §6). Publicación: `docker/publicar.sh`; guía: `docs/despliegue.md`.
+- **Fases 1-5 CERRADAS**; fase 6: 6.1, 6.2, 6.2b, 6.3 y 6.2c cerradas. CI en GitHub Actions (`.github/workflows/ci.yml`) en verde.
+- Docker (6.1, 6.2c): `docker/api.Dockerfile`, `docker/demo.Dockerfile` (dashboard con nginx),
+  `compose.yaml`, `.dockerignore` y `docker/humo.py` (ver §6). Publicación: `docker/publicar.sh`;
+  guía: `docs/despliegue.md`.
+- **Dashboard (6.2c)** en `frontend/`: SPA React 19 + TypeScript + Vite 6 + Tailwind v4 + Recharts
+  (sustituye a la demo Streamlit, borrada con `app/`, `demandcast.demo` y el extra `demo`).
 - Base `data/demandcast.duckdb` (471 MB, fuera de Git): `sales_daily`, `sales_eda` (hasta el corte),
   `features_daily`, `future_features`. Análisis `sql/10-19` + `notebooks/01_exploracion.ipynb`.
 - Código (`src/demandcast/`):
@@ -31,16 +34,14 @@ alcance de usuario; si falla por recursos, `git -C ~/.claude/plugins/marketplace
     (`lightgbm_lag28`), `lightgbm_direct` (`lightgbm_direct`), `quantile_models`
     (`LightGBMQuantileForecaster`, `EmpiricalQuantileBaseline`), `inferencia`, `entrenamiento_final`,
     `explicacion` (TreeSHAP nativo, `explain_from_artifacts`).
-  - `api`: `app` (FastAPI, `create_app`, `lifespan`), `esquemas` (Pydantic), `servicio` (resolución de
-    ids, aviso, respuestas). Ver contrato en §6.
-  - `demo`: `cliente` (httpx), `formato`, `graficos` y `resumen` (Plotly), sin Streamlit; la
-    interfaz está en `app/streamlit_app.py`.
+  - `api`: `app` (FastAPI, `create_app`, `lifespan`, CORS), `esquemas` (Pydantic, `response_model`),
+    `servicio` (resolución de ids, aviso, respuestas, `/overview`). Ver contrato en §6.
   - `features`: `cargar_duckdb`, `consultas_analisis`, `features_origen` (`build_origin_dataset`,
     `training_origins`, `build_future_dataset`).
 - Artefactos de la previsión final en `artifacts/forecast/` (65 MB, fuera de Git; ver §6).
-- ruff limpio; pytest **451 tests** en verde (los `datos_reales` se omiten si no hay base; los que
-  necesitan un extra opcional, si falta). Clon limpio con los extras de la CI: 436 passed, 9 skipped;
-  solo con `dev`: 381 passed, 23 skipped, sin errores de colección.
+- ruff limpio; pytest **436 tests** en verde (los `datos_reales` se omiten si no hay base; los que
+  necesitan un extra opcional, si falta). Venv solo con `dev` y datos locales: 383 passed, 14 skipped.
+  `npm run build` del dashboard en verde (sin tests de frontend).
 
 ## 2. Bloques cerrados
 
@@ -69,6 +70,7 @@ alcance de usuario; si falla por recursos, `git -C ~/.claude/plugins/marketplace
 | 6.1 | Imágenes Docker `linux/amd64` de la API (740 MB, con artefactos sin `reference_forecast`) y la demo (822 MB, sin modelo), `compose.yaml`, humo que iguala la 5.2. Extra nuevo `modelo` (duckdb + lightgbm) fuera de la demo. Ejecutor: OpenCode (DeepSeek V4 Pro); correcciones (5) por Claude Sonnet 5.5 con Haiku 5.5 para los entornos de pytest. | 8424215, f17c83e |
 | 6.2 | `docker/publicar.sh` (árbol limpio, `linux/amd64`, etiquetas SHA + `latest` y OCI, `--no-push`) y `docs/despliegue.md` (9 secciones, cada `az` con su fuente). Rama de subida sin probar. Ejecutor: Claude Sonnet 5.5 (subagente); 1 ronda de 2 correcciones de la guía. | a84ea7c, 7895828 |
 | 6.2b | La demo despierta la API: `WAKE_TIMEOUT = 60.0` solo en la primera llamada a `/health` (timeout por petición de httpx) con `st.spinner`; el resto, 10 s. 451 tests. Ejecutor: Claude Sonnet 5.5 (+ Haiku); aprobado sin correcciones. | 756487f |
+| 6.2c | Dashboard React (`frontend/`, 4 vistas: resumen, producto + SHAP, simulador τ*, backtesting) sustituye a Streamlit; API 0.2.0 con `GET /overview`, `GET /summary`, CORS y `response_model`; imagen nginx sin root (`config.js` en runtime); job `frontend` en la CI. Trabajo inicial del usuario; revisión: quitar cifras inventadas (ahorro del simulador, desglose 48/52 del pedido, respaldos de `/overview`), reconexión por producto, `config.js` en Vercel. 436 tests. Ejecutor: Claude Sonnet 5.5 (+ Haiku); 1 ronda de 2 correcciones. | 7d6eff7, 7c9393f |
 | 6.3 | README final en español: demo y Swagger, tabla a mano desde `resumen_backtesting.json` (cifras contrastadas por Haiku y por el Arquitecto), hallazgos, supuestos de coste, arquitectura, ejecución local, datos, despliegue y limitaciones; viñeta del corte tras `az containerapp update` en la guía. Ejecutor: Claude Sonnet 5.5 (+ Haiku); 2 retoques del Arquitecto (`compose up -d --wait`, diagrama). | ea3a949, cierre |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
@@ -143,6 +145,12 @@ alcance de usuario; si falla por recursos, `git -C ~/.claude/plugins/marketplace
   `st.spinner`; el resto, 10 s (tarea 6.2b). Descartados: timeout global, `min-replicas 1`, nada.
 - **Demo sin modelo (2026-11-25)**: extra `modelo` (duckdb + lightgbm); las dependencias principales
   son solo `pandas`.
+- **Dashboard React (2026-11-28)**: sustituye a la demo Streamlit (F3 y la 5.5 quedan superadas):
+  SPA en `frontend/` publicada en **Vercel** (Root Directory `frontend`, `VITE_API_URL`), API en
+  Azure con CORS (`DEMANDCAST_CORS_ORIGINS`, restringir al dominio de Vercel al desplegar); la app
+  `demandcast-demo` de Azure se borra. **Ninguna cifra inventada en la interfaz**: todo sale de la
+  API o del JSON (respaldo copiado en `fallbackSummary.ts`). Simulador: τ* exacto; el coste real
+  por política es la 6.2d (cuantiles existentes, sin reentrenar; ampliaciones en el futuro).
 
 ## 4. Datos (cifras verificadas)
 
@@ -163,9 +171,9 @@ uv run python -m demandcast.evaluation.informe_<baselines|modelos|coste|interval
 uv run python -m demandcast.evaluation.analisis_naive_estacional
 uv run python -m demandcast.models.entrenamiento_final       # artefactos finales + MLflow (~23 min en el Mac; --out-dir, --no-mlflow)
 uv run --extra api uvicorn demandcast.api.app:app            # API (artefactos en DEMANDCAST_ARTIFACTS_DIR, por defecto artifacts/forecast)
-uv run --extra demo streamlit run app/streamlit_app.py       # demo (API arrancada; DEMANDCAST_API_URL, DEMANDCAST_SUMMARY_PATH)
+cd frontend && npm ci && VITE_API_URL=http://localhost:8000 npm run dev   # dashboard en :5173 (API arrancada)
 uv run python -m demandcast.evaluation.exportar_resumen      # regenera docs/resultados/resumen_backtesting.json
-docker compose build && docker compose up -d --wait          # imágenes api y demo (docker en /Applications/Docker.app/Contents/Resources/bin en el Mac)
+docker compose build && docker compose up -d --wait          # imágenes api y dashboard (:8501 → nginx 8080) (docker en /Applications/Docker.app/Contents/Resources/bin en el Mac)
 uv run python docker/humo.py                                 # humo: API = reference_forecast.parquet + demo viva (API_URL, DEMO_URL)
 docker compose down                                          # (--rmi local borra también las imágenes)
 uv run mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db
@@ -255,31 +263,40 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
 - **`GET /series` (5.5)** → `{n_series, series: [{id, item_id, cat_id, days_since_last_sale,
   warning}]}` ordenado por id, desde `app.state.meta` con `warning_for` (mismo aviso que
   `/forecast`), sin llamar al modelo (`servicio.build_series_list_response`).
-- **Demo (5.5)**: `demandcast.demo` no importa `duckdb`/`lightgbm`/`shap`/`mlflow` ni
-  `demandcast.models`/`evaluation` (test en subproceso). `Cliente(base_url=None, timeout=10.0,
-  transport=None)` con `health/series/forecast/explain`; errores `ApiUnavailableError`,
-  `UnknownSeriesError`, `ApiError`. App: `Cliente` único con `st.cache_resource`, `/health` y
-  `/series` con `st.cache_data(ttl=30)`; `/forecast` y `/explain` sin caché. Figuras con
-  `separators=",."`. Tests: `test_demo_cliente.py` (solo httpx) y `test_demo.py` (con
-  `importorskip` de streamlit y plotly; `AppTest`). **Toda dependencia opcional en tests, con
-  `importorskip`** y comprobado en un venv limpio (`UV_PROJECT_ENVIRONMENT=<dir> uv run --extra dev ...`).
+- **API 0.2.0 (6.2c)**: `GET /overview` (precalculado en `lifespan`: KPIs, por categoría `n_series,
+  n_warnings, tau, stockout_margin, overstock_rate, avg_days_since_last_sale` con C1-C4 por clave
+  estricta, y las 62 alertas ordenadas por días sin venta desc. + `item_id`); `GET /summary` sirve
+  el JSON (`DEMANDCAST_SUMMARY_PATH`; 404 si falta); `build_history_index` en `lifespan`. CORS:
+  `DEMANDCAST_CORS_ORIGINS` (lista por comas; por defecto `*`), sin credenciales.
+- **Dashboard (6.2c)**: `frontend/src/lib/api.ts` (URL: `window.__DEMANDCAST_CONFIG__` → `VITE_API_URL`
+  → URL de Azure; `/health` con 60 s, resto 15-30 s; caché en memoria de `/forecast` y `/explain`;
+  `Content-Type` solo con cuerpo para evitar el preflight en los GET). Conexión una vez al montar
+  (no al cambiar de producto). `public/config.js` vacío (en Vercel; en Docker lo reescribe
+  `docker/entrypoint.sh`). Respaldo sin API: `data/fallbackSummary.ts` (copia del JSON) y
+  `DEFAULT_CATEGORIES` de `OverviewView` (copiados de `/overview`): **actualizarlos si cambian el
+  JSON o los artefactos**. Reales por categoría: FOODS 25 alertas, HOUSEHOLD 22, HOBBIES 15; la
+  más antigua, HOBBIES_1_210 (836 días sin venta).
 - **JSON del resumen** (`docs/resultados/resumen_backtesting.json`): métricas, coste por modelo,
   pedido τ_c y bootstrap; sus euros pueden diferir unos € de los `.md` según el equipo (LightGBM).
-- **CI (5.6)**: `.github/workflows/ci.yml` (`uv sync --locked --extra dev --extra api --extra demo
+- **CI (5.6, 6.2c)**: `.github/workflows/ci.yml` (`uv sync --locked --extra dev --extra api
   --extra experimentos --extra explicacion` + `uv run --no-sync ruff check/format --check/pytest -rs`).
   `actions/checkout@v7`; `astral-sh/setup-uv` **no publica etiqueta mayor** desde la v8: fijar versión
   completa (`@v10.4.0`). Si se añade un extra o una dependencia opcional en tests: `importorskip`
   (dentro del test si en el archivo hay tests que no la necesitan) y probar en clon limpio solo con `dev`.
+  Job `frontend`: Node 22, `npm ci` + `npm run build` en `frontend/`.
 - **Docker (6.1)**: contexto = raíz; `.dockerignore` excluye `artifacts/forecast/reference_forecast.parquet`
   (un `RUN rm` lo dejaba en la capa del `COPY`: comprobar contenido con `docker save` + capas, no con
   `find`). `python:3.12-slim` + `uv:0.13.9`, `UV_NO_CACHE=1`, primero `uv sync --frozen --no-dev
   --no-install-project --extra <x>` y luego el código; arranque con `/app/.venv/bin/...`; `appuser`
   uid 1000; `HEALTHCHECK` con `urllib`. API: `libgomp1`, `DEMANDCAST_ARTIFACTS_DIR=/app/artifacts/forecast`,
-  ~14 s hasta `healthy`, ~257 MiB. Demo: `DEMANDCAST_SUMMARY_PATH` fijo, `DEMANDCAST_API_URL` desde
-  compose. Inferencia Mac ↔ Linux: diferencia ≤ 1e-15, pedido idéntico. Tests:
-  `tests/test_dockerignore.py` (también vigila que `demo` no arrastre `modelo`).
+  ~14 s hasta `healthy`, ~257 MiB; lleva también el JSON del resumen (`DEMANDCAST_SUMMARY_PATH`).
+  Dashboard (6.2c): `node:22-alpine` → `nginxinc/nginx-unprivileged:1.27-alpine` (uid 101, puerto
+  8080, `/healthz`), `DEMANDCAST_API_URL` desde compose = `http://localhost:8000` (lo usa el
+  navegador, no el contenedor). En Vercel `/healthz` no existe (la reescritura da 200 con
+  `index.html`): el humo solo vale para la API. Inferencia Mac ↔ Linux: diferencia ≤ 1e-15, pedido idéntico. Tests:
+  `tests/test_dockerignore.py` (el paquete base no arrastra `modelo`).
 - **Extra `modelo`**: lo incluyen `api`, `dev`, `experimentos`, `explicacion` y `notebooks` vía
-  `demandcast[modelo]`; `demo` y `datos` no. Un extra nuevo que use LightGBM/DuckDB debe incluirlo.
+  `demandcast[modelo]`; `datos` no. Un extra nuevo que use LightGBM/DuckDB debe incluirlo.
 - **Despliegue (2026-11-25)**: grupo `demandcast-rg`, `spaincentral`, entorno `demandcast-env`
   (sin Log Analytics), apps `demandcast-api` y `demandcast-demo` (0,5 vCPU / 1 GiB, 0-1 réplicas),
   imagen `:b3935db` (con la 6.2b; antes `:f73087e`). Demo: https://demandcast-demo.blackocean-2254d834.spaincentral.azurecontainerapps.io ·
@@ -290,6 +307,8 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
   0,33 s, `/forecast` 0,47 s. Justo después de un `az containerapp update` puede haber ~1 min en el
   que las peticiones se cuelgan mientras se retira la revisión anterior (visto al redesplegar).
   Con la 6.2b, comprobado en el navegador con las dos a cero: sale el aviso y la demo carga sin error.
+  **Pendiente (tras la 6.2d):** republicar la API (0.2.0 + JSON nuevo), Vercel, CORS al dominio de
+  Vercel y borrar `demandcast-demo` (guía `docs/despliegue.md` §4.5-4.6 y §8b, sin probar aún).
 - Pendiente menor: mover `DEFAULT_OUT_DIR` a un módulo de rutas cuando se toquen los runners.
 
 ## 7. Próximos pasos
@@ -302,4 +321,4 @@ y `item_id` es la 2.ª feature (16,4 %): memoriza el nivel de cada serie (ver ha
 **Fase 5 CERRADA:** ~~5.1~~ → ~~5.2~~ → ~~5.3~~ → ~~5.4~~ → ~~5.5~~ → ~~5.6~~.
 Al final del proyecto, pasada corta de sobreingeniería sobre lo nuevo.
 
-**Fase 6 en curso:** ~~6.1~~ → ~~6.2~~ → ~~despliegue real~~ → ~~6.2b~~ → ~~redespliegue y prueba en frío~~ → ~~6.3 README~~ → 6.4 vídeo y post (plugin HyperFrames) → pasada final de sobreingeniería.
+**Fase 6 en curso:** ~~6.1~~ → ~~6.2~~ → ~~despliegue real~~ → ~~6.2b~~ → ~~redespliegue y prueba en frío~~ → ~~6.3 README~~ → ~~6.2c dashboard React~~ → 6.2d What-If con coste real (encargada, `docs/tareas/6.2d.md`) → despliegue API + Vercel + prueba en frío (y URL del dashboard en el README) → 6.4 vídeo y post (plugin HyperFrames) con el dashboard → pasada final de sobreingeniería.

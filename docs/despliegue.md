@@ -1,13 +1,16 @@
 # Despliegue de DemandCast en Azure Container Apps
 
-Guía paso a paso para publicar la API y la demo en Azure, pensada para alguien que no ha usado
-Azure. Objetivo: **0 €/mes** (escala a cero, dentro de la cuota gratuita) y una alerta de
+Guía paso a paso para publicar la API en Azure y el dashboard en Vercel, pensada para alguien que
+no ha usado Azure. Objetivo: **0 €/mes** (escala a cero, dentro de la cuota gratuita) y una alerta de
 presupuesto de 5 €/mes.
 
-Arquitectura: dos imágenes **privadas** en GHCR (`demandcast-api` y `demandcast-demo`) que
-Azure Container Apps descarga con un token de solo lectura. La API es pública (se ve su `/docs`);
-la demo llama a la API por su URL pública. Todo se construye y se sube desde el Mac y se despliega
-a mano con `az`; la CI no tiene credenciales de Azure.
+Arquitectura: la API va en una imagen **privada** en GHCR (`demandcast-api`) que Azure Container
+Apps descarga con un token de solo lectura; es pública (se ve su `/docs`) y admite CORS. El
+dashboard (SPA React en `frontend/`) es estático y se publica en **Vercel** (plan gratuito), que lo
+compila desde GitHub; llama a la API desde el navegador por su URL pública. La API se construye y
+se sube desde el Mac y se despliega a mano con `az`; la CI no tiene credenciales de Azure.
+`docker/publicar.sh` también sube la imagen `demandcast-demo` (el dashboard con nginx, para
+`compose`), pero ya no se despliega en Azure.
 
 Cada comando `az` lleva su **Fuente** (página de Microsoft Learn que confirma la sintaxis). Donde
 una opción no se ha podido confirmar en la documentación, se marca con **[no confirmado]**.
@@ -227,32 +230,34 @@ Orden obligatorio: grupo → entorno → API → leer su dirección → demo.
    y la ruta `properties.configuration.ingress.fqdn` del ejemplo de `az containerapp create`
    (mismo enlace que el paso 3); `-o tsv` y `--query` son opciones globales.
 
-5. **App de la demo** (apunta a la API por https):
+5. **Dashboard en Vercel** (desde el navegador; **[no confirmado]** hasta el primer despliegue real):
+   1. <https://vercel.com> → *Sign up* con GitHub → *Add New… → Project* → importa el repositorio.
+   2. **Root Directory:** `frontend`. Vercel detecta Vite: build `npm run build`, salida `dist`.
+   3. **Environment Variables:** `VITE_API_URL` = `https://$API_FQDN` (sin barra final ni `/docs`),
+      en *Production* y *Preview*. Se lee al compilar: si cambia, hay que volver a desplegar.
+   4. *Deploy*. Anota la URL (`https://<proyecto>.vercel.app`) en `DASHBOARD_URL`.
+
+   `frontend/vercel.json` reescribe las rutas a `index.html`; `frontend/public/config.js` va vacío
+   (en Docker lo rellena `entrypoint.sh`), así que en Vercel manda `VITE_API_URL`. Cada push a
+   `main` vuelve a desplegar el dashboard.
+
+6. **CORS de la API restringido al dashboard:**
 
    ```bash
-   az containerapp create \
-     --name "$DEMO_APP" \
-     --resource-group "$RG" \
-     --environment "$ENV_NAME" \
-     --image "ghcr.io/$GHCR_OWNER/demandcast-demo:$TAG" \
-     --registry-server ghcr.io \
-     --registry-username "$GHCR_USER" \
-     --registry-password "$GHCR_TOKEN" \
-     --ingress external --target-port 8501 \
-     --cpu 0.5 --memory 1.0Gi \
-     --min-replicas 0 --max-replicas 1 \
-     --env-vars "DEMANDCAST_API_URL=https://$API_FQDN"
+   export DASHBOARD_URL="https://<proyecto>.vercel.app"
+   az containerapp update --name "$API_APP" --resource-group "$RG" \
+     --set-env-vars "DEMANDCAST_CORS_ORIGINS=$DASHBOARD_URL,http://localhost:5173"
    ```
-   Fuente: la de `az containerapp create` (`--env-vars` en formato `clave=valor`). La demo usa
-   ~72 MiB. Después, borra el token de la sesión: `unset GHCR_TOKEN`.
+   Fuente: [`az containerapp update`](https://learn.microsoft.com/en-us/cli/azure/containerapp#az-containerapp-update)
+   (`--set-env-vars`). Lista separada por comas; sin la variable, la API admite `*`. Las URL de
+   *Preview* de Vercel cambian en cada despliegue y quedan fuera: para probarlas, añádelas o usa
+   `*` temporalmente. Después, `unset GHCR_TOKEN`.
 
-6. **Direcciones públicas:**
+7. **Direcciones públicas:**
 
    ```bash
-   export DEMO_FQDN="$(az containerapp show --name "$DEMO_APP" --resource-group "$RG" \
-     --query properties.configuration.ingress.fqdn -o tsv)"
-   echo "API:  https://$API_FQDN/docs"
-   echo "Demo: https://$DEMO_FQDN"
+   echo "API:       https://$API_FQDN/docs"
+   echo "Dashboard: $DASHBOARD_URL"
    ```
 
 ## 5. Comprobación
@@ -268,10 +273,15 @@ Orden obligatorio: grupo → entorno → API → leer su dirección → demo.
    lo que sirve la API de Azure con ese archivo:
 
    ```bash
-   API_URL="https://$API_FQDN" DEMO_URL="https://$DEMO_FQDN" uv run python docker/humo.py
+   API_URL="https://$API_FQDN" DEMO_URL="https://$API_FQDN" uv run python docker/humo.py
    ```
 
-   Debe terminar con `Todo correcto.` y código 0.
+   Debe terminar con `Todo correcto.` y código 0. El paso de la demo (`/healthz`) solo tiene
+   sentido con la imagen nginx en local: en Vercel cualquier ruta devuelve `index.html` con 200,
+   así que aquí se ignora (se le pasa la URL de la API para que no falle por conexión). El
+   dashboard se comprueba en el navegador: carga sin errores en la consola, la pestaña Red muestra
+   `/health`, `/overview`, `/series` y `/summary` con 200 y cabecera
+   `access-control-allow-origin`, y un producto muestra previsión y SHAP.
 
 3. **Arranque en frío.** Espera más de 15 minutos sin tráfico (las réplicas bajan a cero) y mide:
 
@@ -279,11 +289,9 @@ Orden obligatorio: grupo → entorno → API → leer su dirección → demo.
    time curl -s -o /dev/null -w "%{http_code}\n" "https://$API_FQDN/health"
    ```
 
-   Apunta el tiempo en el README (6.3). Si la demo estaba dormida y la API también, hay un doble
-   arranque en frío. Mide también **la primera carga de la demo con las dos apps dormidas**
-   (`time curl -s -o /dev/null "https://$DEMO_FQDN"` y, en el navegador, si la página muestra
-   «API no disponible»). Con ese dato se decide en la 6.3 si hay que subir el timeout del cliente
-   de la demo (10 s); lo decide el usuario.
+   Apunta el tiempo en el README. Comprueba también en el navegador, con la API dormida, que el
+   dashboard carga al instante (resumen de respaldo), muestra el aviso «Despertando la API…» y
+   pasa a «listo» sin error (el dashboard espera hasta 60 s a `/health`).
 
 4. **Logs** (sin Log Analytics, solo en directo):
 
@@ -297,14 +305,12 @@ Orden obligatorio: grupo → entorno → API → leer su dirección → demo.
 ## 6. Actualizar y volver atrás
 
 1. Construye y sube la versión nueva (`docker/publicar.sh`) y anota su SHA corto en `NEW_TAG`.
-   Actualiza **primero la API y después la demo**:
+   Actualiza la API (el dashboard lo vuelve a desplegar Vercel con cada push a `main`):
 
    ```bash
    export NEW_TAG="<sha corto nuevo>"
    az containerapp update --name "$API_APP" --resource-group "$RG" \
      --image "ghcr.io/$GHCR_OWNER/demandcast-api:$NEW_TAG"
-   az containerapp update --name "$DEMO_APP" --resource-group "$RG" \
-     --image "ghcr.io/$GHCR_OWNER/demandcast-demo:$NEW_TAG"
    ```
    Fuente: [`az containerapp update`](https://learn.microsoft.com/en-us/cli/azure/containerapp#az-containerapp-update)
    (`--image`). El registro y su secreto ya están guardados en la app: no hace falta repetirlos.
@@ -378,32 +384,29 @@ correo no cumple el objetivo, así que no lo uses solo.
   az containerapp logs show --name "$API_APP" --resource-group "$RG" --type system --tail 50
   az containerapp logs show --name "$API_APP" --resource-group "$RG" --type console --tail 50
   ```
-  Causas habituales: puerto de ingreso distinto del de la app (API 8000, demo 8501), memoria
+  Causas habituales: puerto de ingreso distinto del de la app (API 8000), memoria
   insuficiente o imagen `linux/arm64` en lugar de `linux/amd64` (el script ya construye amd64).
-- **La primera visita a la demo dice «API no disponible» con las dos apps dormidas:** el cliente
-  de la demo espera 10 s (`timeout=10.0`) y el primer arranque de la API suma la descarga de la
-  imagen (176 MB comprimidos) y unos 14 s de carga. No es un fallo de configuración. Remedio:
-  recarga la página al cabo de unos 30 s, o despierta antes la API con
-  `curl -s "https://$API_FQDN/health"`.
 - **Las peticiones se quedan colgadas ~1 min justo después de `az containerapp update`:** es la
   retirada de la revisión anterior mientras entra la nueva. Se resuelve sola; espera ese minuto
   antes de pasar la prueba de humo (`docker/humo.py`) o de dar el despliegue por fallido.
-- **La demo carga pero dice que no conecta con la API:** `DEMANDCAST_API_URL` mal puesta. Comprueba
-  que es `https://<fqdn de la API>` **sin barra final ni `/docs`**, y corrígela:
+- **El dashboard dice que no conecta con la API:** abre la consola del navegador.
+  - Error de **CORS**: el origen del dashboard no está en `DEMANDCAST_CORS_ORIGINS` (paso 6 de la
+    sección 4; ojo con las URL de *Preview*).
+  - Llama a una URL equivocada: `VITE_API_URL` mal puesta en Vercel (debe ser
+    `https://<fqdn de la API>` sin barra final ni `/docs`); corrígela y vuelve a desplegar.
+  - Si la API estaba dormida, espera al aviso y pulsa «Reintentar».
 
-  ```bash
-  az containerapp update --name "$DEMO_APP" --resource-group "$RG" \
-    --set-env-vars "DEMANDCAST_API_URL=https://$API_FQDN"
-  ```
-  Fuente: [`az containerapp update`](https://learn.microsoft.com/en-us/cli/azure/containerapp#az-containerapp-update)
-  (`--set-env-vars` añade o actualiza variables). Recuerda que la primera petición tras un rato
-  dormida tarda: la API puede estar arrancando.
-- **Streamlit se queda «Connecting…» o se corta (websockets):** Streamlit usa websockets sobre el
-  mismo puerto. El ingreso de Container Apps es HTTP/1.1 por defecto, que los admite; **[no
-  confirmado]** en esta guía con una prueba real. Si ocurre, revisa que `--target-port` es 8501 y
-  que no hay un proxy intermedio; con varias réplicas haría falta afinidad de sesión, pero con
-  `--max-replicas 1` no aplica. Si tras la primera visita en frío la página se queda cargando,
-  recárgala una vez.
+## 8b. Retirar la demo Streamlit (una vez)
+
+Hasta la 6.2c la demo era la app `demandcast-demo` de Container Apps. Con el dashboard en Vercel ya
+no se usa; bórrala para no dejar recursos sin uso (no se puede deshacer):
+
+```bash
+az containerapp delete --name "$DEMO_APP" --resource-group "$RG" --yes
+```
+Fuente: [`az containerapp delete`](https://learn.microsoft.com/en-us/cli/azure/containerapp#az-containerapp-delete)
+(`--yes` sin confirmación). El paquete `demandcast-demo` de GHCR puede quedarse (lo actualiza
+`publicar.sh`) o borrarse desde GitHub → *Packages*.
 
 ## 9. Borrar todo
 

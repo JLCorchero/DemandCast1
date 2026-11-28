@@ -9,11 +9,14 @@ backtesting temporal de origen móvil.
 
 ## Pruébalo
 
-- Demo: <https://demandcast-demo.blackocean-2254d834.spaincentral.azurecontainerapps.io>
+- Dashboard: *(pendiente de publicar en Vercel)*
 - API (Swagger): <https://demandcast-api.blackocean-2254d834.spaincentral.azurecontainerapps.io/docs>
 
-Las dos apps escalan a cero para costar 0 €: la primera visita puede tardar unos 25-50 s. La demo
-muestra el aviso «Despertando la API…» mientras arranca.
+El dashboard (React) tiene cuatro vistas: resumen de la tienda con las alertas, producto con
+previsión, banda del 80 %, pedido y SHAP, simulador del cuantil de pedido y backtesting con el
+bootstrap. La API escala a cero para costar 0 €: la primera petición puede tardar unos 25 s; el
+dashboard carga al instante con el resumen del backtesting y muestra «Despertando la API…»
+mientras arranca.
 
 ## Resultados
 
@@ -71,28 +74,28 @@ Los costes son supuestos documentados, no datos de Walmart. Rotura = margen brut
 
 ```text
 M5 (Kaggle) -> DuckDB + SQL -> features -> backtesting y modelos -> MLflow -> artefactos
-artefactos -> API FastAPI -> demo Streamlit
+artefactos -> API FastAPI (Azure) -> dashboard React (Vercel)
 ```
 
-La API y la demo se empaquetan en Docker, se suben a GHCR (privado) y corren en Azure Container
-Apps.
+La API se empaqueta en Docker, se sube a GHCR (privado) y corre en Azure Container Apps. El
+dashboard es una SPA estática (React, TypeScript, Vite, Tailwind y Recharts) publicada en Vercel
+que llama a la API desde el navegador (CORS).
 
 ```text
 .github/workflows/    CI (ruff y pytest)
-app/                  Demo Streamlit
 data/                 Script de descarga (raw/, interim/ y la base DuckDB no van a Git)
-docker/               Dockerfiles de la API y la demo, prueba de humo y publicación en GHCR
+docker/               Dockerfiles de la API y del dashboard (nginx), humo y publicación en GHCR
+frontend/             Dashboard React (Vite); vercel.json para el despliegue
 docs/                 Guía de despliegue, resultados/ (informes, JSON y gráficos) y diseños
 notebooks/            Exploración
 sql/                  Consultas numeradas de DuckDB (carga, features y análisis)
 src/demandcast/
-  api/                API de previsión (/forecast, /explain, /series, /health)
-  demo/               Cliente HTTP y gráficos de la demo
+  api/                API (/health, /overview, /series, /forecast, /explain, /summary)
   evaluation/         Backtesting, métricas, coste, intervalos, bootstrap e informes
   features/           Carga en DuckDB y features
   models/             Baselines, LightGBM, entrenamiento final, inferencia y SHAP
 tests/                Pruebas automatizadas
-compose.yaml          API y demo en local con Docker
+compose.yaml          API y dashboard en local con Docker
 ```
 
 `artifacts/` (modelos finales) y `mlruns/` se generan en local y no van a Git.
@@ -104,7 +107,7 @@ compose.yaml          API y demo en local con Docker
 La API necesita `artifacts/forecast/` (ver más abajo cómo generarlo) porque se copia a la imagen.
 
 ```bash
-docker compose up -d --build --wait   # API en :8000 y demo en :8501
+docker compose up -d --build --wait   # API en :8000 y dashboard en :8501
 uv run python docker/humo.py          # prueba de humo
 docker compose down
 ```
@@ -114,11 +117,13 @@ docker compose down
 ```bash
 uv sync --all-extras
 uv run --extra api uvicorn demandcast.api.app:app            # API en :8000
-uv run --extra demo streamlit run app/streamlit_app.py       # demo (con la API arrancada)
+cd frontend && npm ci && VITE_API_URL=http://localhost:8000 npm run dev   # dashboard en :5173
 ```
 
-La demo lee la URL de la API de `DEMANDCAST_API_URL` y la API busca los artefactos en
-`DEMANDCAST_ARTIFACTS_DIR` (por defecto `artifacts/forecast`).
+El dashboard toma la URL de la API de `VITE_API_URL` al compilar (en Docker, de
+`DEMANDCAST_API_URL` al arrancar). La API busca los artefactos en `DEMANDCAST_ARTIFACTS_DIR` (por
+defecto `artifacts/forecast`), el resumen en `DEMANDCAST_SUMMARY_PATH` y admite los orígenes de
+`DEMANDCAST_CORS_ORIGINS` (por defecto `*`).
 
 ### De dónde salen los artefactos
 
@@ -167,9 +172,10 @@ Las consultas de análisis están en `sql/10` a `sql/19` y la exploración, en `
 
 ## Despliegue
 
-La API y la demo corren en Azure Container Apps (plan Consumption, escala a cero) a partir de
-imágenes privadas en GHCR; el coste objetivo es 0 €/mes, con una alerta de presupuesto de 5 €. Se
-construye y se sube desde un equipo local y se despliega a mano con `az`. Guía paso a paso en
+La API corre en Azure Container Apps (plan Consumption, escala a cero) a partir de una imagen
+privada en GHCR, y el dashboard en Vercel (plan gratuito, se despliega con cada push a `main`); el
+coste objetivo es 0 €/mes, con una alerta de presupuesto de 5 €. La API se construye y se sube
+desde un equipo local y se despliega a mano con `az`. Guía paso a paso en
 [docs/despliegue.md](docs/despliegue.md).
 
 ## Desarrollo
@@ -180,7 +186,8 @@ uv run ruff format --check .
 uv run pytest
 ```
 
-La CI de GitHub Actions ejecuta lo mismo en cada push y PR a `main`, en un clon limpio sin datos.
+La CI de GitHub Actions ejecuta lo mismo en cada push y PR a `main`, en un clon limpio sin datos,
+y compila el dashboard (`npm ci` y `npm run build`).
 Los tests marcados `datos_reales` verifican las cifras del subconjunto real y se omiten si no se ha
 descargado M5.
 
