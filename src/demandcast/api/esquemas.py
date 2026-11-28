@@ -1,4 +1,6 @@
-"""Modelos Pydantic de la API (5.4)."""
+"""Modelos Pydantic de la API (peticiones y respuestas tipadas para OpenAPI/Swagger)."""
+
+from typing import Any
 
 from pydantic import BaseModel, field_validator
 
@@ -23,3 +25,117 @@ class ForecastRequest(BaseModel):
                 f"se recibieron {len(value)}."
             )
         return value
+
+
+class HealthResponse(BaseModel):
+    """Respuesta de `GET /health`."""
+
+    status: str
+    model_version: str
+    origin: str
+    horizon: int
+    n_series: int
+    created_at: str
+
+
+class SeriesListItem(BaseModel):
+    """Elemento del catálogo devuelto por `GET /series`."""
+
+    id: str
+    item_id: str
+    cat_id: str
+    days_since_last_sale: int
+    warning: str | None
+
+
+class SeriesListResponse(BaseModel):
+    """Respuesta de `GET /series`."""
+
+    n_series: int
+    series: list[SeriesListItem]
+
+
+class ForecastPoint(BaseModel):
+    """Un día previsto del horizonte (media, intervalo 80 % y pedido recomendado)."""
+
+    date: str
+    h: int
+    mean: float
+    lo_80: float
+    hi_80: float
+    order_qty: int
+
+
+class HistoryPoint(BaseModel):
+    """Un día de venta histórica reciente."""
+
+    date: str
+    sales: int
+
+
+class ForecastSeriesItem(BaseModel):
+    """Previsión completa e historia opcional de una serie."""
+
+    id: str
+    item_id: str
+    cat_id: str
+    tau: float
+    days_since_last_sale: int
+    warning: str | None
+    forecast: list[ForecastPoint]
+    history: list[HistoryPoint] | None
+
+
+class ForecastResponse(BaseModel):
+    """Respuesta de `POST /forecast`."""
+
+    origin: str
+    model_version: str
+    interval_level: float
+    rounding_rule: str
+    series: list[ForecastSeriesItem]
+
+
+class ShapSummaryItem(BaseModel):
+    """Contribución SHAP agregada por feature en los 28 días."""
+
+    feature: str
+    value: str
+    mean_shap: float
+    factor: float
+    mean_abs_shap: float
+
+
+class ExplainResponse(BaseModel):
+    """Respuesta de `GET /explain/{series_id}`."""
+
+    id: str
+    base_value: float
+    mean_forecast: float
+    summary: list[ShapSummaryItem]
+    daily: list[dict[str, Any]]
+
+
+class CategoryOverview(BaseModel):
+    """Resumen por categoría para la vista ejecutiva."""
+
+    cat_id: str
+    n_series: int
+    n_warnings: int
+    tau: float
+    stockout_margin: float
+    overstock_rate: float
+    avg_days_since_last_sale: float
+
+
+class OverviewResponse(BaseModel):
+    """Respuesta de `GET /overview`: métricas ejecutivas y alertas de la tienda."""
+
+    origin: str
+    horizon: int
+    model_version: str
+    n_series: int
+    n_warnings: int
+    stale_sales_days: int
+    categories: list[CategoryOverview]
+    warnings: list[SeriesListItem]

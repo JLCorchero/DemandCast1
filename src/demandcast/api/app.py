@@ -1,22 +1,25 @@
-"""API FastAPI de DemandCast (5.4): `/health`, `/forecast` y `/explain/{id}`.
+"""API FastAPI de DemandCast: health, overview, series, forecast, explain y summary.
 
 Arranque:
 
     uv run --extra api uvicorn demandcast.api.app:app
 
 `create_app()` no carga nada: los artefactos se cargan una sola vez en el `lifespan` y se guardan
-en `app.state` (junto con el mapa `item_id → id`, comprobando que es 1:1). La carpeta sale de
-`artifacts_dir`, o de la variable de entorno `DEMANDCAST_ARTIFACTS_DIR`, o de `artifacts/forecast`.
+en `app.state` (junto con el mapa `item_id → id`, comprobando que es 1:1, y el índice de historia
+reciente). La carpeta sale de `artifacts_dir`, o de `DEMANDCAST_ARTIFACTS_DIR`, o de
+`artifacts/forecast`.
 
-Sin DuckDB, MLflow ni shap: cada petición llama a las funciones puras que ya existen
+Sin DuckDB en consulta, MLflow ni shap: cada petición llama a las funciones puras que ya existen
 (`predict_from_artifacts`, `explain_from_artifacts`) y a `demandcast.api.servicio`.
 """
 
+import json
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 
 from demandcast.api import esquemas, servicio
 from demandcast.models.explicacion import explain_from_artifacts
@@ -28,7 +31,9 @@ from demandcast.models.inferencia import (
 )
 
 DEFAULT_ARTIFACTS_DIR = Path("artifacts") / "forecast"
+DEFAULT_SUMMARY_PATH = Path("docs") / "resultados" / "resumen_backtesting.json"
 TRAINING_COMMAND = "uv run python -m demandcast.models.entrenamiento_final"
+SUMMARY_COMMAND = "uv run python -m demandcast.evaluation.exportar_resumen"
 
 
 def _resolve_artifacts_dir(artifacts_dir: str | Path | None) -> Path:
@@ -36,6 +41,21 @@ def _resolve_artifacts_dir(artifacts_dir: str | Path | None) -> Path:
     if artifacts_dir is not None:
         return Path(artifacts_dir)
     return Path(os.environ.get("DEMANDCAST_ARTIFACTS_DIR", str(DEFAULT_ARTIFACTS_DIR)))
+
+
+def _resolve_summary_path(summary_path: str | Path | None) -> Path:
+    """Ruta del JSON de resumen del backtesting."""
+    if summary_path is not None:
+        return Path(summary_path)
+    return Path(os.environ.get("DEMANDCAST_SUMMARY_PATH", str(DEFAULT_SUMMARY_PATH)))
+
+
+def _resolve_cors_origins() -> list[str]:
+    """Orígenes CORS permitidos desde `DEMANDCAST_CORS_ORIGINS` (por defecto `*`)."""
+    raw = os.environ.get("DEMANDCAST_CORS_ORIGINS", "*").strip()
+    if not raw or raw == "*":
+        return ["*"]
+    return [origin.strip() for origin in raw.split(",") if origin.strip()]
 
 
 def _load_artifacts(directory: Path):
@@ -57,7 +77,17 @@ def _load_artifacts(directory: Path):
         ) from error
 
 
-def create_app(artifacts_dir: str | Path | None = None) -> FastAPI:
+def _load_summary(path: Path) -> dict | None:
+    """Carga el JSON de resumen del backtesting si existe; si no, devuelve `None`."""
+    if not path.is_file():
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def create_app(
+    artifacts_dir: str | Path | None = None,
+    summary_path: str | Path | None = None,
+) -> FastAPI:
     """Crea la app FastAPI; los artefactos se cargan en el `lifespan`, no aquí."""
 
     @asynccontextmanager
@@ -69,12 +99,32 @@ def create_app(artifacts_dir: str | Path | None = None) -> FastAPI:
         app.state.item_to_id = item_to_id
         app.state.id_to_item = id_to_item
         app.state.meta = meta
+        app.state.history_index = servicio.build_history_index(artifacts.recent_history)
         app.state.n_series = artifacts.future_rows["id"].nunique()
+        app.state.overview = servicio.build_overview_response(artifacts, meta)
+        app.state.summary = _load_summary(_resolve_summary_path(summary_path))
         yield
 
-    app = FastAPI(lifespan=lifespan)
+    app = FastAPI(
+        title="DemandCast API",
+        description=(
+            "Previsión de ventas diarias a 28 días para retail (M5 · tienda CA_1), "
+            "intervalos conformales (CQR), política de pedido óptima por coste (τ_c) "
+            "y explicabilidad TreeSHAP."
+        ),
+        version="0.2.0",
+        lifespan=lifespan,
+    )
 
-    @app.get("/health")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_resolve_cors_origins(),
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["*"],
+    )
+
+    @app.get("/health", response_model=esquemas.HealthResponse, tags=["Estado"])
     def health(request: Request) -> dict:
         artifacts = request.app.state.artifacts
         metadata = artifacts.metadata
@@ -87,7 +137,15 @@ def create_app(artifacts_dir: str | Path | None = None) -> FastAPI:
             "created_at": metadata["created_at"],
         }
 
-    @app.post("/forecast")
+    @app.get("/overview", response_model=esquemas.OverviewResponse, tags=["Catálogo"])
+    def overview(request: Request) -> dict:
+        return request.app.state.overview
+
+    @app.get("/series", response_model=esquemas.SeriesListResponse, tags=["Catálogo"])
+    def series(request: Request) -> dict:
+        return servicio.build_series_list_response(request.app.state.meta)
+
+    @app.post("/forecast", response_model=esquemas.ForecastResponse, tags=["Inferencia"])
     def forecast(payload: esquemas.ForecastRequest, request: Request) -> dict:
         state = request.app.state
         try:
@@ -97,14 +155,15 @@ def create_app(artifacts_dir: str | Path | None = None) -> FastAPI:
 
         prediction = predict_from_artifacts(state.artifacts, ids=resolved)
         return servicio.build_forecast_response(
-            state.artifacts, resolved, prediction, state.meta, payload.include_history
+            state.artifacts,
+            resolved,
+            prediction,
+            state.meta,
+            payload.include_history,
+            history_index=state.history_index,
         )
 
-    @app.get("/series")
-    def series(request: Request) -> dict:
-        return servicio.build_series_list_response(request.app.state.meta)
-
-    @app.get("/explain/{series_id}")
+    @app.get("/explain/{series_id}", response_model=esquemas.ExplainResponse, tags=["Inferencia"])
     def explain(series_id: str, request: Request) -> dict:
         state = request.app.state
         try:
@@ -114,6 +173,19 @@ def create_app(artifacts_dir: str | Path | None = None) -> FastAPI:
 
         explanation = explain_from_artifacts(state.artifacts, resolved[0])
         return servicio.build_explain_response(explanation)
+
+    @app.get("/summary", tags=["Backtesting"])
+    def summary(request: Request) -> dict:
+        data = request.app.state.summary
+        if data is None:
+            raise HTTPException(
+                status_code=404,
+                detail=(
+                    "No se encuentra el resumen del backtesting. "
+                    f"Genera primero con `{SUMMARY_COMMAND}`."
+                ),
+            )
+        return data
 
     return app
 

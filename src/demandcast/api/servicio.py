@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from demandcast.evaluation.coste import OVERSTOCK_RATE, STOCKOUT_MARGIN
 from demandcast.models.explicacion import phi_column
 from demandcast.models.lightgbm_direct import DIRECT_FEATURE_COLUMNS
 
@@ -107,12 +108,24 @@ def _date_text(value) -> str:
     return pd.Timestamp(value).strftime("%Y-%m-%d")
 
 
+def build_history_index(recent_history: pd.DataFrame) -> dict[str, list[dict[str, object]]]:
+    """Pre-indexa la historia reciente por `id` ordenada por fecha (O(1) por petición)."""
+    ordered = recent_history.sort_values(["id", "date"], kind="stable")
+    index: dict[str, list[dict[str, object]]] = {}
+    for series_id, group in ordered.groupby("id", sort=False):
+        index[str(series_id)] = [
+            {"date": _date_text(row.date), "sales": int(row.sales)} for row in group.itertuples()
+        ]
+    return index
+
+
 def build_forecast_response(
     artifacts,
     resolved_ids: list[str],
     forecast: pd.DataFrame,
     meta: dict[str, SeriesMeta],
     include_history: bool,
+    history_index: dict[str, list[dict[str, object]]] | None = None,
 ) -> dict:
     """Respuesta completa de `/forecast` a partir de la previsión ya calculada."""
     series = []
@@ -132,13 +145,16 @@ def build_forecast_response(
         ]
         history = None
         if include_history:
-            history_rows = artifacts.recent_history[
-                artifacts.recent_history["id"] == series_id
-            ].sort_values("date", kind="stable")
-            history = [
-                {"date": _date_text(row.date), "sales": int(row.sales)}
-                for row in history_rows.itertuples()
-            ]
+            if history_index is not None:
+                history = history_index.get(series_id, [])
+            else:
+                history_rows = artifacts.recent_history[
+                    artifacts.recent_history["id"] == series_id
+                ].sort_values("date", kind="stable")
+                history = [
+                    {"date": _date_text(row.date), "sales": int(row.sales)}
+                    for row in history_rows.itertuples()
+                ]
         series.append(
             {
                 "id": series_id,
@@ -210,4 +226,56 @@ def build_explain_response(explanation) -> dict:
         "mean_forecast": float(explanation.mean_forecast),
         "summary": summary,
         "daily": daily,
+    }
+
+
+def build_overview_response(artifacts, meta: dict[str, SeriesMeta]) -> dict:
+    """Resumen ejecutivo de la tienda CA_1: conteos por categoría, supuestos de coste y alertas."""
+    by_category: dict[str, list[tuple[str, SeriesMeta]]] = {}
+    warnings: list[dict] = []
+
+    for series_id, info in sorted(meta.items()):
+        by_category.setdefault(info.cat_id, []).append((series_id, info))
+        msg = warning_for(info.days_since_last_sale)
+        if msg is not None:
+            warnings.append(
+                {
+                    "id": series_id,
+                    "item_id": info.item_id,
+                    "cat_id": info.cat_id,
+                    "days_since_last_sale": int(info.days_since_last_sale),
+                    "warning": msg,
+                }
+            )
+
+    warnings.sort(key=lambda item: (-item["days_since_last_sale"], item["item_id"]))
+
+    categories = []
+    for cat_id in sorted(by_category):
+        entries = by_category[cat_id]
+        n_cat = len(entries)
+        n_warn = sum(1 for _, info in entries if warning_for(info.days_since_last_sale) is not None)
+        avg_days = sum(float(info.days_since_last_sale) for _, info in entries) / n_cat
+        categories.append(
+            {
+                "cat_id": cat_id,
+                "n_series": n_cat,
+                "n_warnings": n_warn,
+                "tau": float(artifacts.tau_by_category[cat_id]),
+                "stockout_margin": float(STOCKOUT_MARGIN[cat_id]),
+                "overstock_rate": float(OVERSTOCK_RATE[cat_id]),
+                "avg_days_since_last_sale": round(avg_days, 2),
+            }
+        )
+
+    metadata = artifacts.metadata
+    return {
+        "origin": metadata["origin"],
+        "horizon": int(metadata["horizon"]),
+        "model_version": metadata["model_version"],
+        "n_series": len(meta),
+        "n_warnings": len(warnings),
+        "stale_sales_days": STALE_SALES_DAYS,
+        "categories": categories,
+        "warnings": warnings,
     }

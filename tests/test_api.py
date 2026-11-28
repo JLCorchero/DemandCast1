@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import duckdb
 import pandas as pd
@@ -21,11 +22,14 @@ from fastapi.testclient import TestClient  # noqa: E402
 from demandcast.api.app import create_app  # noqa: E402
 from demandcast.api.servicio import (  # noqa: E402
     STALE_SALES_DAYS,
+    SeriesMeta,
     UnknownSeriesError,
     build_indexes,
+    build_overview_response,
     resolve_series_ids,
     warning_for,
 )
+from demandcast.evaluation.coste import OVERSTOCK_RATE, STOCKOUT_MARGIN  # noqa: E402
 from demandcast.models.inferencia import load_artifacts, predict_from_artifacts  # noqa: E402
 
 
@@ -327,3 +331,135 @@ def test_resolve_series_ids_raises_unknown() -> None:
     with pytest.raises(UnknownSeriesError) as info:
         resolve_series_ids(["A", "desconocido", "otro"], id_to_item, item_to_id)
     assert info.value.unknown == ["desconocido", "otro"]
+
+
+# --- /overview, /summary y CORS -----------------------------------------------------------------
+
+
+def test_overview_categories_and_warnings(client, artifacts_dir: Path) -> None:
+    body = client.get("/overview").json()
+    artifacts = load_artifacts(artifacts_dir)
+    assert body["n_series"] == artifacts.future_rows["id"].nunique()
+    assert body["origin"] == artifacts.metadata["origin"]
+    assert body["horizon"] == artifacts.metadata["horizon"]
+    assert body["stale_sales_days"] == STALE_SALES_DAYS
+    assert sum(cat["n_series"] for cat in body["categories"]) == body["n_series"]
+    assert body["n_warnings"] == len(body["warnings"])
+
+
+def test_overview_per_category_counts_and_assumptions(artifacts_dir: Path, tmp_path: Path) -> None:
+    """Mini-dataset: FOODS = 2 series (FOODS_1_001, FOODS_2_001), HOUSEHOLD = 1, sin HOBBIES.
+
+    Se fijan los días sin venta: FOODS_1_001 = 30 (alerta), FOODS_2_001 = 27 (sin alerta) y
+    HOUSEHOLD_1_001 = 52 (alerta), así que hay 1 alerta por categoría y 2 en total.
+    """
+    destination = tmp_path / "modified"
+    shutil.copytree(artifacts_dir, destination, dirs_exist_ok=True)
+    artifacts = load_artifacts(artifacts_dir)
+    future_rows = artifacts.future_rows.copy()
+    days = {"FOODS_1_001": 30, "FOODS_2_001": 27, "HOUSEHOLD_1_001": 52}
+    for item_id, value in days.items():
+        future_rows.loc[future_rows["id"].str.startswith(item_id), "days_since_last_sale"] = value
+    with duckdb.connect() as con:
+        con.register("frame", future_rows)
+        target = (destination / "future_features.parquet").as_posix()
+        con.execute(f"COPY frame TO '{target}' (FORMAT parquet)")
+
+    with TestClient(create_app(destination)) as test_client:
+        body = test_client.get("/overview").json()
+
+    by_cat = {cat["cat_id"]: cat for cat in body["categories"]}
+    assert set(by_cat) == {"FOODS", "HOUSEHOLD"}
+    assert by_cat["FOODS"]["n_series"] == 2
+    assert by_cat["FOODS"]["n_warnings"] == 1
+    assert by_cat["HOUSEHOLD"]["n_series"] == 1
+    assert by_cat["HOUSEHOLD"]["n_warnings"] == 1
+    assert by_cat["FOODS"]["avg_days_since_last_sale"] == pytest.approx((30 + 27) / 2)
+    assert by_cat["HOUSEHOLD"]["avg_days_since_last_sale"] == pytest.approx(52)
+    assert body["n_series"] == 3
+    assert body["n_warnings"] == 2
+    # Supuestos C1-C4 escritos a mano (FOODS 30/10, HOUSEHOLD 35/3) y τ_c de los metadatos.
+    assert by_cat["FOODS"]["stockout_margin"] == 0.30
+    assert by_cat["FOODS"]["overstock_rate"] == 0.10
+    assert by_cat["HOUSEHOLD"]["stockout_margin"] == 0.35
+    assert by_cat["HOUSEHOLD"]["overstock_rate"] == 0.03
+    for cat_id, cat in by_cat.items():
+        assert cat["tau"] == pytest.approx(artifacts.metadata["tau_by_category"][cat_id])
+    assert STOCKOUT_MARGIN["HOBBIES"] == 0.40 and OVERSTOCK_RATE["HOBBIES"] == 0.03
+
+
+def _fake_artifacts() -> SimpleNamespace:
+    return SimpleNamespace(
+        tau_by_category={"FOODS": 0.75, "HOUSEHOLD": 0.921},
+        metadata={"origin": "2016-05-22", "horizon": 28, "model_version": "test"},
+    )
+
+
+def test_overview_warnings_order_days_descending_then_item_id() -> None:
+    meta = {
+        "B_CA_1": SeriesMeta(item_id="FOODS_1_B", cat_id="FOODS", days_since_last_sale=40),
+        "A_CA_1": SeriesMeta(item_id="FOODS_1_A", cat_id="FOODS", days_since_last_sale=40),
+        "C_CA_1": SeriesMeta(item_id="HOUSEHOLD_1_C", cat_id="HOUSEHOLD", days_since_last_sale=90),
+        "D_CA_1": SeriesMeta(item_id="FOODS_1_D", cat_id="FOODS", days_since_last_sale=28),
+        "E_CA_1": SeriesMeta(item_id="FOODS_1_E", cat_id="FOODS", days_since_last_sale=27),
+    }
+    body = build_overview_response(_fake_artifacts(), meta)
+    assert [w["item_id"] for w in body["warnings"]] == [
+        "HOUSEHOLD_1_C",  # 90 días
+        "FOODS_1_A",  # 40 días, desempate por item_id
+        "FOODS_1_B",
+        "FOODS_1_D",  # 28 días; la de 27 no avisa
+    ]
+    assert body["n_warnings"] == 4
+
+
+def test_overview_unknown_category_raises_key_error() -> None:
+    meta = {"X_CA_1": SeriesMeta(item_id="TOYS_1_X", cat_id="TOYS", days_since_last_sale=0)}
+    artifacts = SimpleNamespace(
+        tau_by_category={"TOYS": 0.5},
+        metadata={"origin": "2016-05-22", "horizon": 28, "model_version": "test"},
+    )
+    with pytest.raises(KeyError):
+        build_overview_response(artifacts, meta)
+
+
+def test_summary_endpoint_and_missing_404(artifacts_dir: Path, tmp_path: Path) -> None:
+    summary_file = tmp_path / "resumen.json"
+    summary_file.write_text(json.dumps({"windows": ["W1"], "models": []}), encoding="utf-8")
+    with TestClient(create_app(artifacts_dir, summary_path=summary_file)) as test_client:
+        response = test_client.get("/summary")
+        assert response.status_code == 200
+        assert response.json()["windows"] == ["W1"]
+
+    with TestClient(create_app(artifacts_dir, summary_path=tmp_path / "no.json")) as test_client:
+        assert test_client.get("/summary").status_code == 404
+
+
+def test_cors_headers_and_openapi_title(client) -> None:
+    response = client.get("/health", headers={"Origin": "https://demandcast.vercel.app"})
+    assert response.status_code == 200
+    assert response.headers.get("access-control-allow-origin") == "*"
+
+    schema = client.get("/openapi.json").json()
+    assert schema["info"]["title"] == "DemandCast API"
+
+
+def test_cors_origins_from_environment(artifacts_dir: Path, monkeypatch) -> None:
+    monkeypatch.setenv("DEMANDCAST_CORS_ORIGINS", "https://a.app, https://b.app")
+    with TestClient(create_app(artifacts_dir)) as test_client:
+        allowed = test_client.get("/health", headers={"Origin": "https://a.app"})
+        assert allowed.headers.get("access-control-allow-origin") == "https://a.app"
+        denied = test_client.get("/health", headers={"Origin": "https://c.app"})
+        assert denied.status_code == 200
+        assert "access-control-allow-origin" not in denied.headers
+
+        preflight = test_client.options(
+            "/forecast",
+            headers={
+                "Origin": "https://a.app",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "content-type",
+            },
+        )
+        assert preflight.status_code == 200
+        assert preflight.headers.get("access-control-allow-origin") == "https://a.app"

@@ -1,0 +1,257 @@
+import { useMemo, useState } from "react";
+import { Calculator, RotateCcw, Sliders } from "lucide-react";
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ReferenceDot,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { KpiCard } from "../components/KpiCard";
+import { formatEs, formatPct } from "../lib/format";
+
+interface CategoryDefaults {
+  marginPct: number;
+  overstockPct: number;
+}
+
+const DEFAULTS: Record<string, CategoryDefaults> = {
+  FOODS: { marginPct: 30, overstockPct: 10 },
+  HOUSEHOLD: { marginPct: 35, overstockPct: 3 },
+  HOBBIES: { marginPct: 40, overstockPct: 3 },
+};
+
+export function WhatIfSimulatorView() {
+  const [category, setCategory] = useState<string>("FOODS");
+  const [marginPct, setMarginPct] = useState<number>(DEFAULTS.FOODS.marginPct);
+  const [overstockPct, setOverstockPct] = useState<number>(DEFAULTS.FOODS.overstockPct);
+
+  const handleCategoryChange = (cat: string) => {
+    setCategory(cat);
+    setMarginPct(DEFAULTS[cat].marginPct);
+    setOverstockPct(DEFAULTS[cat].overstockPct);
+  };
+
+  const resetDefaults = () => {
+    setMarginPct(DEFAULTS[category].marginPct);
+    setOverstockPct(DEFAULTS[category].overstockPct);
+  };
+
+  const tau = marginPct / (marginPct + overstockPct);
+  const ratio = marginPct / overstockPct;
+  const baseDef = DEFAULTS[category];
+  const baseTau = baseDef.marginPct / (baseDef.marginPct + baseDef.overstockPct);
+  const baseRatio = baseDef.marginPct / baseDef.overstockPct;
+
+  const sensitivityData = useMemo(() => {
+    const ratios = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20];
+    return ratios.map((r) => ({
+      ratio: r,
+      tau: Number(((r / (r + 1)) * 100).toFixed(1)),
+    }));
+  }, []);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+            Simulador What-If · Política de Pedido (Newsvendor)
+          </h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Ajusta los supuestos económicos de rotura y sobrestock para ver cómo cambia el
+            cuantil óptimo <span className="font-mono">τ_c</span> .
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={resetDefaults}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          Restaurar supuestos ({category})
+        </button>
+      </div>
+
+
+      <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-700 dark:text-amber-300">
+        <strong>Nota:</strong> los <span className="font-mono">τ_c</span> del modelo desplegado son
+        los de los supuestos base (FOODS 0,750, HOUSEHOLD 0,921, HOBBIES 0,930). Cambiar los
+        sliders <strong>no</strong> recalcula previsiones ni pedidos: solo muestra el cuantil
+        teórico τ* = c_u / (c_u + c_o).
+      </p>
+
+      {/* Selector de categoría y sliders */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm lg:col-span-5 dark:border-slate-800 dark:bg-slate-900/70">
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+            <Sliders className="h-4 w-4 text-indigo-500" />
+            Parámetros de negocio
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            {Object.keys(DEFAULTS).map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => handleCategoryChange(cat)}
+                className={`rounded-xl border py-2 text-xs font-semibold transition ${
+                  category === cat
+                    ? "border-indigo-500 bg-indigo-500/15 text-indigo-600 dark:text-indigo-300"
+                    : "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+
+          <div>
+            <div className="flex justify-between text-xs">
+              <span className="font-medium text-slate-700 dark:text-slate-300">
+                Margen bruto / Coste de rotura (c_u)
+              </span>
+              <span className="font-mono font-bold text-rose-500">{marginPct} % del precio</span>
+            </div>
+            <input
+              type="range"
+              min={5}
+              max={70}
+              step={1}
+              value={marginPct}
+              onChange={(e) => setMarginPct(Number(e.target.value))}
+              className="mt-2 w-full accent-indigo-500"
+            />
+            <div className="mt-1 flex justify-between text-[11px] text-slate-400">
+              <span>5 %</span>
+              <span>Base {category}: {baseDef.marginPct} %</span>
+              <span>70 %</span>
+            </div>
+          </div>
+
+          <div>
+            <div className="flex justify-between text-xs">
+              <span className="font-medium text-slate-700 dark:text-slate-300">
+                Merma + almacenaje / Sobrestock (c_o)
+              </span>
+              <span className="font-mono font-bold text-sky-500">{overstockPct} % del precio</span>
+            </div>
+            <input
+              type="range"
+              min={1}
+              max={30}
+              step={1}
+              value={overstockPct}
+              onChange={(e) => setOverstockPct(Number(e.target.value))}
+              className="mt-2 w-full accent-indigo-500"
+            />
+            <div className="mt-1 flex justify-between text-[11px] text-slate-400">
+              <span>1 %</span>
+              <span>Base {category}: {baseDef.overstockPct} %</span>
+              <span>30 %</span>
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-600 dark:bg-slate-800/70 dark:text-slate-300">
+            <p className="font-mono text-[11px] text-indigo-600 dark:text-indigo-400">
+              τ* = c_u / (c_u + c_o) = {marginPct} / ({marginPct} + {overstockPct}) ={" "}
+              {formatEs(tau, 3)}
+            </p>
+            <p className="mt-1.5">
+              Cuando una rotura cuesta <strong>{formatEs(ratio, 1)}×</strong> más que una unidad
+              sobrante, el pedido óptimo se sitúa en el percentil{" "}
+              <strong>{formatPct(tau * 100, 1)}</strong> de la distribución predictiva calibrada
+              con CQR.
+            </p>
+          </div>
+        </div>
+
+        {/* Resultados y curva de sensibilidad */}
+        <div className="space-y-4 lg:col-span-7">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <KpiCard
+              title="Cuantil óptimo τ*"
+              value={formatEs(tau, 3)}
+              badge={`Base: ${formatEs(baseTau, 3)}`}
+              badgeTone="indigo"
+              icon={<Calculator className="h-4 w-4" />}
+            />
+            <KpiCard
+              title="Ratio rotura / sobrestock"
+              value={`${formatEs(ratio, 1)}×`}
+              badge={ratio >= 3 ? "Asimetría alta" : "Equilibrado"}
+              badgeTone={ratio >= 3 ? "amber" : "slate"}
+            />
+          </div>
+
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/70">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Curva de sensibilidad · Ratio de coste vs. Cuantil τ*
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              Punto violeta: configuración actual ({formatEs(ratio, 1)}×). Línea discontinua:
+              supuesto base de {category} ({formatEs(baseRatio, 1)}×).
+            </p>
+            <div className="mt-4 h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart
+                  data={sensitivityData}
+                  margin={{ top: 10, right: 20, left: -10, bottom: 5 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
+                  <XAxis
+                    dataKey="ratio"
+                    type="number"
+                    domain={[1, 20]}
+                    tick={{ fontSize: 11, fill: "#94a3b8" }}
+                    tickFormatter={(v) => `${v}×`}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: "#94a3b8" }}
+                    tickFormatter={(v) => `${v}%`}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "#0f172a",
+                      borderColor: "#1e293b",
+                      borderRadius: "12px",
+                      color: "#f8fafc",
+                      fontSize: "12px",
+                    }}
+                    labelFormatter={(v) => `Ratio rotura/sobrestock: ${v}×`}
+                  />
+                  <ReferenceLine
+                    x={Math.min(20, Number(baseRatio.toFixed(1)))}
+                    stroke="#94a3b8"
+                    strokeDasharray="4 4"
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="tau"
+                    name="Cuantil óptimo τ (%)"
+                    stroke="#6366f1"
+                    strokeWidth={2.5}
+                    dot={false}
+                  />
+                  <ReferenceDot
+                    x={Math.min(20, Math.max(1, ratio))}
+                    y={Number((tau * 100).toFixed(1))}
+                    r={6}
+                    fill="#6366f1"
+                    stroke="#fff"
+                    strokeWidth={2}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

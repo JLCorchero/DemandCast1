@@ -1,39 +1,32 @@
-# Imagen de la demo Streamlit de DemandCast (6.1). Sin artefactos: habla con la API por HTTP y lee
-# el resumen del backtesting.
-FROM python:3.12-slim
+# Imagen del dashboard React + Vite de DemandCast (multi-stage con Nginx, ~45 MB).
+# Compila la SPA estática y sirve el bundle con configuración de API inyectada en runtime.
+FROM node:22-alpine AS builder
 
-# Binario de uv, con la versión fijada, copiado de la imagen oficial.
-COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /uvx /bin/
+WORKDIR /web
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
 
-WORKDIR /app
+COPY frontend ./
+RUN npm run build
 
-# Sin caché de uv dentro de la imagen (solo ocupa espacio).
-ENV UV_NO_CACHE=1
+# Imagen sin root: nginx-unprivileged corre como el usuario `nginx` y escucha en 8080.
+FROM nginxinc/nginx-unprivileged:1.27-alpine
 
-# Capa de dependencias: solo cambia si cambian pyproject.toml, uv.lock o README.md.
-COPY pyproject.toml uv.lock README.md ./
-RUN uv sync --frozen --no-dev --no-install-project --extra demo
+COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /web/dist /usr/share/nginx/html
+COPY docker/entrypoint.sh /entrypoint.sh
 
-# Después, el paquete, la app y el resumen (un cambio aquí ya no reinstala las dependencias).
-COPY src ./src
-RUN uv sync --frozen --no-dev --extra demo
-COPY app ./app
-COPY docs/resultados/resumen_backtesting.json /app/docs/resultados/resumen_backtesting.json
+# El entrypoint reescribe config.js al arrancar: ese archivo debe ser del usuario de nginx.
+USER root
+RUN chmod +x /entrypoint.sh \
+    && chown nginx:nginx /usr/share/nginx/html/config.js
+USER nginx
 
-# El resumen del backtesting va en una ruta absoluta dentro de la imagen.
-ENV DEMANDCAST_SUMMARY_PATH=/app/docs/resultados/resumen_backtesting.json
+ENV DEMANDCAST_API_URL=http://localhost:8000
+EXPOSE 8080
 
-# Usuario sin privilegios, con un HOME escribible para Streamlit.
-RUN useradd --create-home --uid 1000 appuser
-USER appuser
-ENV HOME=/home/appuser
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD wget -qO- http://127.0.0.1:8080/healthz || exit 1
 
-EXPOSE 8501
-
-# HEALTHCHECK sin curl contra el endpoint de salud de Streamlit.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3)" || exit 1
-
-CMD ["/app/.venv/bin/streamlit", "run", "app/streamlit_app.py", \
-     "--server.port", "8501", "--server.address", "0.0.0.0", \
-     "--server.headless", "true", "--browser.gatherUsageStats", "false"]
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["nginx", "-g", "daemon off;"]

@@ -28,8 +28,10 @@ RUN uv sync --frozen --no-dev --extra api
 # Artefactos de la 5.2. reference_forecast.parquet queda fuera por .dockerignore: así no entra en
 # ninguna capa (un `rm` posterior solo lo ocultaría).
 COPY artifacts/forecast /app/artifacts/forecast
+COPY docs/resultados/resumen_backtesting.json /app/docs/resultados/resumen_backtesting.json
 
 ENV DEMANDCAST_ARTIFACTS_DIR=/app/artifacts/forecast
+ENV DEMANDCAST_SUMMARY_PATH=/app/docs/resultados/resumen_backtesting.json
 
 # Usuario sin privilegios.
 RUN useradd --create-home --uid 1000 appuser

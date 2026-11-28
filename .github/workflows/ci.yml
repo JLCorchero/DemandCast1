@@ -29,7 +29,7 @@ jobs:
       - name: Instalar dependencias
         run: >-
           uv sync --locked
-          --extra dev --extra api --extra demo --extra experimentos --extra explicacion
+          --extra dev --extra api --extra experimentos --extra explicacion
 
       - name: Ruff (lint)
         run: uv run --no-sync ruff check .
@@ -39,3 +39,25 @@ jobs:
 
       - name: Pytest
         run: uv run --no-sync pytest -rs
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias frontend
+        run: npm ci
+
+      - name: Compilar frontend (TypeScript + Vite)
+        run: npm run build

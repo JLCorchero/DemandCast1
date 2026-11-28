@@ -136,11 +136,11 @@ def comprobar_explicacion() -> None:
 
 
 def comprobar_demo() -> None:
-    response = httpx.get(f"{DEMO_URL}/_stcore/health", timeout=30.0)
+    response = httpx.get(f"{DEMO_URL}/healthz", timeout=30.0)
     if response.status_code != 200:
-        _fallo(f"demo /_stcore/health: estado {response.status_code} (se esperaba 200).")
+        _fallo(f"demo /healthz: estado {response.status_code} (se esperaba 200).")
     else:
-        _ok("demo /_stcore/health: 200.")
+        _ok("demo /healthz: 200.")
 
 
 def main() -> int:

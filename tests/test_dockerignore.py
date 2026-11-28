@@ -27,6 +27,7 @@ def test_dockerignore_excluye_datos_y_secretos() -> None:
         "data/",
         "mlruns/",
         ".venv/",
+        "frontend/node_modules/",
         "docs/diario/",
         ".env",
         "*.duckdb",
@@ -53,8 +54,8 @@ def test_dockerignore_no_excluye_los_artefactos() -> None:
         )
 
 
-def test_pyproject_demo_sin_lightgbm_ni_duckdb() -> None:
-    """La imagen de la demo no debe instalar LightGBM ni DuckDB (extra `modelo`)."""
+def test_pyproject_base_sin_lightgbm_ni_duckdb() -> None:
+    """El paquete base no debe arrastrar LightGBM ni DuckDB (viven en el extra `modelo`)."""
     data = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
     project = data["project"]
     extras = project["optional-dependencies"]
@@ -63,8 +64,6 @@ def test_pyproject_demo_sin_lightgbm_ni_duckdb() -> None:
         return {re.split(r"[\[<>=!~ ;]", dep, maxsplit=1)[0].lower() for dep in deps}
 
     assert not {"lightgbm", "duckdb"} & names(project["dependencies"])
-    assert "demandcast" not in names(extras["demo"])
-    assert not {"lightgbm", "duckdb"} & names(extras["demo"])
     for extra in ("api", "dev"):
         assert "demandcast" in names(extras[extra])
         assert "demandcast[modelo]" in extras[extra]

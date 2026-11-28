@@ -13,9 +13,10 @@ services:
       dockerfile: docker/demo.Dockerfile
     platform: linux/amd64
     ports:
-      - "8501:8501"
+      - "8501:8080"
     environment:
-      DEMANDCAST_API_URL: http://api:8000
+      # El dashboard es una SPA en el navegador: apunta a la URL pública de la API en el host.
+      DEMANDCAST_API_URL: http://localhost:8000
     depends_on:
       api:
         condition: service_healthy
