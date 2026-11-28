@@ -310,8 +310,17 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
   0,33 s, `/forecast` 0,47 s. Justo después de un `az containerapp update` puede haber ~1 min en el
   que las peticiones se cuelgan mientras se retira la revisión anterior (visto al redesplegar).
   Con la 6.2b, comprobado en el navegador con las dos a cero: sale el aviso y la demo carga sin error.
-  **Pendiente (tras la 6.2d):** republicar la API (0.2.0 + JSON nuevo), Vercel, CORS al dominio de
-  Vercel y borrar `demandcast-demo` (guía `docs/despliegue.md` §4.5-4.6 y §8b, sin probar aún).
+  **Despliegue en curso (2026-11-28, pausado hasta que el usuario diga «sigamos»):** imágenes
+  `:389a7c2` (API 740 MB, dashboard 74,7 MB) **construidas en el Mac pero sin subir**: `docker push`
+  de la API falla con `timeout awaiting response headers` en las capas grandes (4 intentos; GitHub
+  Packages operativo; probable conexión). Retomar con buena conexión, si falla otra vez con
+  `"max-concurrent-uploads": 1` en Docker Desktop → Docker Engine, y `docker push` de
+  `demandcast-{api,demo}:389a7c2` y `:latest` (en otro equipo, `docker/publicar.sh` desde `389a7c2`
+  o posterior). Después: `az containerapp update` de la API a `:389a7c2` → humo + `/overview` y
+  `/summary` → Vercel (el usuario; Root Directory `frontend`, `VITE_API_URL`) → CORS al dominio de
+  Vercel + `localhost:5173` → borrar `demandcast-demo` (confirmar antes) → prueba en frío y URL del
+  dashboard en README/MEMORY (guía `docs/despliegue.md` §4.5-4.6 y §8b, sin probar aún). Azure sigue
+  con `:b3935db` (Streamlit) sin cambios.
 - Pendiente menor: mover `DEFAULT_OUT_DIR` a un módulo de rutas cuando se toquen los runners.
 
 ## 7. Próximos pasos
