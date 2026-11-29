@@ -4,11 +4,12 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-28, tras cerrar la 6.2d (What-If con coste real).
+**Última actualización:** 2026-11-29, tras el despliegue API + Vercel y la prueba en frío.
 **Fase 6 en curso** (diseño aprobado en `docs/superpowers/specs/2026-11-25-fase6-design.md`); en curso:
-despliegue (API + Vercel, ver §7) → 6.4 vídeo y post con la skill del plugin **HyperFrames** (instalado el 2026-11-26: `hyperframes@hyperframes`,
+6.4 vídeo y post con la skill del plugin **HyperFrames** (instalado el 2026-11-26: `hyperframes@hyperframes`,
 alcance de usuario; si falla por recursos, `git -C ~/.claude/plugins/marketplaces/hyperframes lfs pull`)
-→ pasada final de sobreingeniería. **Desplegado en Azure** (ver §6). Ver §7.
+→ pasada final de sobreingeniería. **Desplegado**: API en Azure, dashboard en Vercel
+(https://demand-cast1.vercel.app; ver §6). Ver §7.
 
 ---
 
@@ -310,17 +311,17 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
   0,33 s, `/forecast` 0,47 s. Justo después de un `az containerapp update` puede haber ~1 min en el
   que las peticiones se cuelgan mientras se retira la revisión anterior (visto al redesplegar).
   Con la 6.2b, comprobado en el navegador con las dos a cero: sale el aviso y la demo carga sin error.
-  **Despliegue en curso (2026-11-28, pausado hasta que el usuario diga «sigamos»):** imágenes
-  `:389a7c2` (API 740 MB, dashboard 74,7 MB) **construidas en el Mac pero sin subir**: `docker push`
-  de la API falla con `timeout awaiting response headers` en las capas grandes (4 intentos; GitHub
-  Packages operativo; probable conexión). Retomar con buena conexión, si falla otra vez con
-  `"max-concurrent-uploads": 1` en Docker Desktop → Docker Engine, y `docker push` de
-  `demandcast-{api,demo}:389a7c2` y `:latest` (en otro equipo, `docker/publicar.sh` desde `389a7c2`
-  o posterior). Después: `az containerapp update` de la API a `:389a7c2` → humo + `/overview` y
-  `/summary` → Vercel (el usuario; Root Directory `frontend`, `VITE_API_URL`) → CORS al dominio de
-  Vercel + `localhost:5173` → borrar `demandcast-demo` (confirmar antes) → prueba en frío y URL del
-  dashboard en README/MEMORY (guía `docs/despliegue.md` §4.5-4.6 y §8b, sin probar aún). Azure sigue
-  con `:b3935db` (Streamlit) sin cambios.
+  **Despliegue 2026-11-29 (cerrado):** imágenes `:389a7c2` y `:latest` en GHCR (el push de la API
+  funcionó con buena conexión, sin tocar `max-concurrent-uploads`). API en `:389a7c2` (revisión
+  `--0000003`), humo + `/overview` (62 alertas) y `/summary` (72 filas del barrido) en verde.
+  **Dashboard en Vercel: https://demand-cast1.vercel.app** (proyecto `demand-cast1`, Root Directory
+  `frontend`, `VITE_API_URL` = URL de la API en Production y Preview). CORS:
+  `DEMANDCAST_CORS_ORIGINS=https://demand-cast1.vercel.app,http://localhost:5173` (otros orígenes sin
+  cabecera; las URL de *Preview* de Vercel quedan fuera). App `demandcast-demo` **borrada** de Azure
+  (solo queda `demandcast-api`; los paquetes GHCR `demandcast-demo` siguen). Prueba en frío (API a
+  cero tras ~4,5 min sin tráfico): `/health` 26,1 s; en caliente `/health` 0,03 s, `/overview`
+  0,06 s, `/forecast` con historia 0,53 s; Vercel 0,1 s. Falta ver en el navegador el aviso de
+  arranque en frío del dashboard (lo comprueba el usuario).
 - Pendiente menor: mover `DEFAULT_OUT_DIR` a un módulo de rutas cuando se toquen los runners.
 
 ## 7. Próximos pasos
@@ -333,4 +334,4 @@ y `item_id` es la 2.ª feature (16,4 %): memoriza el nivel de cada serie (ver ha
 **Fase 5 CERRADA:** ~~5.1~~ → ~~5.2~~ → ~~5.3~~ → ~~5.4~~ → ~~5.5~~ → ~~5.6~~.
 Al final del proyecto, pasada corta de sobreingeniería sobre lo nuevo.
 
-**Fase 6 en curso:** ~~6.1~~ → ~~6.2~~ → ~~despliegue real~~ → ~~6.2b~~ → ~~redespliegue y prueba en frío~~ → ~~6.3 README~~ → ~~6.2c dashboard React~~ → ~~6.2d What-If con coste real~~ → despliegue API + Vercel + prueba en frío (y URL del dashboard en el README) → 6.4 vídeo y post (plugin HyperFrames) con el dashboard → pasada final de sobreingeniería.
+**Fase 6 en curso:** ~~6.1~~ → ~~6.2~~ → ~~despliegue real~~ → ~~6.2b~~ → ~~redespliegue y prueba en frío~~ → ~~6.3 README~~ → ~~6.2c dashboard React~~ → ~~6.2d What-If con coste real~~ → ~~despliegue API + Vercel + prueba en frío~~ → 6.4 vídeo y post (plugin HyperFrames; guion de Claude y preview al usuario en cada paso) con el dashboard → pasada final de sobreingeniería.

@@ -230,7 +230,7 @@ Orden obligatorio: grupo → entorno → API → leer su dirección → demo.
    y la ruta `properties.configuration.ingress.fqdn` del ejemplo de `az containerapp create`
    (mismo enlace que el paso 3); `-o tsv` y `--query` son opciones globales.
 
-5. **Dashboard en Vercel** (desde el navegador; **[no confirmado]** hasta el primer despliegue real):
+5. **Dashboard en Vercel** (desde el navegador; comprobado el 2026-11-29):
    1. <https://vercel.com> → *Sign up* con GitHub → *Add New… → Project* → importa el repositorio.
    2. **Root Directory:** `frontend`. Vercel detecta Vite: build `npm run build`, salida `dist`.
    3. **Environment Variables:** `VITE_API_URL` = `https://$API_FQDN` (sin barra final ni `/docs`),
@@ -398,8 +398,8 @@ correo no cumple el objetivo, así que no lo uses solo.
 
 ## 8b. Retirar la demo Streamlit (una vez)
 
-Hasta la 6.2c la demo era la app `demandcast-demo` de Container Apps. Con el dashboard en Vercel ya
-no se usa; bórrala para no dejar recursos sin uso (no se puede deshacer):
+Hasta la 6.2c la demo era la app `demandcast-demo` de Container Apps (borrada el 2026-11-29). Con
+el dashboard en Vercel ya no se usa; bórrala para no dejar recursos sin uso (no se puede deshacer):
 
 ```bash
 az containerapp delete --name "$DEMO_APP" --resource-group "$RG" --yes

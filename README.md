@@ -9,7 +9,7 @@ backtesting temporal de origen móvil.
 
 ## Pruébalo
 
-- Dashboard: *(pendiente de publicar en Vercel)*
+- Dashboard: <https://demand-cast1.vercel.app>
 - API (Swagger): <https://demandcast-api.blackocean-2254d834.spaincentral.azurecontainerapps.io/docs>
 
 El dashboard (React) tiene cuatro vistas: resumen de la tienda con las alertas, producto con
@@ -175,7 +175,9 @@ Las consultas de análisis están en `sql/10` a `sql/19` y la exploración, en `
 La API corre en Azure Container Apps (plan Consumption, escala a cero) a partir de una imagen
 privada en GHCR, y el dashboard en Vercel (plan gratuito, se despliega con cada push a `main`); el
 coste objetivo es 0 €/mes, con una alerta de presupuesto de 5 €. La API se construye y se sube
-desde un equipo local y se despliega a mano con `az`. Guía paso a paso en
+desde un equipo local y se despliega a mano con `az`. La API escala a cero: la primera petición
+tras un rato sin uso tarda ~26 s (arranque en frío; el dashboard avisa mientras espera) y después
+responde en menos de 1 s. Guía paso a paso en
 [docs/despliegue.md](docs/despliegue.md).
 
 ## Desarrollo
