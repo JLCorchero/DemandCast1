@@ -4,7 +4,7 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-29, tras el despliegue API + Vercel y la prueba en frío.
+**Última actualización:** 2026-11-29, 6.4 (vídeo) en curso: primera preview horizontal hecha.
 **Fase 6 en curso** (diseño aprobado en `docs/superpowers/specs/2026-11-25-fase6-design.md`); en curso:
 6.4 vídeo y post con la skill del plugin **HyperFrames** (instalado el 2026-11-26: `hyperframes@hyperframes`,
 alcance de usuario; si falla por recursos, `git -C ~/.claude/plugins/marketplaces/hyperframes lfs pull`)
@@ -325,6 +325,20 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
 - Pendiente menor: mover `DEFAULT_OUT_DIR` a un módulo de rutas cuando se toquen los runners.
 
 ## 7. Próximos pasos
+
+**6.4 vídeo en curso (2026-11-29, pausado: el usuario trae ideas «esta noche»).** Carpeta `video/`
+(**sin versionar aún**; preguntar si se versiona sin renders): `STORYLINES.md` (A/B/C), `SPEC.md`
+(guion plano a plano: elegido **A + B con el medio de C** = planograma de 3.049 huecos + ticket térmico,
+sin estantería ilustrada), proyecto HyperFrames `video/horizontal/` (1920×1080, 56 s, 9 escenas en
+`compositions/`: tienda, mito, zoom, producto, validacion, simulador, payoff, claim, final; `check` sin
+errores). Capturas reales del dashboard (horizontal y móvil) en el scratchpad de la sesión y copiadas
+a `video/horizontal/assets/`; se regeneran con puppeteer-core contra Vercel. Cifras: rotura/sobrestock
+directo 54.851/9.798 € (64.649), τ_c 20.988/23.810 € (44.797, −30,7 %), media móvil 66.825 € (−2.176 € =
+−3,3 % de coste); FOODS_3_090 prevé 1.596 uds y pide 1.778 (+11 %). Pendiente: cambios del usuario →
+sonido (música + impresora, tachado, impacto en −30,7 %) → versión vertical 1080×1920 ~40 s
+(`video/vertical/`) → render → post. Preview: `preview --background` en `video/horizontal`
+(puerto 3002). Siempre preview al usuario antes de avanzar.
+
 
 **Resultados clave:** `lightgbm_direct` WAPE 0,725 (−3,1 % frente a la media móvil 0,748, real según
 el bootstrap, 2.173 €/ventana); **pedir el cuantil τ_c ahorra 19.854 €/ventana (−30,7 %)** frente al
