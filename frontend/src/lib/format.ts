@@ -12,19 +12,17 @@ function getFormatter(decimals: number): Intl.NumberFormat {
   return fmt;
 }
 
-export function formatEs(value: number | null | undefined, decimals = 2): string {
+export function formatEs(value: number | null | undefined, decimals = 2, suffix = ""): string {
   if (value === null || value === undefined || Number.isNaN(value)) return "n/d";
-  return getFormatter(decimals).format(value);
+  return getFormatter(decimals).format(value) + suffix;
 }
 
 export function formatEuros(value: number | null | undefined, decimals = 0): string {
-  if (value === null || value === undefined || Number.isNaN(value)) return "n/d";
-  return `${getFormatter(decimals).format(value)} €`;
+  return formatEs(value, decimals, " €");
 }
 
 export function formatPct(value: number | null | undefined, decimals = 1): string {
-  if (value === null || value === undefined || Number.isNaN(value)) return "n/d";
-  return `${getFormatter(decimals).format(value)} %`;
+  return formatEs(value, decimals, " %");
 }
 
 export function shortDate(isoDate: string): string {
@@ -33,7 +31,7 @@ export function shortDate(isoDate: string): string {
   return `${parts[2]}/${parts[1]}`;
 }
 
-export const MODEL_LABELS: Record<string, string> = {
+const MODEL_LABELS: Record<string, string> = {
   lightgbm_direct: "LightGBM directo",
   lightgbm_lag28: "LightGBM lag 28",
   moving_average_28: "Media móvil (28d)",
@@ -52,7 +50,15 @@ export const CATEGORY_COLORS: Record<string, string> = {
   HOBBIES: "#f59e0b",
 };
 
-export const FEATURE_LABELS: Record<string, string> = {
+export const TOOLTIP_STYLE = {
+  backgroundColor: "#0f172a",
+  borderColor: "#1e293b",
+  borderRadius: "12px",
+  color: "#f8fafc",
+  fontSize: "12px",
+};
+
+const FEATURE_LABELS: Record<string, string> = {
   mean_28: "Media ventas 28d",
   mean_56: "Media ventas 56d",
   mean_7: "Media ventas 7d",

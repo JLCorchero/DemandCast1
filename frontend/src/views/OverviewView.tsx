@@ -23,6 +23,7 @@ import {
   formatEs,
   formatEuros,
   formatPct,
+  TOOLTIP_STYLE,
 } from "../lib/format";
 import type { BacktestSummary, OverviewResponse } from "../types/api";
 
@@ -120,7 +121,10 @@ export function OverviewView({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           title="Catálogo activo (CA_1)"
-          value={formatEs(overview?.n_series ?? 3049, 0)}
+          value={formatEs(
+            overview?.n_series ?? categories.reduce((acc, c) => acc + c.n_series, 0),
+            0
+          )}
           badge="3 categorías"
           badgeTone="indigo"
           subtitle="FOODS · HOUSEHOLD · HOBBIES (M5)"
@@ -136,7 +140,7 @@ export function OverviewView({
         />
         <KpiCard
           title="WAPE LightGBM directo"
-          value={formatEs(directModel?.wape.mean ?? 0.725, 3)}
+          value={formatEs(directModel?.wape.mean, 3)}
           badge={wapeGainPct === null ? "vs MA28" : `−${formatPct(wapeGainPct, 1)} vs MA28`}
           badgeTone="emerald"
           subtitle="Mejora estadísticamente real (bootstrap IC 95 %)"
@@ -144,7 +148,10 @@ export function OverviewView({
         />
         <KpiCard
           title="Alertas sin ventas (≥28d)"
-          value={overview ? formatEs(overview.n_warnings, 0) : "62"}
+          value={formatEs(
+            overview?.n_warnings ?? categories.reduce((acc, c) => acc + c.n_warnings, 0),
+            0
+          )}
           badge="Revisar stock"
           badgeTone="amber"
           subtitle="Posible rotura prolongada o descatalogación"
@@ -169,13 +176,7 @@ export function OverviewView({
                 <YAxis tick={{ fontSize: 12, fill: "#94a3b8" }} />
                 <Tooltip
                   cursor={{ fill: "rgba(99,102,241,0.08)" }}
-                  contentStyle={{
-                    backgroundColor: "#0f172a",
-                    borderColor: "#1e293b",
-                    borderRadius: "12px",
-                    color: "#f8fafc",
-                    fontSize: "12px",
-                  }}
+                  contentStyle={TOOLTIP_STYLE}
                   formatter={(value: number) => [formatEs(value, 0), "SKUs"]}
                 />
                 <Bar dataKey="n_series" radius={[8, 8, 0, 0]}>

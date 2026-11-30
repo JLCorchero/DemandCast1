@@ -23,23 +23,20 @@ export function policyCosts(
   overstockRate: number
 ): PolicyCost[] {
   const windows = new Set<string>();
-  const order: string[] = [];
-  const acc = new Map<string, PolicyCost>();
+  const acc = new Map<string, Omit<PolicyCost, "cost">>();
   for (const row of sweep.rows) {
     if (row.cat_id !== category) continue;
     windows.add(row.backtest_window);
     let entry = acc.get(row.policy);
     if (!entry) {
-      entry = { policy: row.policy, level: row.level, cost: 0, stockout: 0, overstock: 0 };
+      entry = { policy: row.policy, level: row.level, stockout: 0, overstock: 0 };
       acc.set(row.policy, entry);
-      order.push(row.policy);
     }
     entry.stockout += stockoutMargin * row.shortage_value_eur;
     entry.overstock += overstockRate * row.excess_value_eur;
   }
   const n = windows.size || 1;
-  return order.map((policy) => {
-    const e = acc.get(policy)!;
+  return [...acc.values()].map((e) => {
     const stockout = e.stockout / n;
     const overstock = e.overstock / n;
     return { ...e, stockout, overstock, cost: stockout + overstock };

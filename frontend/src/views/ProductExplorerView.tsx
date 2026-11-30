@@ -25,7 +25,7 @@ import {
 } from "recharts";
 import { KpiCard } from "../components/KpiCard";
 import { api } from "../lib/api";
-import { featureLabel, formatEs, formatPct, shortDate } from "../lib/format";
+import { featureLabel, formatEs, formatPct, shortDate, TOOLTIP_STYLE } from "../lib/format";
 import type {
   ExplainResponse,
   ForecastSeriesItem,
@@ -83,7 +83,7 @@ export function ProductExplorerView({
     setLoading(true);
     setError(null);
 
-    Promise.all([api.forecast([selectedItemId], true), api.explain(selectedItemId)])
+    Promise.all([api.forecast([selectedItemId]), api.explain(selectedItemId)])
       .then(([forecastRes, explainRes]) => {
         if (cancelled) return;
         setForecastSeries(forecastRes.series[0] ?? null);
@@ -112,8 +112,6 @@ export function ProductExplorerView({
       sales?: number;
       mean?: number;
       band?: [number, number];
-      lo_80?: number;
-      hi_80?: number;
       order_qty?: number;
     }> = [];
 
@@ -133,8 +131,6 @@ export function ProductExplorerView({
         label: shortDate(f.date),
         mean: Number(f.mean.toFixed(2)),
         band: [Number(f.lo_80.toFixed(2)), Number(f.hi_80.toFixed(2))],
-        lo_80: Number(f.lo_80.toFixed(2)),
-        hi_80: Number(f.hi_80.toFixed(2)),
         order_qty: f.order_qty,
       });
     }
@@ -154,14 +150,12 @@ export function ProductExplorerView({
         name: `${featureLabel(row.feature)} (×${formatEs(row.factor, 2)})`,
         feature: row.feature,
         phi: Number(row.mean_shap.toFixed(4)),
-        factor: row.factor,
-        value: row.value,
       }));
     }
 
     const dayRow = explanation.daily[selectedDayIndex];
     if (!dayRow) return [];
-    const entries: Array<{ name: string; feature: string; phi: number; factor: number }> = [];
+    const entries: Array<{ name: string; feature: string; phi: number }> = [];
     for (const [key, val] of Object.entries(dayRow)) {
       if (!key.startsWith("phi_")) continue;
       const feat = key.slice(4);
@@ -170,7 +164,6 @@ export function ProductExplorerView({
         name: `${featureLabel(feat)} (×${formatEs(Math.exp(phi), 2)})`,
         feature: feat,
         phi: Number(phi.toFixed(4)),
-        factor: Math.exp(phi),
       });
     }
     return entries.sort((a, b) => Math.abs(b.phi) - Math.abs(a.phi)).slice(0, 10);
@@ -406,13 +399,7 @@ export function ProductExplorerView({
                   />
                   <YAxis tick={{ fontSize: 11, fill: "#94a3b8" }} />
                   <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#0f172a",
-                      borderColor: "#1e293b",
-                      borderRadius: "12px",
-                      color: "#f8fafc",
-                      fontSize: "12px",
-                    }}
+                    contentStyle={TOOLTIP_STYLE}
                     formatter={(value: unknown, name: string) => {
                       if (name === "band" && Array.isArray(value)) {
                         return [
@@ -559,13 +546,7 @@ export function ProductExplorerView({
                     <ReferenceLine x={0} stroke="#64748b" />
                     <Tooltip
                       cursor={{ fill: "rgba(99,102,241,0.08)" }}
-                      contentStyle={{
-                        backgroundColor: "#0f172a",
-                        borderColor: "#1e293b",
-                        borderRadius: "12px",
-                        color: "#f8fafc",
-                        fontSize: "12px",
-                      }}
+                      contentStyle={TOOLTIP_STYLE}
                       formatter={(value: number) => [
                         `φ = ${formatEs(value, 4)} (×${formatEs(Math.exp(value), 2)})`,
                         "Contribución",
