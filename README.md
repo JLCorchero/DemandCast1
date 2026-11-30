@@ -15,9 +15,9 @@ backtesting temporal de origen móvil.
 
 El dashboard (React) tiene cuatro vistas: resumen de la tienda con las alertas, producto con
 previsión, banda del 80 %, pedido y SHAP, simulador del cuantil de pedido y backtesting con el
-bootstrap. La API escala a cero para costar 0 €: la primera petición puede tardar unos 25 s; el
-dashboard carga al instante con el resumen del backtesting y muestra «Despertando la API…»
-mientras arranca.
+bootstrap. La API escala a cero para costar 0 €: tras un rato sin visitas, la primera petición
+tarda unos 25-30 s (26 s en la prueba en frío) y después responde en menos de 1 s; el dashboard
+carga al instante con el resumen del backtesting y muestra «Despertando la API…» mientras arranca.
 
 ## Resultados
 
@@ -41,7 +41,7 @@ Política de pedido (cuantil de coste óptimo τ_c de LightGBM cuantílico + cal
   y el 98,5 %. Detalle en [intervalos](docs/resultados/intervalos.md).
 - **Bootstrap** (pareado por serie, 10.000 remuestreos, IC 95 %; [bootstrap](docs/resultados/bootstrap.md)):
   - LightGBM directo frente a la media móvil: **mejora real** en WAPE (−0,023) y en € (2.176
-    €/ventana).
+    €/ventana). Ver [modelos](docs/resultados/modelos.md).
   - LightGBM con lag 28 frente a la media móvil: **no concluyente** en WAPE (el IC incluye 0) y
     mejora real en € (853 €/ventana).
   - Pedir el cuantil τ_c frente al LightGBM directo: **mejora real** (19.852 €/ventana).
@@ -53,11 +53,8 @@ entrenó LightGBM; el README usa siempre los del JSON.
 
 ## Hallazgos
 
-- **LightGBM directo gana a la media móvil por poco, pero de verdad:** WAPE 0,725 frente a 0,748 y
-  el IC del bootstrap no incluye 0 ([modelos](docs/resultados/modelos.md),
-  [bootstrap](docs/resultados/bootstrap.md)).
-- **Pedir el cuantil τ_c ahorra mucho más que afinar el modelo:** un 30,7 % del coste frente a unos
-  2.176 € por ventana de ganar a la media móvil ([coste](docs/resultados/coste.md)).
+- **La política de pedido importa mucho más que afinar el modelo:** pedir el cuantil τ_c ahorra
+  bastante más que cambiar la media móvil por LightGBM ([coste](docs/resultados/coste.md)).
 - **El naive estacional gana en series de poca venta e intermitentes**, y no por la estacionalidad
   semanal: copia los ceros, que es la mediana de esas series y lo que premia el error absoluto
   ([naive estacional](docs/resultados/naive_estacional.md)).
@@ -78,9 +75,8 @@ M5 (Kaggle) -> DuckDB + SQL -> features -> backtesting y modelos -> MLflow -> ar
 artefactos -> API FastAPI (Azure) -> dashboard React (Vercel)
 ```
 
-La API se empaqueta en Docker, se sube a GHCR (privado) y corre en Azure Container Apps. El
-dashboard es una SPA estática (React, TypeScript, Vite, Tailwind y Recharts) publicada en Vercel
-que llama a la API desde el navegador (CORS).
+El dashboard es una SPA estática (React, TypeScript, Vite, Tailwind y Recharts) que llama a la API
+desde el navegador (CORS). Dónde corre cada pieza, en [Despliegue](#despliegue).
 
 ```text
 .github/workflows/    CI (ruff y pytest)
@@ -173,12 +169,10 @@ Las consultas de análisis están en `sql/10` a `sql/19` y la exploración, en `
 
 ## Despliegue
 
-La API corre en Azure Container Apps (plan Consumption, escala a cero) a partir de una imagen
-privada en GHCR, y el dashboard en Vercel (plan gratuito, se despliega con cada push a `main`); el
-coste objetivo es 0 €/mes, con una alerta de presupuesto de 5 €. La API se construye y se sube
-desde un equipo local y se despliega a mano con `az`. La API escala a cero: la primera petición
-tras un rato sin uso tarda ~26 s (arranque en frío; el dashboard avisa mientras espera) y después
-responde en menos de 1 s. Guía paso a paso en
+La API se empaqueta en Docker y corre en Azure Container Apps (plan Consumption, escala a cero) a
+partir de una imagen privada en GHCR; se construye y se sube desde un equipo local y se despliega a
+mano con `az`. El dashboard está en Vercel (plan gratuito, se despliega con cada push a `main`). El
+coste objetivo es 0 €/mes, con una alerta de presupuesto de 5 €. Guía paso a paso en
 [docs/despliegue.md](docs/despliegue.md).
 
 ## Desarrollo
@@ -199,7 +193,6 @@ descargado M5.
 - Una sola tienda (CA_1) y tres categorías: no se sabe si los resultados se mantienen en otras.
 - CQR supone intercambiabilidad, que en series temporales no se cumple: es una corrección empírica,
   y la cobertura se mide fuera de la calibración.
-- Arranque en frío: tras un rato sin visitas, la primera petición tarda unos 25-50 s.
 - Los datos y los artefactos no van a Git por la licencia de M5.
 
 ## Licencia

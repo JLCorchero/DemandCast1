@@ -25,7 +25,6 @@ export ENV_NAME="demandcast-env"           # entorno de Container Apps
 export GHCR_OWNER="jlcorchero"             # propietario en GHCR (minúsculas)
 export GHCR_USER="JLCorchero"              # usuario de GitHub (para el token de lectura)
 export API_APP="demandcast-api"
-export DEMO_APP="demandcast-demo"
 export TAG="$(git rev-parse --short HEAD)" # debe coincidir con el SHA que imprimió docker/publicar.sh
 export PATH="/Applications/Docker.app/Contents/Resources/bin:$PATH"   # Docker en el Mac
 ```
@@ -36,31 +35,21 @@ export PATH="/Applications/Docker.app/Contents/Resources/bin:$PATH"   # Docker e
    (pide una tarjeta para verificar la identidad). Fuente de los requisitos:
    [Quickstart: desplegar una imagen existente](https://learn.microsoft.com/en-us/azure/container-apps/get-started-existing-container-image).
 
-2. **Instalar `az` (Azure CLI).** Este equipo es un Mac sin Homebrew (usa MacPorts). Opciones:
-   - **Homebrew** (`brew update && brew install azure-cli`): es la **única vía oficial** en macOS
-     y requiere macOS 13 o superior. Fuente:
-     [Install Azure CLI on macOS](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli-macos).
-   - **Instalación manual de Linux**: la página de macOS la cita como alternativa si no se puede
-     usar Homebrew, pero avisa de que *"no se mantiene oficialmente para macOS"*. Fuente:
-     [Install the Azure CLI on Linux](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli-linux).
-   - **`uv tool install azure-cli`** (**la que se usó en el despliegue del 2026-11-25**, `az`
-     2.93.0). No es un método oficial (Microsoft solo cita `pip` para compilaciones *edge*), pero
-     el paquete de PyPI es el mismo de Microsoft. Queda aislado en `~/.local` y se quita con
-     `uv tool uninstall azure-cli`. En el Mac Intel hay que hacer dos apaños:
+2. **Instalar `az` (Azure CLI).** Se usa `uv tool` (la vía del despliegue del 2026-11-25, `az`
+   2.93.0); la oficial está en
+   [Install Azure CLI on macOS](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli-macos).
+   Queda aislado en `~/.local` y se quita con `uv tool uninstall azure-cli`. En el Mac Intel hay
+   que hacer dos apaños:
 
-     ```bash
-     uv tool install azure-cli --with "cryptography<49" --with pip
-     export PATH="$HOME/.local/bin:$PATH"
-     ```
+   ```bash
+   uv tool install azure-cli --with "cryptography<49" --with pip
+   export PATH="$HOME/.local/bin:$PATH"
+   ```
 
-     - `cryptography<49`: la versión 49 y posteriores no publican rueda para macOS x86_64, y
-       compilarla exige Rust y OpenSSL. Es el mismo problema que el extra `experimentos` con
-       MLflow.
-     - `pip`: los entornos de `uv` no lo traen, y `az extension add` lo usa para instalar las
-       extensiones (sin él: `No module named pip`).
-   - **Azure Cloud Shell** (<https://shell.azure.com>): `az` ya instalado en el navegador. Sirve
-     para los comandos de las secciones 2 y 4-7, pero **no** para `docker/publicar.sh` ni para el
-     humo, que necesitan el Mac.
+   - `cryptography<49`: la versión 49 y posteriores no publican rueda para macOS x86_64, y
+     compilarla exige Rust y OpenSSL. Es el mismo problema que el extra `experimentos` con MLflow.
+   - `pip`: los entornos de `uv` no lo traen, y `az extension add` lo usa para instalar las
+     extensiones (sin él: `No module named pip`).
 
    Comprueba la instalación con `az version`.
 
@@ -345,14 +334,9 @@ cubre muchísimas visitas de portfolio. No hay Log Analytics (`--logs-destinatio
 otro coste. **Ojo:** si pones `--min-replicas 1`, la réplica queda encendida (a tarifa «idle»
 reducida) y puedes agotar la cuota.
 
-**Alerta de presupuesto de 5 €/mes.** `az consumption budget create` **no admite
-notificaciones por correo**: sus opciones son `--amount`, `--budget-name`, `--category`,
-`--time-grain`, `--start-date`, `--end-date` y filtros, sin destinatarios. Fuente: [referencia de
-`az consumption budget`](https://learn.microsoft.com/en-us/cli/azure/consumption/budget#az-consumption-budget-create)
-(el grupo `consumption` está en *preview*). Existe `az consumption budget create-with-rg` con
-`--notifications` (hasta cinco, con *shorthand*/JSON/YAML), pero es para presupuestos de un
-grupo de recursos y la forma exacta del JSON de notificaciones **[no confirmado]**. Por eso la
-alerta se crea **en el portal**:
+**Alerta de presupuesto de 5 €/mes.** Se crea **en el portal**, porque `az consumption budget
+create` no admite avisos por correo
+([referencia](https://learn.microsoft.com/en-us/cli/azure/consumption/budget#az-consumption-budget-create)):
 
 1. <https://portal.azure.com> → buscar **Cost Management** → **Budgets** → **Add**.
 2. Ámbito: tu **suscripción**. Nombre: `demandcast-5eur`. Periodo: **mensual**.
@@ -361,11 +345,6 @@ alerta se crea **en el portal**:
    *Alert recipients* escribe tu correo (no lo guardes en el repositorio).
 4. **Create.** Los presupuestos avisan, **no cortan el gasto**: si llega el correo, borra el
    despliegue (sección 9).
-
-Si prefieres la línea de comandos para un presupuesto sin avisos, el comando documentado es
-`az consumption budget create --budget-name demandcast-5eur --category cost --amount 5
---time-grain monthly --start-date <AAAA-MM-01> --end-date <AAAA-MM-01 futuro>`; sin avisos por
-correo no cumple el objetivo, así que no lo uses solo.
 
 ## 8. Problemas típicos
 
@@ -393,18 +372,6 @@ correo no cumple el objetivo, así que no lo uses solo.
     `https://<fqdn de la API>` sin barra final ni `/docs`); corrígela y vuelve a desplegar.
   - Si la API estaba dormida, espera al aviso y pulsa «Reintentar».
 
-## 8b. Retirar la demo Streamlit (una vez)
-
-Hasta la 6.2c la demo era la app `demandcast-demo` de Container Apps (borrada el 2026-11-29). Con
-el dashboard en Vercel ya no se usa; bórrala para no dejar recursos sin uso (no se puede deshacer):
-
-```bash
-az containerapp delete --name "$DEMO_APP" --resource-group "$RG" --yes
-```
-Fuente: [`az containerapp delete`](https://learn.microsoft.com/en-us/cli/azure/containerapp#az-containerapp-delete)
-(`--yes` sin confirmación). El paquete `demandcast-demo` de GHCR puede quedarse (lo actualiza
-`publicar.sh`) o borrarse desde GitHub → *Packages*.
-
 ## 9. Borrar todo
 
 1. **Borrar el grupo de recursos** (elimina entorno, apps y secretos; no se puede deshacer):
@@ -423,7 +390,7 @@ Fuente: [`az containerapp delete`](https://learn.microsoft.com/en-us/cli/azure/c
    `demandcast-5eur`.
 
 4. **Imágenes en GHCR** (opcional): GitHub → *Packages* → cada paquete → *Package settings →
-   Delete this package*.
+   Delete this package*. El paquete `demandcast-demo`, que ya no se publica, sigue existiendo.
 
 5. **Imágenes locales** (opcional):
 
