@@ -5,6 +5,8 @@ Sin FastAPI, sin DuckDB, sin MLflow y sin shap: aquí vive la lógica que se pue
 FastAPI serializa tal cual.
 """
 
+from collections import Counter
+from collections.abc import Container
 from dataclasses import dataclass
 
 import pandas as pd
@@ -38,10 +40,8 @@ class SeriesMeta:
     days_since_last_sale: float
 
 
-def build_indexes(
-    future_rows: pd.DataFrame,
-) -> tuple[dict[str, str], dict[str, str], dict[str, SeriesMeta]]:
-    """Mapas `item_id → id`, `id → item_id` y metadatos por id, comprobando la correspondencia 1:1.
+def build_indexes(future_rows: pd.DataFrame) -> tuple[dict[str, str], dict[str, SeriesMeta]]:
+    """Mapa `item_id → id` y metadatos por id, comprobando la correspondencia 1:1.
 
     Hay una sola tienda, así que cada `item_id` debe corresponder a un único `id`; si no, error.
     """
@@ -51,7 +51,6 @@ def build_indexes(
             "La correspondencia item_id → id no es 1:1 (debería haber una sola tienda)."
         )
     item_to_id = dict(zip(pairs["item_id"], pairs["id"], strict=True))
-    id_to_item = dict(zip(pairs["id"], pairs["item_id"], strict=True))
 
     h1 = future_rows[future_rows["h"] == 1][["id", "item_id", "cat_id", "days_since_last_sale"]]
     meta = {
@@ -62,11 +61,11 @@ def build_indexes(
         )
         for row in h1.itertuples()
     }
-    return item_to_id, id_to_item, meta
+    return item_to_id, meta
 
 
 def resolve_series_ids(
-    ids: list[str], id_to_item: dict[str, str], item_to_id: dict[str, str]
+    ids: list[str], known_ids: Container[str], item_to_id: dict[str, str]
 ) -> list[str]:
     """Resuelve cada elemento (id completo o `item_id`) a su `id`, sin duplicados y en orden.
 
@@ -76,7 +75,7 @@ def resolve_series_ids(
     resolved: list[str] = []
     unknown: list[str] = []
     for element in ids:
-        if element in id_to_item:
+        if element in known_ids:
             target = element
         elif element in item_to_id:
             target = item_to_id[element]
@@ -125,7 +124,7 @@ def build_forecast_response(
     forecast: pd.DataFrame,
     meta: dict[str, SeriesMeta],
     include_history: bool,
-    history_index: dict[str, list[dict[str, object]]] | None = None,
+    history_index: dict[str, list[dict[str, object]]],
 ) -> dict:
     """Respuesta completa de `/forecast` a partir de la previsión ya calculada."""
     series = []
@@ -143,18 +142,7 @@ def build_forecast_response(
             }
             for row in rows.itertuples()
         ]
-        history = None
-        if include_history:
-            if history_index is not None:
-                history = history_index.get(series_id, [])
-            else:
-                history_rows = artifacts.recent_history[
-                    artifacts.recent_history["id"] == series_id
-                ].sort_values("date", kind="stable")
-                history = [
-                    {"date": _date_text(row.date), "sales": int(row.sales)}
-                    for row in history_rows.itertuples()
-                ]
+        history = history_index.get(series_id, []) if include_history else None
         series.append(
             {
                 "id": series_id,
@@ -231,36 +219,24 @@ def build_explain_response(explanation) -> dict:
 
 def build_overview_response(artifacts, meta: dict[str, SeriesMeta]) -> dict:
     """Resumen ejecutivo de la tienda CA_1: conteos por categoría, supuestos de coste y alertas."""
-    by_category: dict[str, list[tuple[str, SeriesMeta]]] = {}
-    warnings: list[dict] = []
-
-    for series_id, info in sorted(meta.items()):
-        by_category.setdefault(info.cat_id, []).append((series_id, info))
-        msg = warning_for(info.days_since_last_sale)
-        if msg is not None:
-            warnings.append(
-                {
-                    "id": series_id,
-                    "item_id": info.item_id,
-                    "cat_id": info.cat_id,
-                    "days_since_last_sale": int(info.days_since_last_sale),
-                    "warning": msg,
-                }
-            )
-
+    listing = build_series_list_response(meta)["series"]
+    warnings = [entry for entry in listing if entry["warning"] is not None]
     warnings.sort(key=lambda item: (-item["days_since_last_sale"], item["item_id"]))
+    warnings_by_category = Counter(entry["cat_id"] for entry in warnings)
+    by_category: dict[str, list[SeriesMeta]] = {}
+    for entry in listing:
+        by_category.setdefault(entry["cat_id"], []).append(meta[entry["id"]])
 
     categories = []
     for cat_id in sorted(by_category):
         entries = by_category[cat_id]
         n_cat = len(entries)
-        n_warn = sum(1 for _, info in entries if warning_for(info.days_since_last_sale) is not None)
-        avg_days = sum(float(info.days_since_last_sale) for _, info in entries) / n_cat
+        avg_days = sum(float(info.days_since_last_sale) for info in entries) / n_cat
         categories.append(
             {
                 "cat_id": cat_id,
                 "n_series": n_cat,
-                "n_warnings": n_warn,
+                "n_warnings": warnings_by_category[cat_id],
                 "tau": float(artifacts.tau_by_category[cat_id]),
                 "stockout_margin": float(STOCKOUT_MARGIN[cat_id]),
                 "overstock_rate": float(OVERSTOCK_RATE[cat_id]),

@@ -6,8 +6,8 @@ Lee `metrics.parquet`, `predictions.parquet`, `quantile_predictions.parquet` y l
 LECTURA, **reutilizando** las funciones de los informes existentes (no reimplementa coste,
 posproceso ni bootstrap): métricas por ventana de `informe_baselines`, coste C3 de `informe_coste`
 y pedido + bootstrap de `informe_bootstrap`. Escribe `docs/resultados/resumen_backtesting.json`
-(UTF-8, indent 2, claves en inglés, floats sin redondear y sin NaN), que sí se versiona; la demo
-Streamlit lo lee y no toca la base ni los parquet ni los `.md`.
+(UTF-8, indent 2, claves en inglés, floats sin redondear y sin NaN), que sí se versiona; la API lo
+sirve en `GET /summary` y lo usa el dashboard, sin tocar la base ni los parquet ni los `.md`.
 """
 
 import json
@@ -29,11 +29,12 @@ from demandcast.evaluation.informe_baselines import (
 )
 from demandcast.evaluation.informe_bootstrap import (
     DIRECT_MODEL,
+    LAG_MODEL,
     ORDER_MODEL,
     SAVING,
     WAPE,
     PairResult,
-    load_rows,
+    build_rows,
     run_bootstrap,
 )
 from demandcast.evaluation.informe_comun import (
@@ -44,9 +45,9 @@ from demandcast.evaluation.informe_comun import (
     QUANTILE_MODEL,
     QUANTILE_PATH,
     QUANTILE_RUNNER,
+    REFERENCE_MODEL,
     RESULTS_DIR,
     attach_forecasts,
-    command,
     evaluation_connection,
     run_report_main,
 )
@@ -56,7 +57,6 @@ from demandcast.evaluation.intervalos import all_quantiles, build_evaluation, or
 from demandcast.features.cargar_duckdb import DEFAULT_DB_PATH
 
 DEFAULT_SUMMARY_PATH = RESULTS_DIR / "resumen_backtesting.json"
-REPORT_COMMAND = command("exportar_resumen")
 # El resumen necesita los parquet del backtesting (métricas + predicciones) y los cuantiles.
 RUNNER_COMMAND = f"{BACKTESTING_RUNNER} y {QUANTILE_RUNNER}"
 
@@ -228,7 +228,7 @@ def build_summary(
     - `metrics`: `[model, backtest_window, wape, mae, rmse]` (scope global, por ventana).
     - `costs`: `[model, backtest_window, cost, stockout_cost, overstock_cost]` (por ventana, C3).
     - `order_costs` / `direct_costs`: `[backtest_window, cost, stockout_cost, overstock_cost]` del
-      pedido τ_c y del directo, sobre las **mismas** filas comparadas (`load_rows`), para el
+      pedido τ_c y del directo, sobre las **mismas** filas comparadas (`build_rows`), para el
       ahorro y el desglose rotura/sobrestock del pedido.
     - `bootstrap`: filas ya extraídas con `_bootstrap_rows`.
     - `policy_sweep`: bloque ya construido con `build_policy_sweep` (se copia tal cual).
@@ -295,7 +295,6 @@ def _export(
     quantile_path: Path,
     db_path: Path,
     output_path: Path,
-    generated_on: date | None = None,
 ) -> dict[str, float]:
     """Genera el resumen desde los archivos existentes y devuelve los tiempos (s) por paso."""
     seconds: dict[str, float] = {}
@@ -313,7 +312,11 @@ def _export(
     seconds["coste"] = time.perf_counter() - started
 
     started = time.perf_counter()
-    rows, origins = load_rows(quantile_path, predictions_path, db_path)
+    # Una sola lectura: la usan el pedido, el bootstrap y el barrido.
+    raw, actuals, forecasts, origins, _ = load_inputs(
+        quantile_path, predictions_path, db_path, (DIRECT_MODEL, LAG_MODEL, REFERENCE_MODEL)
+    )
+    rows = build_rows(raw, actuals, forecasts, origins)
     cost_columns = ["backtest_window", "cost", "stockout_cost", "overstock_cost"]
     order_costs = per_window_costs(daily_cost(rows[rows["model"] == ORDER_MODEL]))[cost_columns]
     direct_costs = per_window_costs(daily_cost(rows[rows["model"] == DIRECT_MODEL]))[cost_columns]
@@ -322,18 +325,16 @@ def _export(
     seconds["bootstrap"] = time.perf_counter() - started
 
     started = time.perf_counter()
-    raw, sweep_actuals, forecasts, sweep_origins, _ = load_inputs(
-        quantile_path, predictions_path, db_path, (DIRECT_MODEL,)
-    )
+    direct_forecasts = forecasts[forecasts["model"] == DIRECT_MODEL]
     raw_quantiles = raw[raw["model"] == QUANTILE_MODEL].drop(columns="model")
-    main_evaluation = build_evaluation(raw_quantiles, sweep_actuals, sweep_origins)
+    main_evaluation = build_evaluation(raw_quantiles, actuals, origins)
     base = main_evaluation.rows[["backtest_window", "id", "date", "cat_id", "sales", "sell_price"]]
     levels = sweep_levels()
     sweep_rows = policy_sweep_rows(
         raw_quantiles,
-        sweep_actuals,
-        sweep_origins,
-        forecasts[["backtest_window", "id", "date", "forecast"]],
+        actuals,
+        origins,
+        direct_forecasts[["backtest_window", "id", "date", "forecast"]],
         levels,
         main_evaluation.rounding_rule,
         base,
@@ -343,7 +344,7 @@ def _export(
 
     windows = sorted(metrics["backtest_window"].unique())
     summary = build_summary(
-        generated_on or date.today(),
+        date.today(),
         windows,
         metrics,
         costs,
