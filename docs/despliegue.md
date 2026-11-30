@@ -9,8 +9,6 @@ Apps descarga con un token de solo lectura; es pública (se ve su `/docs`) y adm
 dashboard (SPA React en `frontend/`) es estático y se publica en **Vercel** (plan gratuito), que lo
 compila desde GitHub; llama a la API desde el navegador por su URL pública. La API se construye y
 se sube desde el Mac y se despliega a mano con `az`; la CI no tiene credenciales de Azure.
-`docker/publicar.sh` también sube la imagen `demandcast-demo` (el dashboard con nginx, para
-`compose`), pero ya no se despliega en Azure.
 
 Cada comando `az` lleva su **Fuente** (página de Microsoft Learn que confirma la sintaxis). Donde
 una opción no se ha podido confirmar en la documentación, se marca con **[no confirmado]**.
@@ -132,23 +130,22 @@ Los nombres salen con espacios y mayúsculas (por ejemplo `West Europe`).
 2. **Construir y subir** (árbol de Git limpio; el script aborta si no):
 
    ```bash
-   docker/publicar.sh            # construye las dos imágenes y las sube
+   docker/publicar.sh            # construye la imagen de la API y la sube
    docker/publicar.sh --no-push  # solo construye y etiqueta en local
    ```
 
-   Etiqueta cada imagen con el SHA corto de Git y con `latest`. Despliega siempre con el SHA
+   Etiqueta la imagen con el SHA corto de Git y con `latest`. Despliega siempre con el SHA
    (`TAG`, definido arriba): debe ser el mismo que imprimió el script.
 
-3. **Comprobar que los paquetes son privados** (deben imprimir `private`):
+3. **Comprobar que el paquete es privado** (debe imprimir `private`):
 
    ```bash
    gh api "/users/$GHCR_OWNER/packages/container/demandcast-api" --jq .visibility
-   gh api "/users/$GHCR_OWNER/packages/container/demandcast-demo" --jq .visibility
    ```
 
    Un paquete nuevo es privado por defecto (misma página de GitHub). Los artefactos llevan
-   historia de M5: nunca deben ser públicos. Si el primero devuelve 404 antes de la primera
-   subida, es normal.
+   historia de M5: nunca deben ser públicos. Un 404 antes de la primera subida es
+   normal.
 
 4. **Token de solo lectura para Azure.** Azure necesita credenciales para descargar la imagen.
    - **Elección:** un *personal access token (classic)* con **solo `read:packages`**. GitHub
@@ -431,5 +428,5 @@ Fuente: [`az containerapp delete`](https://learn.microsoft.com/en-us/cli/azure/c
 5. **Imágenes locales** (opcional):
 
    ```bash
-   docker rmi "ghcr.io/$GHCR_OWNER/demandcast-api:$TAG" "ghcr.io/$GHCR_OWNER/demandcast-demo:$TAG"
+   docker rmi "ghcr.io/$GHCR_OWNER/demandcast-api:$TAG"
    ```

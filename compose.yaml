@@ -14,9 +14,6 @@ services:
     platform: linux/amd64
     ports:
       - "8501:8080"
-    environment:
-      # El dashboard es una SPA en el navegador: apunta a la URL pública de la API en el host.
-      DEMANDCAST_API_URL: http://localhost:8000
     depends_on:
       api:
         condition: service_healthy

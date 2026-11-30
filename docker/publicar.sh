@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Construye las imágenes de la API y la demo de DemandCast y las sube a GHCR (6.2).
+# Construye la imagen de la API de DemandCast y la sube a GHCR (6.2).
 #
 # Uso:
 #   docker/publicar.sh              construye, etiqueta y sube (requiere sesión en ghcr.io)
@@ -8,7 +8,7 @@
 #
 # Variable opcional: GHCR_OWNER (por defecto "jlcorchero"; se fuerza a minúsculas).
 #
-# Etiquetas de cada imagen: <sha corto de Git> y latest. Este script no guarda ni imprime
+# Etiquetas de la imagen: <sha corto de Git> y latest. Este script no guarda ni imprime
 # ningún token: la sesión en ghcr.io la inicia el usuario antes (ver el mensaje de error).
 set -euo pipefail
 
@@ -44,7 +44,7 @@ if [ -n "$(git status --porcelain)" ]; then
     exit 1
 fi
 
-# Comprobación 2: artefactos del modelo presentes (la imagen de la API los copia).
+# Comprobación 2: artefactos del modelo presentes (la imagen los copia).
 METADATA="artifacts/forecast/metadata.json"
 if [ ! -f "$METADATA" ]; then
     echo "Error: falta $METADATA (los artefactos de la previsión final, fuera de Git)." >&2
@@ -78,49 +78,34 @@ SHA_FULL="$(git rev-parse HEAD)"
 SHA_SHORT="$(git rev-parse --short HEAD)"
 CREATED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
-construir() {
-    # $1 = nombre (api|demo); el resto, etiquetas --label extra.
-    local nombre="$1"
-    shift
-    local imagen="ghcr.io/${OWNER}/demandcast-${nombre}"
-    echo "==> Construyendo ${imagen}:${SHA_SHORT} (${PLATFORM})"
-    docker build \
-        --platform "$PLATFORM" \
-        -f "docker/${nombre}.Dockerfile" \
-        -t "${imagen}:${SHA_SHORT}" \
-        -t "${imagen}:latest" \
-        --label "org.opencontainers.image.revision=${SHA_FULL}" \
-        --label "org.opencontainers.image.created=${CREATED}" \
-        --label "org.opencontainers.image.source=${REPO_URL}" \
-        "$@" \
-        .
-}
+IMAGE="ghcr.io/${OWNER}/demandcast-api"
 
-construir api --label "demandcast.model_version=${MODEL_VERSION}"
-construir demo
-
-IMAGES=("ghcr.io/${OWNER}/demandcast-api" "ghcr.io/${OWNER}/demandcast-demo")
+echo "==> Construyendo ${IMAGE}:${SHA_SHORT} (${PLATFORM})"
+docker build \
+    --platform "$PLATFORM" \
+    -f docker/api.Dockerfile \
+    -t "${IMAGE}:${SHA_SHORT}" \
+    -t "${IMAGE}:latest" \
+    --label "org.opencontainers.image.revision=${SHA_FULL}" \
+    --label "org.opencontainers.image.created=${CREATED}" \
+    --label "org.opencontainers.image.source=${REPO_URL}" \
+    --label "demandcast.model_version=${MODEL_VERSION}" \
+    .
 
 if [ "$PUSH" -eq 1 ]; then
-    for imagen in "${IMAGES[@]}"; do
-        echo "==> Subiendo ${imagen}"
-        docker push "${imagen}:${SHA_SHORT}"
-        docker push "${imagen}:latest"
-    done
+    echo "==> Subiendo ${IMAGE}"
+    docker push "${IMAGE}:${SHA_SHORT}"
+    docker push "${IMAGE}:latest"
 fi
 
 echo
 if [ "$PUSH" -eq 1 ]; then
-    echo "Imágenes publicadas:"
+    echo "Imagen publicada:"
 else
-    echo "Imágenes construidas en local (no subidas, --no-push):"
+    echo "Imagen construida en local (no subida, --no-push):"
 fi
-for imagen in "${IMAGES[@]}"; do
-    echo "  ${imagen}:${SHA_SHORT}"
-    echo "  ${imagen}:latest"
-done
+echo "  ${IMAGE}:${SHA_SHORT}"
+echo "  ${IMAGE}:latest"
 echo
-echo "Comprueba que los paquetes son PRIVADOS (deben decir \"private\"):"
-for nombre in demandcast-api demandcast-demo; do
-    echo "  gh api /users/${OWNER}/packages/container/${nombre} --jq .visibility"
-done
+echo "Comprueba que el paquete es PRIVADO (debe decir \"private\"):"
+echo "  gh api /users/${OWNER}/packages/container/demandcast-api --jq .visibility"
