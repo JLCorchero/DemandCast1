@@ -4,16 +4,15 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-30, 6.4 cerrada (vídeo, repo público con licencia MIT).
-**Fase 6 en curso** (diseño aprobado en `docs/superpowers/specs/2026-11-25-fase6-design.md`); 6.4 cerrada;
-queda la pasada final de sobreingeniería. Repo **público** con licencia MIT. **Desplegado**: API en Azure, dashboard en Vercel
+**Última actualización:** 2026-11-30, pasada final de sobreingeniería (6.5a-c) cerrada: **DemandCast terminado**.
+**Fase 6 CERRADA** (diseño en `docs/superpowers/specs/2026-11-25-fase6-design.md`): proyecto terminado. Repo **público** con licencia MIT. **Desplegado**: API en Azure, dashboard en Vercel
 (https://demand-cast1.vercel.app; ver §6). Ver §7.
 
 ---
 
 ## 1. Estado actual
 
-- **Fases 1-5 CERRADAS**; fase 6: 6.1, 6.2, 6.2b, 6.3, 6.2c, 6.2d y 6.4 cerradas. CI en GitHub Actions (`.github/workflows/ci.yml`) en verde.
+- **Fases 1-5 CERRADAS**; **fase 6 CERRADA** (6.1-6.5c). CI en GitHub Actions (`.github/workflows/ci.yml`) en verde.
 - Docker (6.1, 6.2c): `docker/api.Dockerfile`, `docker/demo.Dockerfile` (dashboard con nginx),
   `compose.yaml`, `.dockerignore` y `docker/humo.py` (ver §6). Publicación: `docker/publicar.sh`;
   guía: `docs/despliegue.md`.
@@ -38,7 +37,7 @@ queda la pasada final de sobreingeniería. Repo **público** con licencia MIT. *
   - `features`: `cargar_duckdb`, `consultas_analisis`, `features_origen` (`build_origin_dataset`,
     `training_origins`, `build_future_dataset`).
 - Artefactos de la previsión final en `artifacts/forecast/` (65 MB, fuera de Git; ver §6).
-- ruff limpio; pytest **447 tests** en verde (los `datos_reales` se omiten si no hay base; los que
+- ruff limpio; pytest **443 tests** en verde (los `datos_reales` se omiten si no hay base; los que
   necesitan un extra opcional, si falta). Venv solo con `dev` y datos locales: 394 passed, 14 skipped.
   `npm run build` del dashboard en verde (sin tests de frontend).
 
@@ -73,6 +72,7 @@ queda la pasada final de sobreingeniería. Repo **público** con licencia MIT. *
 | 6.2d | What-If con € reales: `build_evaluation(tau_by_category=None, rounding_rule=None)`; barrido de políticas (`mean` + q 0,75/0,90/0,921/0,930/0,975 con CQR y `nearest`) en `exportar_resumen` → `order_policy_sweep` (sumas de faltante/sobrante × precio por política, categoría y ventana) y desglose de `order_policy` (rotura 20.988 €, sobrestock 23.810 €); el navegador recalcula el coste lineal con los sliders (`lib/policyCost.ts`). Reproduce 64.649 € y 44.797 € al céntimo. Con los supuestos base el cuantil más barato es el τ_c de cada categoría. 447 tests. Ejecutor: Claude Sonnet 5.5 (+ Haiku); aprobado sin correcciones. | 36c67df |
 | 6.3 | README final en español: demo y Swagger, tabla a mano desde `resumen_backtesting.json` (cifras contrastadas por Haiku y por el Arquitecto), hallazgos, supuestos de coste, arquitectura, ejecución local, datos, despliegue y limitaciones; viñeta del corte tras `az containerapp update` en la guía. Ejecutor: Claude Sonnet 5.5 (+ Haiku); 2 retoques del Arquitecto (`compose up -d --wait`, diagrama). | ea3a949, cierre |
 | 6.4 | Vídeo con HyperFrames (plugin `hyperframes@hyperframes`): guion en `SPEC.md` (A + B + medio de C), horizontal 1920×1080 56 s y vertical 1080×1920 45 s con capturas reales del dashboard; música «Corporate Tower» (mareproduction, CC BY 4.0) de fondo que baja a 0 en el pop del logo (HeyGen descartada por licencia y el montaje por pulsos por sonar raro). `video/` en el repo **privado** `JLCorchero/video-DemandCast`. Repo principal **público** (historial revisado: sin secretos ni datos) con **licencia MIT**. Borrador del post en `video/POST_LINKEDIN.md`; lo publica el usuario. Arquitecto con la skill; preview al usuario en cada paso. | 89fcc46, 15cf944 (video), cierre |
+| 6.5a-c | Pasada final de sobreingeniería con **Orca** (4 workers de revisión en paralelo + 3 Ejecutores en worktrees propios, Claude Sonnet 5.5). **a** backend: `evaluation/parquet.write_parquet` único, `FinalTraining` sin duplicados, `informe_shap` y `exportar_resumen` (una sola lectura) recortados, API sin `id_to_item`/`n_series`/fallback de historia y con `_resolve`; tests 447 → 443 sin perder casos; JSON, `shap.md` y PNG idénticos (`cmp`). **b** dashboard: `TOOLTIP_STYLE`, una guarda en `format.ts`, firmas de `api.ts`; 2.233 → 2.184 líneas, costes idénticos. **c** infra: **arreglo del humo de la guía** (`DEMO_URL` = Vercel), `publicar.sh` solo sube la API, guía 435 → 399 líneas, README sin repeticiones; 1 ronda de 3 correcciones. | 01d3727, 0708c75, 00be817 |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -156,6 +156,9 @@ queda la pasada final de sobreingeniería. Repo **público** con licencia MIT. *
 - **Publicación (2026-11-30)**: repo `DemandCast1` **público** con licencia **MIT** (los datos de M5 no se
   incluyen); `video/` fuera del repo, en el privado `JLCorchero/video-DemandCast`. Música del vídeo solo
   con licencia libre (CC BY con crédito en el post), de fondo y sin montaje por pulsos.
+- **Pasada final (2026-11-30)**: `publicar.sh` **solo publica la API** (el paquete GHCR
+  `demandcast-demo` queda sin actualizar); `AGENTS.md` sin Streamlit; fuera los dos recortes de
+  riesgo medio (construcción común de `ForecastArtifacts` y preparado común de LightGBM).
 
 ## 4. Datos (cifras verificadas)
 
@@ -297,7 +300,7 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
   uid 1000; `HEALTHCHECK` con `urllib`. API: `libgomp1`, `DEMANDCAST_ARTIFACTS_DIR=/app/artifacts/forecast`,
   ~14 s hasta `healthy`, ~257 MiB; lleva también el JSON del resumen (`DEMANDCAST_SUMMARY_PATH`).
   Dashboard (6.2c): `node:22-alpine` → `nginxinc/nginx-unprivileged:1.27-alpine` (uid 101, puerto
-  8080, `/healthz`), `DEMANDCAST_API_URL` desde compose = `http://localhost:8000` (lo usa el
+  8080, `/healthz`), `DEMANDCAST_API_URL` (por defecto `http://localhost:8000`, solo en `docker/entrypoint.sh`) (lo usa el
   navegador, no el contenedor). En Vercel `/healthz` no existe (la reescritura da 200 con
   `index.html`): el humo solo vale para la API. Inferencia Mac ↔ Linux: diferencia ≤ 1e-15, pedido idéntico. Tests:
   `tests/test_dockerignore.py` (el paquete base no arrastra `modelo`).
@@ -328,11 +331,14 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
 
 ## 7. Próximos pasos
 
-**6.4 CERRADA (2026-11-30).** Vídeos en `video/*/renders/demandcast_*.mp4` (repo privado
-`JLCorchero/video-DemandCast`; ver §2). **Post publicado** (2026-11-30): <https://lnkd.in/p/eRfTbwZa>, enlazado en el README; perfil de
-LinkedIn actualizado. **Siguiente bloque: pasada final de sobreingeniería.**
+**DemandCast TERMINADO (2026-11-30).** Fase 6 cerrada con la pasada final (6.5a-c, ver §2). Post
+publicado (<https://lnkd.in/p/eRfTbwZa>, en el README). Vídeos en el repo privado `JLCorchero/video-DemandCast`.
 Herramientas del vídeo: plugin HyperFrames (si falla por recursos,
 `git -C ~/.claude/plugins/marketplaces/hyperframes lfs pull`); FFmpeg de 2018 en `~/.local/bin`.
+**Pendientes menores (no bloquean, solo si se retoma):** `test_notebook_exploracion` necesita
+`ipywidgets` (extra `notebooks`), que no está en los extras de la CI (`importorskip`); una serie con
+`days_since_last_sale` NaN haría fallar la API al arrancar (`build_overview_response`); dos `3049` a
+mano en `ProductExplorerView.tsx`; `DEFAULT_OUT_DIR` a un módulo de rutas.
 **Siguiente proyecto del portfolio: FinRAG** (empieza el 2026-11-30).
 
 **Resultados clave:** `lightgbm_direct` WAPE 0,725 (−3,1 % frente a la media móvil 0,748, real según
@@ -343,4 +349,4 @@ y `item_id` es la 2.ª feature (16,4 %): memoriza el nivel de cada serie (ver ha
 **Fase 5 CERRADA:** ~~5.1~~ → ~~5.2~~ → ~~5.3~~ → ~~5.4~~ → ~~5.5~~ → ~~5.6~~.
 Al final del proyecto, pasada corta de sobreingeniería sobre lo nuevo.
 
-**Fase 6 en curso:** ~~6.1~~ → ~~6.2~~ → ~~despliegue real~~ → ~~6.2b~~ → ~~redespliegue y prueba en frío~~ → ~~6.3 README~~ → ~~6.2c dashboard React~~ → ~~6.2d What-If con coste real~~ → ~~despliegue API + Vercel + prueba en frío~~ → ~~6.4 vídeo y post~~ → pasada final de sobreingeniería.
+**Fase 6 CERRADA:** ~~6.1~~ → ~~6.2~~ → ~~despliegue real~~ → ~~6.2b~~ → ~~redespliegue y prueba en frío~~ → ~~6.3 README~~ → ~~6.2c dashboard React~~ → ~~6.2d What-If con coste real~~ → ~~despliegue API + Vercel + prueba en frío~~ → ~~6.4 vídeo y post~~ → ~~pasada final de sobreingeniería~~. **CERRADA.**
