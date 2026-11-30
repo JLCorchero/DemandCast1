@@ -62,7 +62,7 @@ export default function App() {
     setElapsedSeconds(0);
     setErrorMessage(null);
     try {
-      const healthRes = await api.health(60000);
+      const healthRes = await api.health();
       setHealth(healthRes);
 
       const [overviewRes, seriesRes, summaryRes] = await Promise.allSettled([

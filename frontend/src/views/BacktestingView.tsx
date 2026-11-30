@@ -12,7 +12,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { formatEs, formatEuros, formatPct, modelLabel } from "../lib/format";
+import { formatEs, formatEuros, formatPct, modelLabel, TOOLTIP_STYLE } from "../lib/format";
 import type { BacktestSummary } from "../types/api";
 
 interface BacktestingViewProps {
@@ -194,22 +194,16 @@ export function BacktestingView({ summary }: BacktestingViewProps) {
                   tick={{ fontSize: 11, fill: "#cbd5e1" }}
                 />
                 <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#0f172a",
-                    borderColor: "#1e293b",
-                    borderRadius: "12px",
-                    color: "#f8fafc",
-                    fontSize: "12px",
-                  }}
+                  contentStyle={TOOLTIP_STYLE}
                   formatter={(value: number, name: string) => [
                     formatEuros(value),
                     BAR_LABELS[name] ?? name,
                   ]}
                 />
                 <Legend formatter={(v) => BAR_LABELS[v] ?? v} />
-                <Bar dataKey="stockout" stackId="a" fill="#f43f5e" radius={[0, 0, 0, 0]} />
+                <Bar dataKey="stockout" stackId="a" fill="#f43f5e" />
                 <Bar dataKey="overstock" stackId="a" fill="#38bdf8" radius={[0, 6, 6, 0]} />
-                <Bar dataKey="orderStockout" stackId="a" fill="#059669" radius={[0, 0, 0, 0]} />
+                <Bar dataKey="orderStockout" stackId="a" fill="#059669" />
                 <Bar dataKey="orderOverstock" stackId="a" fill="#6ee7b7" radius={[0, 6, 6, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -236,13 +230,7 @@ export function BacktestingView({ summary }: BacktestingViewProps) {
                   tick={{ fontSize: 11, fill: "#94a3b8" }}
                 />
                 <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#0f172a",
-                    borderColor: "#1e293b",
-                    borderRadius: "12px",
-                    color: "#f8fafc",
-                    fontSize: "12px",
-                  }}
+                  contentStyle={TOOLTIP_STYLE}
                   formatter={(value: number, name: string) => [
                     formatEs(value, 3),
                     modelLabel(name),
@@ -281,8 +269,8 @@ export function BacktestingView({ summary }: BacktestingViewProps) {
             const isEur = row.metric === "eur";
             const maxAbs = Math.max(Math.abs(row.ci_low), Math.abs(row.ci_high), 0.001) * 1.15;
             const toPct = (v: number) => ((v + maxAbs) / (2 * maxAbs)) * 100;
-            const left = Math.min(toPct(row.ci_low), toPct(row.ci_high));
-            const width = Math.max(2, Math.abs(toPct(row.ci_high) - toPct(row.ci_low)));
+            const left = toPct(row.ci_low);
+            const width = Math.max(2, toPct(row.ci_high) - left);
             const pointPos = toPct(row.point);
 
             return (

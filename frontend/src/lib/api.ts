@@ -15,21 +15,13 @@ declare global {
   }
 }
 
-export const DEFAULT_API_URL =
+const DEFAULT_API_URL =
   "https://demandcast-api.blackocean-2254d834.spaincentral.azurecontainerapps.io";
 
 export function getApiBaseUrl(): string {
   const runtimeUrl = window.__DEMANDCAST_CONFIG__?.API_URL;
   const envUrl = import.meta.env.VITE_API_URL as string | undefined;
   return (runtimeUrl || envUrl || DEFAULT_API_URL).replace(/\/+$/, "");
-}
-
-export class ApiError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
 }
 
 async function fetchJson<T>(
@@ -59,7 +51,7 @@ async function fetchJson<T>(
       } catch {
         // Ignorar si no es JSON
       }
-      throw new ApiError(response.status, detail);
+      throw new Error(detail);
     }
 
     return (await response.json()) as T;
@@ -73,22 +65,22 @@ const forecastCache = new Map<string, ForecastResponse>();
 const explainCache = new Map<string, ExplainResponse>();
 
 export const api = {
-  health: (timeoutMs = 60000) =>
-    fetchJson<HealthResponse>("/health", { method: "GET", timeoutMs }),
+  // 60 s: la primera llamada puede tener que despertar la API.
+  health: () => fetchJson<HealthResponse>("/health", { timeoutMs: 60000 }),
 
-  overview: () => fetchJson<OverviewResponse>("/overview", { method: "GET" }),
+  overview: () => fetchJson<OverviewResponse>("/overview"),
 
-  series: () => fetchJson<SeriesListResponse>("/series", { method: "GET" }),
+  series: () => fetchJson<SeriesListResponse>("/series"),
 
-  summary: () => fetchJson<BacktestSummary>("/summary", { method: "GET" }),
+  summary: () => fetchJson<BacktestSummary>("/summary"),
 
-  async forecast(ids: string[], includeHistory = true): Promise<ForecastResponse> {
-    const key = `${ids.join(",")}|${includeHistory}`;
+  async forecast(ids: string[]): Promise<ForecastResponse> {
+    const key = ids.join(",");
     const cached = forecastCache.get(key);
     if (cached) return cached;
     const data = await fetchJson<ForecastResponse>("/forecast", {
       method: "POST",
-      body: JSON.stringify({ ids, include_history: includeHistory }),
+      body: JSON.stringify({ ids, include_history: true }),
       timeoutMs: 30000,
     });
     forecastCache.set(key, data);
@@ -100,7 +92,7 @@ export const api = {
     if (cached) return cached;
     const data = await fetchJson<ExplainResponse>(
       `/explain/${encodeURIComponent(seriesId)}`,
-      { method: "GET", timeoutMs: 30000 }
+      { timeoutMs: 30000 }
     );
     explainCache.set(seriesId, data);
     return data;

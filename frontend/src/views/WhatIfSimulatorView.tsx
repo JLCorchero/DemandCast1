@@ -12,7 +12,7 @@ import {
   YAxis,
 } from "recharts";
 import { KpiCard } from "../components/KpiCard";
-import { formatEs, formatEuros, formatPct } from "../lib/format";
+import { formatEs, formatEuros, formatPct, TOOLTIP_STYLE } from "../lib/format";
 import { cheapestPolicy, nearestLevel, policyCosts } from "../lib/policyCost";
 import type { BacktestSummary } from "../types/api";
 
@@ -24,6 +24,12 @@ interface CategoryDefaults {
 interface WhatIfSimulatorViewProps {
   summary: BacktestSummary;
 }
+
+// Curva τ* = r / (r + 1): no depende de los datos.
+const sensitivityData = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20].map((r) => ({
+  ratio: r,
+  tau: Number(((r / (r + 1)) * 100).toFixed(1)),
+}));
 
 function policyLabel(level: number | null): string {
   return level === null ? "Media del directo" : `Cuantil ${formatEs(level, 3)}`;
@@ -42,9 +48,10 @@ export function WhatIfSimulatorView({ summary }: WhatIfSimulatorViewProps) {
     }
     return result;
   }, [sweep]);
-  const [category, setCategory] = useState<string>(Object.keys(sweep.assumptions)[0]);
-  const [marginPct, setMarginPct] = useState<number>(DEFAULTS.FOODS.marginPct);
-  const [overstockPct, setOverstockPct] = useState<number>(DEFAULTS.FOODS.overstockPct);
+  const initialCategory = Object.keys(DEFAULTS)[0];
+  const [category, setCategory] = useState<string>(initialCategory);
+  const [marginPct, setMarginPct] = useState<number>(DEFAULTS[initialCategory].marginPct);
+  const [overstockPct, setOverstockPct] = useState<number>(DEFAULTS[initialCategory].overstockPct);
 
   const handleCategoryChange = (cat: string) => {
     setCategory(cat);
@@ -52,10 +59,7 @@ export function WhatIfSimulatorView({ summary }: WhatIfSimulatorViewProps) {
     setOverstockPct(DEFAULTS[cat].overstockPct);
   };
 
-  const resetDefaults = () => {
-    setMarginPct(DEFAULTS[category].marginPct);
-    setOverstockPct(DEFAULTS[category].overstockPct);
-  };
+  const resetDefaults = () => handleCategoryChange(category);
 
   const tau = marginPct / (marginPct + overstockPct);
   const ratio = marginPct / overstockPct;
@@ -74,14 +78,6 @@ export function WhatIfSimulatorView({ summary }: WhatIfSimulatorViewProps) {
   const maxCost = Math.max(...costs.map((c) => c.cost), 1);
   const nearest = nearestLevel(tau, sweep.levels);
   const lowestLevel = Math.min(...sweep.levels);
-
-  const sensitivityData = useMemo(() => {
-    const ratios = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20];
-    return ratios.map((r) => ({
-      ratio: r,
-      tau: Number(((r / (r + 1)) * 100).toFixed(1)),
-    }));
-  }, []);
 
   return (
     <div className="space-y-6">
@@ -316,13 +312,7 @@ export function WhatIfSimulatorView({ summary }: WhatIfSimulatorViewProps) {
                     tickFormatter={(v) => `${v}%`}
                   />
                   <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#0f172a",
-                      borderColor: "#1e293b",
-                      borderRadius: "12px",
-                      color: "#f8fafc",
-                      fontSize: "12px",
-                    }}
+                    contentStyle={TOOLTIP_STYLE}
                     labelFormatter={(v) => `Ratio rotura/sobrestock: ${v}×`}
                   />
                   <ReferenceLine

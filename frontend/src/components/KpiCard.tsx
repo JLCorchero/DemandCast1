@@ -5,7 +5,7 @@ interface KpiCardProps {
   value: string;
   subtitle?: string;
   badge?: string;
-  badgeTone?: "emerald" | "amber" | "indigo" | "rose" | "slate";
+  badgeTone?: "emerald" | "amber" | "indigo" | "slate";
   icon?: ReactNode;
 }
 
@@ -15,7 +15,6 @@ const BADGE_STYLES: Record<NonNullable<KpiCardProps["badgeTone"]>, string> = {
   amber: "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/20",
   indigo:
     "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-500/20",
-  rose: "bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/20",
   slate: "bg-slate-500/15 text-slate-600 dark:text-slate-300 border-slate-500/20",
 };
 
