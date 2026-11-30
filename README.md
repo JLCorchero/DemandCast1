@@ -11,6 +11,7 @@ backtesting temporal de origen móvil.
 
 - Dashboard: <https://demand-cast1.vercel.app>
 - API (Swagger): <https://demandcast-api.blackocean-2254d834.spaincentral.azurecontainerapps.io/docs>
+- Vídeo de presentación (45 s, en LinkedIn): <https://lnkd.in/p/eRfTbwZa>
 
 El dashboard (React) tiene cuatro vistas: resumen de la tienda con las alertas, producto con
 previsión, banda del 80 %, pedido y SHAP, simulador del cuantil de pedido y backtesting con el

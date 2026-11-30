@@ -329,9 +329,8 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
 ## 7. Próximos pasos
 
 **6.4 CERRADA (2026-11-30).** Vídeos en `video/*/renders/demandcast_*.mp4` (repo privado
-`JLCorchero/video-DemandCast`; ver §2). **Acciones del usuario (fuera del bloque):** actualizar el perfil de
-LinkedIn (`~/Documents/LinkedIn_perfil_IA.md`) y publicar el post (`video/POST_LINKEDIN.md`, vídeo vertical);
-cuando pase el enlace, añadirlo al README. **Siguiente bloque: pasada final de sobreingeniería.**
+`JLCorchero/video-DemandCast`; ver §2). **Post publicado** (2026-11-30): <https://lnkd.in/p/eRfTbwZa>, enlazado en el README; perfil de
+LinkedIn actualizado. **Siguiente bloque: pasada final de sobreingeniería.**
 Herramientas del vídeo: plugin HyperFrames (si falla por recursos,
 `git -C ~/.claude/plugins/marketplaces/hyperframes lfs pull`); FFmpeg de 2018 en `~/.local/bin`.
 **Siguiente proyecto del portfolio: FinRAG** (empieza el 2026-11-30).
