@@ -53,8 +53,9 @@ entrenó LightGBM; el README usa siempre los del JSON.
 
 ## Hallazgos
 
-- **La política de pedido importa mucho más que afinar el modelo:** pedir el cuantil τ_c ahorra
-  bastante más que cambiar la media móvil por LightGBM ([coste](docs/resultados/coste.md)).
+- **La política de pedido importa mucho más que afinar el modelo:** pedir el cuantil τ_c ahorra un
+  30,7 % del coste (19.852 €/ventana), frente a los 2.176 €/ventana de cambiar la media móvil por
+  LightGBM ([coste](docs/resultados/coste.md)).
 - **El naive estacional gana en series de poca venta e intermitentes**, y no por la estacionalidad
   semanal: copia los ceros, que es la mediana de esas series y lo que premia el error absoluto
   ([naive estacional](docs/resultados/naive_estacional.md)).

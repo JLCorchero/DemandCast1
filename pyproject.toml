@@ -21,7 +21,7 @@ modelo = [
     "duckdb>=1.1",
     "lightgbm>=4.7.0",
 ]
-# Solo para descargar M5 una vez; la API, la demo y Docker no lo necesitan.
+# Solo para descargar M5 una vez; la API, el dashboard y Docker no lo necesitan.
 datos = [
     "kaggle>=1.6",
     "six",  # Requerido en runtime por kaggle 2.2.5, que no lo declara en sus metadatos.

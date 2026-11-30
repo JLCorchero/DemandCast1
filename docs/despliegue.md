@@ -154,7 +154,7 @@ Los nombres salen con espacios y mayúsculas (por ejemplo `West Europe`).
 
 ## 4. Infraestructura
 
-Orden obligatorio: grupo → entorno → API → leer su dirección → demo.
+Orden obligatorio: grupo → entorno → API → leer su dirección → dashboard en Vercel → CORS de la API.
 
 1. **Grupo de recursos:**
 
@@ -326,13 +326,13 @@ cobra: los primeros **180.000 vCPU-segundos**, los primeros **360.000 GiB-segund
 primeras **2 millones de peticiones HTTP**. Cuando una revisión está escalada a cero réplicas no
 hay consumo de recursos. Fuente: [Billing in Azure Container Apps](https://learn.microsoft.com/en-us/azure/container-apps/billing).
 
-**Por qué sale ~0 €.** Con `--min-replicas 0` las réplicas se apagan sin tráfico, así que solo se
-consume mientras alguien usa la demo; con `--max-replicas 1` el consumo máximo es 0,5 vCPU y
-1 GiB por app. Un mes entero encendido serían 2,6 millones de segundos: el tope de 1 réplica por
-app limita el daño de un pico, y la cuota (180.000 vCPU-s a 0,5 vCPU son 100 horas de una app, o 50 horas de cada una si usas las dos)
-cubre muchísimas visitas de portfolio. No hay Log Analytics (`--logs-destination none`), que sería
-otro coste. **Ojo:** si pones `--min-replicas 1`, la réplica queda encendida (a tarifa «idle»
-reducida) y puedes agotar la cuota.
+**Por qué sale ~0 €.** Con `--min-replicas 0` la réplica de la API se apaga sin tráfico, así que
+solo se consume mientras alguien la usa; con `--max-replicas 1` el consumo máximo es 0,5 vCPU y
+1 GiB. Un mes entero encendida serían 2,6 millones de segundos: el tope de 1 réplica limita el
+daño de un pico, y la cuota (180.000 vCPU-s a 0,5 vCPU son 100 horas de la API) cubre muchísimas
+visitas de portfolio. No hay Log Analytics (`--logs-destination none`), que sería otro coste.
+**Ojo:** si pones `--min-replicas 1`, la réplica queda encendida (a tarifa «idle» reducida) y
+puedes agotar la cuota.
 
 **Alerta de presupuesto de 5 €/mes.** Se crea **en el portal**, porque `az consumption budget
 create` no admite avisos por correo
