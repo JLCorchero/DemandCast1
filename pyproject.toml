@@ -15,13 +15,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Motor de datos y modelo (DuckDB y LightGBM). Existe como extra para que la imagen de la demo no
-# los instale: la demo solo habla con la API por HTTP y no los necesita.
+# Motor de datos y modelo (DuckDB y LightGBM). Va aparte para que el paquete base solo dependa de
+# pandas; los extras que cargan datos o modelos lo incluyen con `demandcast[modelo]`.
 modelo = [
     "duckdb>=1.1",
     "lightgbm>=4.7.0",
 ]
-# Solo para descargar M5 una vez; la API, la demo y Docker no lo necesitan.
+# Solo para descargar M5 una vez; la API, el dashboard y Docker no lo necesitan.
 datos = [
     "kaggle>=1.6",
     "six",  # Requerido en runtime por kaggle 2.2.5, que no lo declara en sus metadatos.

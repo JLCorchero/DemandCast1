@@ -22,7 +22,6 @@ RUN chmod +x /entrypoint.sh \
     && chown nginx:nginx /usr/share/nginx/html/config.js
 USER nginx
 
-ENV DEMANDCAST_API_URL=http://localhost:8000
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

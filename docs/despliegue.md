@@ -9,8 +9,6 @@ Apps descarga con un token de solo lectura; es pública (se ve su `/docs`) y adm
 dashboard (SPA React en `frontend/`) es estático y se publica en **Vercel** (plan gratuito), que lo
 compila desde GitHub; llama a la API desde el navegador por su URL pública. La API se construye y
 se sube desde el Mac y se despliega a mano con `az`; la CI no tiene credenciales de Azure.
-`docker/publicar.sh` también sube la imagen `demandcast-demo` (el dashboard con nginx, para
-`compose`), pero ya no se despliega en Azure.
 
 Cada comando `az` lleva su **Fuente** (página de Microsoft Learn que confirma la sintaxis). Donde
 una opción no se ha podido confirmar en la documentación, se marca con **[no confirmado]**.
@@ -27,7 +25,6 @@ export ENV_NAME="demandcast-env"           # entorno de Container Apps
 export GHCR_OWNER="jlcorchero"             # propietario en GHCR (minúsculas)
 export GHCR_USER="JLCorchero"              # usuario de GitHub (para el token de lectura)
 export API_APP="demandcast-api"
-export DEMO_APP="demandcast-demo"
 export TAG="$(git rev-parse --short HEAD)" # debe coincidir con el SHA que imprimió docker/publicar.sh
 export PATH="/Applications/Docker.app/Contents/Resources/bin:$PATH"   # Docker en el Mac
 ```
@@ -38,31 +35,21 @@ export PATH="/Applications/Docker.app/Contents/Resources/bin:$PATH"   # Docker e
    (pide una tarjeta para verificar la identidad). Fuente de los requisitos:
    [Quickstart: desplegar una imagen existente](https://learn.microsoft.com/en-us/azure/container-apps/get-started-existing-container-image).
 
-2. **Instalar `az` (Azure CLI).** Este equipo es un Mac sin Homebrew (usa MacPorts). Opciones:
-   - **Homebrew** (`brew update && brew install azure-cli`): es la **única vía oficial** en macOS
-     y requiere macOS 13 o superior. Fuente:
-     [Install Azure CLI on macOS](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli-macos).
-   - **Instalación manual de Linux**: la página de macOS la cita como alternativa si no se puede
-     usar Homebrew, pero avisa de que *"no se mantiene oficialmente para macOS"*. Fuente:
-     [Install the Azure CLI on Linux](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli-linux).
-   - **`uv tool install azure-cli`** (**la que se usó en el despliegue del 2026-11-25**, `az`
-     2.93.0). No es un método oficial (Microsoft solo cita `pip` para compilaciones *edge*), pero
-     el paquete de PyPI es el mismo de Microsoft. Queda aislado en `~/.local` y se quita con
-     `uv tool uninstall azure-cli`. En el Mac Intel hay que hacer dos apaños:
+2. **Instalar `az` (Azure CLI).** Se usa `uv tool` (la vía del despliegue del 2026-11-25, `az`
+   2.93.0); la oficial está en
+   [Install Azure CLI on macOS](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli-macos).
+   Queda aislado en `~/.local` y se quita con `uv tool uninstall azure-cli`. En el Mac Intel hay
+   que hacer dos apaños:
 
-     ```bash
-     uv tool install azure-cli --with "cryptography<49" --with pip
-     export PATH="$HOME/.local/bin:$PATH"
-     ```
+   ```bash
+   uv tool install azure-cli --with "cryptography<49" --with pip
+   export PATH="$HOME/.local/bin:$PATH"
+   ```
 
-     - `cryptography<49`: la versión 49 y posteriores no publican rueda para macOS x86_64, y
-       compilarla exige Rust y OpenSSL. Es el mismo problema que el extra `experimentos` con
-       MLflow.
-     - `pip`: los entornos de `uv` no lo traen, y `az extension add` lo usa para instalar las
-       extensiones (sin él: `No module named pip`).
-   - **Azure Cloud Shell** (<https://shell.azure.com>): `az` ya instalado en el navegador. Sirve
-     para los comandos de las secciones 2 y 4-7, pero **no** para `docker/publicar.sh` ni para el
-     humo, que necesitan el Mac.
+   - `cryptography<49`: la versión 49 y posteriores no publican rueda para macOS x86_64, y
+     compilarla exige Rust y OpenSSL. Es el mismo problema que el extra `experimentos` con MLflow.
+   - `pip`: los entornos de `uv` no lo traen, y `az extension add` lo usa para instalar las
+     extensiones (sin él: `No module named pip`).
 
    Comprueba la instalación con `az version`.
 
@@ -132,23 +119,22 @@ Los nombres salen con espacios y mayúsculas (por ejemplo `West Europe`).
 2. **Construir y subir** (árbol de Git limpio; el script aborta si no):
 
    ```bash
-   docker/publicar.sh            # construye las dos imágenes y las sube
+   docker/publicar.sh            # construye la imagen de la API y la sube
    docker/publicar.sh --no-push  # solo construye y etiqueta en local
    ```
 
-   Etiqueta cada imagen con el SHA corto de Git y con `latest`. Despliega siempre con el SHA
+   Etiqueta la imagen con el SHA corto de Git y con `latest`. Despliega siempre con el SHA
    (`TAG`, definido arriba): debe ser el mismo que imprimió el script.
 
-3. **Comprobar que los paquetes son privados** (deben imprimir `private`):
+3. **Comprobar que el paquete es privado** (debe imprimir `private`):
 
    ```bash
    gh api "/users/$GHCR_OWNER/packages/container/demandcast-api" --jq .visibility
-   gh api "/users/$GHCR_OWNER/packages/container/demandcast-demo" --jq .visibility
    ```
 
    Un paquete nuevo es privado por defecto (misma página de GitHub). Los artefactos llevan
-   historia de M5: nunca deben ser públicos. Si el primero devuelve 404 antes de la primera
-   subida, es normal.
+   historia de M5: nunca deben ser públicos. Un 404 antes de la primera subida es
+   normal.
 
 4. **Token de solo lectura para Azure.** Azure necesita credenciales para descargar la imagen.
    - **Elección:** un *personal access token (classic)* con **solo `read:packages`**. GitHub
@@ -168,7 +154,7 @@ Los nombres salen con espacios y mayúsculas (por ejemplo `West Europe`).
 
 ## 4. Infraestructura
 
-Orden obligatorio: grupo → entorno → API → leer su dirección → demo.
+Orden obligatorio: grupo → entorno → API → leer su dirección → dashboard en Vercel → CORS de la API.
 
 1. **Grupo de recursos:**
 
@@ -273,13 +259,13 @@ Orden obligatorio: grupo → entorno → API → leer su dirección → demo.
    lo que sirve la API de Azure con ese archivo:
 
    ```bash
-   API_URL="https://$API_FQDN" DEMO_URL="https://$API_FQDN" uv run python docker/humo.py
+   API_URL="https://$API_FQDN" DEMO_URL="$DASHBOARD_URL" uv run python docker/humo.py
    ```
 
-   Debe terminar con `Todo correcto.` y código 0. El paso de la demo (`/healthz`) solo tiene
-   sentido con la imagen nginx en local: en Vercel cualquier ruta devuelve `index.html` con 200,
-   así que aquí se ignora (se le pasa la URL de la API para que no falle por conexión). El
-   dashboard se comprueba en el navegador: carga sin errores en la consola, la pestaña Red muestra
+   Debe terminar con `Todo correcto.` y código 0. `DASHBOARD_URL` es la de la sección 4, paso 6. El
+   paso de la demo pide `/healthz`: la API no lo tiene (daría 404) y en Vercel cualquier ruta
+   devuelve `index.html` con 200, así que solo confirma que el dashboard se está sirviendo. Que
+   funcione se comprueba en el navegador: carga sin errores en la consola, la pestaña Red muestra
    `/health`, `/overview`, `/series` y `/summary` con 200 y cabecera
    `access-control-allow-origin`, y un producto muestra previsión y SHAP.
 
@@ -340,22 +326,17 @@ cobra: los primeros **180.000 vCPU-segundos**, los primeros **360.000 GiB-segund
 primeras **2 millones de peticiones HTTP**. Cuando una revisión está escalada a cero réplicas no
 hay consumo de recursos. Fuente: [Billing in Azure Container Apps](https://learn.microsoft.com/en-us/azure/container-apps/billing).
 
-**Por qué sale ~0 €.** Con `--min-replicas 0` las réplicas se apagan sin tráfico, así que solo se
-consume mientras alguien usa la demo; con `--max-replicas 1` el consumo máximo es 0,5 vCPU y
-1 GiB por app. Un mes entero encendido serían 2,6 millones de segundos: el tope de 1 réplica por
-app limita el daño de un pico, y la cuota (180.000 vCPU-s a 0,5 vCPU son 100 horas de una app, o 50 horas de cada una si usas las dos)
-cubre muchísimas visitas de portfolio. No hay Log Analytics (`--logs-destination none`), que sería
-otro coste. **Ojo:** si pones `--min-replicas 1`, la réplica queda encendida (a tarifa «idle»
-reducida) y puedes agotar la cuota.
+**Por qué sale ~0 €.** Con `--min-replicas 0` la réplica de la API se apaga sin tráfico, así que
+solo se consume mientras alguien la usa; con `--max-replicas 1` el consumo máximo es 0,5 vCPU y
+1 GiB. Un mes entero encendida serían 2,6 millones de segundos: el tope de 1 réplica limita el
+daño de un pico, y la cuota (180.000 vCPU-s a 0,5 vCPU son 100 horas de la API) cubre muchísimas
+visitas de portfolio. No hay Log Analytics (`--logs-destination none`), que sería otro coste.
+**Ojo:** si pones `--min-replicas 1`, la réplica queda encendida (a tarifa «idle» reducida) y
+puedes agotar la cuota.
 
-**Alerta de presupuesto de 5 €/mes.** `az consumption budget create` **no admite
-notificaciones por correo**: sus opciones son `--amount`, `--budget-name`, `--category`,
-`--time-grain`, `--start-date`, `--end-date` y filtros, sin destinatarios. Fuente: [referencia de
-`az consumption budget`](https://learn.microsoft.com/en-us/cli/azure/consumption/budget#az-consumption-budget-create)
-(el grupo `consumption` está en *preview*). Existe `az consumption budget create-with-rg` con
-`--notifications` (hasta cinco, con *shorthand*/JSON/YAML), pero es para presupuestos de un
-grupo de recursos y la forma exacta del JSON de notificaciones **[no confirmado]**. Por eso la
-alerta se crea **en el portal**:
+**Alerta de presupuesto de 5 €/mes.** Se crea **en el portal**, porque `az consumption budget
+create` no admite avisos por correo
+([referencia](https://learn.microsoft.com/en-us/cli/azure/consumption/budget#az-consumption-budget-create)):
 
 1. <https://portal.azure.com> → buscar **Cost Management** → **Budgets** → **Add**.
 2. Ámbito: tu **suscripción**. Nombre: `demandcast-5eur`. Periodo: **mensual**.
@@ -364,11 +345,6 @@ alerta se crea **en el portal**:
    *Alert recipients* escribe tu correo (no lo guardes en el repositorio).
 4. **Create.** Los presupuestos avisan, **no cortan el gasto**: si llega el correo, borra el
    despliegue (sección 9).
-
-Si prefieres la línea de comandos para un presupuesto sin avisos, el comando documentado es
-`az consumption budget create --budget-name demandcast-5eur --category cost --amount 5
---time-grain monthly --start-date <AAAA-MM-01> --end-date <AAAA-MM-01 futuro>`; sin avisos por
-correo no cumple el objetivo, así que no lo uses solo.
 
 ## 8. Problemas típicos
 
@@ -396,18 +372,6 @@ correo no cumple el objetivo, así que no lo uses solo.
     `https://<fqdn de la API>` sin barra final ni `/docs`); corrígela y vuelve a desplegar.
   - Si la API estaba dormida, espera al aviso y pulsa «Reintentar».
 
-## 8b. Retirar la demo Streamlit (una vez)
-
-Hasta la 6.2c la demo era la app `demandcast-demo` de Container Apps (borrada el 2026-11-29). Con
-el dashboard en Vercel ya no se usa; bórrala para no dejar recursos sin uso (no se puede deshacer):
-
-```bash
-az containerapp delete --name "$DEMO_APP" --resource-group "$RG" --yes
-```
-Fuente: [`az containerapp delete`](https://learn.microsoft.com/en-us/cli/azure/containerapp#az-containerapp-delete)
-(`--yes` sin confirmación). El paquete `demandcast-demo` de GHCR puede quedarse (lo actualiza
-`publicar.sh`) o borrarse desde GitHub → *Packages*.
-
 ## 9. Borrar todo
 
 1. **Borrar el grupo de recursos** (elimina entorno, apps y secretos; no se puede deshacer):
@@ -426,10 +390,10 @@ Fuente: [`az containerapp delete`](https://learn.microsoft.com/en-us/cli/azure/c
    `demandcast-5eur`.
 
 4. **Imágenes en GHCR** (opcional): GitHub → *Packages* → cada paquete → *Package settings →
-   Delete this package*.
+   Delete this package*. El paquete `demandcast-demo`, que ya no se publica, sigue existiendo.
 
 5. **Imágenes locales** (opcional):
 
    ```bash
-   docker rmi "ghcr.io/$GHCR_OWNER/demandcast-api:$TAG" "ghcr.io/$GHCR_OWNER/demandcast-demo:$TAG"
+   docker rmi "ghcr.io/$GHCR_OWNER/demandcast-api:$TAG"
    ```
