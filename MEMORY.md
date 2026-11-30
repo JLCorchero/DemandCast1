@@ -4,18 +4,16 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-29, vídeo de la 6.4 renderizado y borrador del post.
-**Fase 6 en curso** (diseño aprobado en `docs/superpowers/specs/2026-11-25-fase6-design.md`); en curso:
-6.4 vídeo y post con la skill del plugin **HyperFrames** (instalado el 2026-11-26: `hyperframes@hyperframes`,
-alcance de usuario; si falla por recursos, `git -C ~/.claude/plugins/marketplaces/hyperframes lfs pull`)
-→ pasada final de sobreingeniería. **Desplegado**: API en Azure, dashboard en Vercel
+**Última actualización:** 2026-11-30, 6.4 cerrada (vídeo, repo público con licencia MIT).
+**Fase 6 en curso** (diseño aprobado en `docs/superpowers/specs/2026-11-25-fase6-design.md`); 6.4 cerrada;
+queda la pasada final de sobreingeniería. Repo **público** con licencia MIT. **Desplegado**: API en Azure, dashboard en Vercel
 (https://demand-cast1.vercel.app; ver §6). Ver §7.
 
 ---
 
 ## 1. Estado actual
 
-- **Fases 1-5 CERRADAS**; fase 6: 6.1, 6.2, 6.2b, 6.3, 6.2c y 6.2d cerradas. CI en GitHub Actions (`.github/workflows/ci.yml`) en verde.
+- **Fases 1-5 CERRADAS**; fase 6: 6.1, 6.2, 6.2b, 6.3, 6.2c, 6.2d y 6.4 cerradas. CI en GitHub Actions (`.github/workflows/ci.yml`) en verde.
 - Docker (6.1, 6.2c): `docker/api.Dockerfile`, `docker/demo.Dockerfile` (dashboard con nginx),
   `compose.yaml`, `.dockerignore` y `docker/humo.py` (ver §6). Publicación: `docker/publicar.sh`;
   guía: `docs/despliegue.md`.
@@ -74,6 +72,7 @@ alcance de usuario; si falla por recursos, `git -C ~/.claude/plugins/marketplace
 | 6.2c | Dashboard React (`frontend/`, 4 vistas: resumen, producto + SHAP, simulador τ*, backtesting) sustituye a Streamlit; API 0.2.0 con `GET /overview`, `GET /summary`, CORS y `response_model`; imagen nginx sin root (`config.js` en runtime); job `frontend` en la CI. Trabajo inicial del usuario; revisión: quitar cifras inventadas (ahorro del simulador, desglose 48/52 del pedido, respaldos de `/overview`), reconexión por producto, `config.js` en Vercel. 436 tests. Ejecutor: Claude Sonnet 5.5 (+ Haiku); 1 ronda de 2 correcciones. | 7d6eff7, 7c9393f |
 | 6.2d | What-If con € reales: `build_evaluation(tau_by_category=None, rounding_rule=None)`; barrido de políticas (`mean` + q 0,75/0,90/0,921/0,930/0,975 con CQR y `nearest`) en `exportar_resumen` → `order_policy_sweep` (sumas de faltante/sobrante × precio por política, categoría y ventana) y desglose de `order_policy` (rotura 20.988 €, sobrestock 23.810 €); el navegador recalcula el coste lineal con los sliders (`lib/policyCost.ts`). Reproduce 64.649 € y 44.797 € al céntimo. Con los supuestos base el cuantil más barato es el τ_c de cada categoría. 447 tests. Ejecutor: Claude Sonnet 5.5 (+ Haiku); aprobado sin correcciones. | 36c67df |
 | 6.3 | README final en español: demo y Swagger, tabla a mano desde `resumen_backtesting.json` (cifras contrastadas por Haiku y por el Arquitecto), hallazgos, supuestos de coste, arquitectura, ejecución local, datos, despliegue y limitaciones; viñeta del corte tras `az containerapp update` en la guía. Ejecutor: Claude Sonnet 5.5 (+ Haiku); 2 retoques del Arquitecto (`compose up -d --wait`, diagrama). | ea3a949, cierre |
+| 6.4 | Vídeo con HyperFrames (plugin `hyperframes@hyperframes`): guion en `SPEC.md` (A + B + medio de C), horizontal 1920×1080 56 s y vertical 1080×1920 45 s con capturas reales del dashboard; música «Corporate Tower» (mareproduction, CC BY 4.0) de fondo que baja a 0 en el pop del logo (HeyGen descartada por licencia y el montaje por pulsos por sonar raro). `video/` en el repo **privado** `JLCorchero/video-DemandCast`. Repo principal **público** (historial revisado: sin secretos ni datos) con **licencia MIT**. Borrador del post en `video/POST_LINKEDIN.md`; lo publica el usuario. Arquitecto con la skill; preview al usuario en cada paso. | 89fcc46, 15cf944 (video), cierre |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -154,6 +153,9 @@ alcance de usuario; si falla por recursos, `git -C ~/.claude/plugins/marketplace
   API o del JSON (respaldo copiado en `fallbackSummary.ts`). Simulador (6.2d): τ* exacto + coste
   real por política con los cuantiles existentes, sin reentrenar; si τ* < 0,75, aviso de comparación
   aproximada. Ampliaciones futuras: más cuantiles, interpolación, recalcular τ_c en la API.
+- **Publicación (2026-11-30)**: repo `DemandCast1` **público** con licencia **MIT** (los datos de M5 no se
+  incluyen); `video/` fuera del repo, en el privado `JLCorchero/video-DemandCast`. Música del vídeo solo
+  con licencia libre (CC BY con crédito en el post), de fondo y sin montaje por pulsos.
 
 ## 4. Datos (cifras verificadas)
 
@@ -326,21 +328,12 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
 
 ## 7. Próximos pasos
 
-**6.4 casi terminada (2026-11-29).** Carpeta `video/` (**sin versionar**: decidir con el usuario si se
-versiona sin `renders/`, `.media/` ni `.hyperframes/`). Guion en `SPEC.md` (A + B + C: pasillo ilustrado
-de 60 productos con colores de categoría del dashboard + ticket térmico; tono oscuro de la web en todo el
-vídeo). Proyectos HyperFrames `video/horizontal/` (1920×1080, 56 s) y `video/vertical/` (1080×1920, 45 s).
-Sonido: solo música (pista 4 del catálogo de HeyGen, 110 bpm, remontada en Python sobre los pulsos;
-`music_h.wav`/`music_v.wav`) + «pop» del logo. **MP4 finales** en `video/*/renders/demandcast_*.mp4`
-(−17,9 LUFS, pico −2 dBTP). Créditos en `video/CREDITOS.md` (revisar términos de HeyGen). **Post**:
-`video/POST_LINKEDIN.md` (adjuntar el vertical). Herramientas: FFmpeg de 2018 en `~/.local/bin` (vía npm
-`@ffmpeg-installer`; se cuelga con `acrossfade`, mezclar en Python), CLI de HeyGen instalado y con sesión.
-**Repositorio PÚBLICO desde el 2026-11-30** (historial revisado: sin secretos ni datos; licencia MIT).
-**`video/` versionado aparte** en el repo PRIVADO `JLCorchero/video-DemandCast` (ignorado aquí; sin cachés de
-HyperFrames). **Música (2026-11-30):** «Corporate Tower» (mareproduction, CC BY 4.0) de fondo, sin montaje, vol. 0,35, baja a 0
-en el pop del logo (el montaje por pulsos sonaba raro; decisión del usuario). Renders nuevos (−17,5/−18,3 LUFS).
-**Pendiente para cerrar la 6.4 (consultar al usuario):** publicar post tras actualizar el perfil de LinkedIn (textos en
-`~/Documents/LinkedIn_perfil_IA.md`, fuera del repo). Después: pasada final de sobreingeniería.
+**6.4 CERRADA (2026-11-30).** Vídeos en `video/*/renders/demandcast_*.mp4` (repo privado
+`JLCorchero/video-DemandCast`; ver §2). **Acciones del usuario (fuera del bloque):** actualizar el perfil de
+LinkedIn (`~/Documents/LinkedIn_perfil_IA.md`) y publicar el post (`video/POST_LINKEDIN.md`, vídeo vertical);
+cuando pase el enlace, añadirlo al README. **Siguiente bloque: pasada final de sobreingeniería.**
+Herramientas del vídeo: plugin HyperFrames (si falla por recursos,
+`git -C ~/.claude/plugins/marketplaces/hyperframes lfs pull`); FFmpeg de 2018 en `~/.local/bin`.
 **Siguiente proyecto del portfolio: FinRAG** (empieza el 2026-11-30).
 
 **Resultados clave:** `lightgbm_direct` WAPE 0,725 (−3,1 % frente a la media móvil 0,748, real según
@@ -351,4 +344,4 @@ y `item_id` es la 2.ª feature (16,4 %): memoriza el nivel de cada serie (ver ha
 **Fase 5 CERRADA:** ~~5.1~~ → ~~5.2~~ → ~~5.3~~ → ~~5.4~~ → ~~5.5~~ → ~~5.6~~.
 Al final del proyecto, pasada corta de sobreingeniería sobre lo nuevo.
 
-**Fase 6 en curso:** ~~6.1~~ → ~~6.2~~ → ~~despliegue real~~ → ~~6.2b~~ → ~~redespliegue y prueba en frío~~ → ~~6.3 README~~ → ~~6.2c dashboard React~~ → ~~6.2d What-If con coste real~~ → ~~despliegue API + Vercel + prueba en frío~~ → 6.4 vídeo y post (plugin HyperFrames; guion de Claude y preview al usuario en cada paso) con el dashboard → pasada final de sobreingeniería.
+**Fase 6 en curso:** ~~6.1~~ → ~~6.2~~ → ~~despliegue real~~ → ~~6.2b~~ → ~~redespliegue y prueba en frío~~ → ~~6.3 README~~ → ~~6.2c dashboard React~~ → ~~6.2d What-If con coste real~~ → ~~despliegue API + Vercel + prueba en frío~~ → ~~6.4 vídeo y post~~ → pasada final de sobreingeniería.
