@@ -16,7 +16,7 @@ portfolio y el primero que hago: quiero aprender bien pandas, SQL y validación.
 - Métricas: WAPE, MAE, RMSE, cobertura de intervalos y coste de negocio en € con supuestos documentados.
 - Análisis de en qué productos gana el naive estacional y por qué.
 - Bootstrap de la diferencia de error entre modelos, para saber si la mejora es real.
-- SHAP, MLflow, API FastAPI /forecast, demo en Streamlit, Docker.
+- SHAP, MLflow, API FastAPI /forecast, dashboard React (Vercel; sustituye a la demo Streamlit), Docker.
 - GitHub Actions con ruff y pytest. Despliegue (preferiblemente Azure), a decidir conmigo.
 - Fuera de alcance (solo si sobra tiempo): capa LLM, Evidently, reentrenamiento programado.
 
@@ -25,13 +25,13 @@ portfolio y el primero que hago: quiero aprender bien pandas, SQL y validación.
 2. Baselines y esqueleto de backtesting
 3. LightGBM y MLflow
 4. Coste de negocio, intervalos y bootstrap
-5. SHAP, API, demo en Streamlit y tests
+5. SHAP, API, dashboard (antes demo en Streamlit) y tests
 6. Docker, despliegue, README en Español con tabla de resultados, vídeo y post
 
 ## Estructura prevista
 data/ (script de descarga; raw/ originales intactos, interim/ derivados; sin datos en Git) · sql/
 · src/demandcast/{features,models,evaluation,api}/
-· notebooks/ (solo exploración) · app/ · tests/ · docs/
+· notebooks/ (solo exploración) · frontend/ · tests/ · docs/
 
 ## Entorno
 - Python 3.12 (`.python-version`) y dependencias bloqueadas con `uv` (`uv.lock`).
