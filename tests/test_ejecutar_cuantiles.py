@@ -5,7 +5,6 @@ import math
 import duckdb
 import pandas as pd
 import pytest
-from mini_dataset import write_mini_dataset
 
 from demandcast.evaluation.backtesting import resolve_window_dates
 from demandcast.evaluation.ejecutar_cuantiles import (
@@ -15,25 +14,11 @@ from demandcast.evaluation.ejecutar_cuantiles import (
     run_quantiles,
 )
 from demandcast.evaluation.intervalos import WINDOWS_WITH_CALIBRATION, all_quantiles
-from demandcast.features.cargar_duckdb import run_pipeline
 from demandcast.models.quantile_models import EmpiricalQuantileBaseline
 
 # Filas de reales por ventana en el mini-dataset: 2 series de 28 días en W0 y 3 en W2-W4; en W1
 # la serie tardía solo tiene 16 días (72 = 56 + 16).
 EXPECTED_ROWS = {"W0": 56, "W1": 72, "W2": 84, "W3": 84, "W4": 84}
-
-
-@pytest.fixture(scope="module")
-def mini_db(tmp_path_factory: pytest.TempPathFactory):
-    """Base en archivo con el pipeline sobre el mini-dataset."""
-    root = tmp_path_factory.mktemp("mini_cuantiles")
-    raw = root / "raw"
-    raw.mkdir()
-    path = root / "mini.duckdb"
-    connection = duckdb.connect(str(path))
-    run_pipeline(connection, write_mini_dataset(raw))
-    connection.close()
-    return path
 
 
 @pytest.fixture(scope="module")
