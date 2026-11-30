@@ -84,6 +84,14 @@ def _load_summary(path: Path) -> dict | None:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _resolve(state, ids: list[str]) -> list[str]:
+    """Ids resueltos con `servicio.resolve_series_ids`; si hay desconocidos, 404."""
+    try:
+        return servicio.resolve_series_ids(ids, state.meta, state.item_to_id)
+    except servicio.UnknownSeriesError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
 def create_app(
     artifacts_dir: str | Path | None = None,
     summary_path: str | Path | None = None,
@@ -94,13 +102,11 @@ def create_app(
     async def lifespan(app: FastAPI):
         directory = _resolve_artifacts_dir(artifacts_dir)
         artifacts = _load_artifacts(directory)
-        item_to_id, id_to_item, meta = servicio.build_indexes(artifacts.future_rows)
+        item_to_id, meta = servicio.build_indexes(artifacts.future_rows)
         app.state.artifacts = artifacts
         app.state.item_to_id = item_to_id
-        app.state.id_to_item = id_to_item
         app.state.meta = meta
         app.state.history_index = servicio.build_history_index(artifacts.recent_history)
-        app.state.n_series = artifacts.future_rows["id"].nunique()
         app.state.overview = servicio.build_overview_response(artifacts, meta)
         app.state.summary = _load_summary(_resolve_summary_path(summary_path))
         yield
@@ -133,7 +139,7 @@ def create_app(
             "model_version": metadata["model_version"],
             "origin": metadata["origin"],
             "horizon": metadata["horizon"],
-            "n_series": request.app.state.n_series,
+            "n_series": len(request.app.state.meta),
             "created_at": metadata["created_at"],
         }
 
@@ -148,10 +154,7 @@ def create_app(
     @app.post("/forecast", response_model=esquemas.ForecastResponse, tags=["Inferencia"])
     def forecast(payload: esquemas.ForecastRequest, request: Request) -> dict:
         state = request.app.state
-        try:
-            resolved = servicio.resolve_series_ids(payload.ids, state.id_to_item, state.item_to_id)
-        except servicio.UnknownSeriesError as error:
-            raise HTTPException(status_code=404, detail=str(error)) from error
+        resolved = _resolve(state, payload.ids)
 
         prediction = predict_from_artifacts(state.artifacts, ids=resolved)
         return servicio.build_forecast_response(
@@ -166,11 +169,7 @@ def create_app(
     @app.get("/explain/{series_id}", response_model=esquemas.ExplainResponse, tags=["Inferencia"])
     def explain(series_id: str, request: Request) -> dict:
         state = request.app.state
-        try:
-            resolved = servicio.resolve_series_ids([series_id], state.id_to_item, state.item_to_id)
-        except servicio.UnknownSeriesError as error:
-            raise HTTPException(status_code=404, detail=str(error)) from error
-
+        resolved = _resolve(state, [series_id])
         explanation = explain_from_artifacts(state.artifacts, resolved[0])
         return servicio.build_explain_response(explanation)
 

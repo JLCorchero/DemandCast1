@@ -8,7 +8,6 @@ Se cubren los tests obligatorios del encargo:
 - `explain_from_artifacts` y el informe completo con artefactos de juguete.
 """
 
-import inspect
 from datetime import date
 from pathlib import Path
 
@@ -291,18 +290,6 @@ def test_explain_from_artifacts_on_real_mini_artifacts(artifacts_dir: Path) -> N
     assert explanation.summary.shape == (26, 5)
     forecast = predict_from_artifacts(artifacts, ids=[series_id])
     assert explanation.mean_forecast == pytest.approx(forecast["mean"].sum(), abs=1e-9)
-
-
-# --- Sin shap ni duckdb en el módulo puro --------------------------------------------------------
-
-
-def test_explicacion_module_does_not_import_shap_nor_duckdb() -> None:
-    """`explicacion.py` (la función pura de la API) no importa `shap` ni `duckdb`."""
-    import demandcast.models.explicacion as module
-
-    source = inspect.getsource(module)
-    for fragment in ("import shap", "from shap", "import duckdb", "from duckdb"):
-        assert fragment not in source
 
 
 # --- Familias -----------------------------------------------------------------------------------

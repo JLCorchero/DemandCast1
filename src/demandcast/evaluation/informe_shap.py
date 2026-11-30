@@ -91,12 +91,17 @@ FEATURE_FAMILIES: dict[str, tuple[str, ...]] = {
     "Horizonte": ("h",),
 }
 
-FEATURE_COLUMNS = list(DIRECT_FEATURE_COLUMNS)
-
 
 def _mean_abs(contrib: pd.DataFrame) -> pd.Series:
     """Media de |φ| por feature (26), en el orden de `DIRECT_FEATURE_COLUMNS`."""
     return phi_frame(contrib).abs().mean()
+
+
+def _top_numeric(mean_abs: pd.Series) -> list[str]:
+    """Las `DEPENDENCE_N_FEATURES` features numéricas con mayor media de |φ|."""
+    numeric = [f for f in DIRECT_FEATURE_COLUMNS if f not in CATEGORICAL_COLUMNS]
+    ordered = mean_abs[numeric].sort_values(ascending=False, kind="stable")
+    return ordered.head(DEPENDENCE_N_FEATURES).index.tolist()
 
 
 def _global_shares(mean_abs: pd.Series) -> pd.Series:
@@ -184,13 +189,13 @@ def _global_importance_table(contrib: pd.DataFrame, booster) -> tuple[str, float
     total = float(mean_abs.sum())
     shares = _global_shares(mean_abs)
 
-    gain = pd.Series(booster.feature_importance("gain"), index=FEATURE_COLUMNS)
+    gain = pd.Series(booster.feature_importance("gain"), index=list(DIRECT_FEATURE_COLUMNS))
     gain_position = gain.rank(ascending=False, method="min").astype(int)
 
     table = (
         pd.DataFrame(
             {
-                "feature": FEATURE_COLUMNS,
+                "feature": list(DIRECT_FEATURE_COLUMNS),
                 "mean_abs": mean_abs.to_numpy(),
                 "share": shares.to_numpy(),
             }
@@ -217,15 +222,14 @@ def _global_importance_table(contrib: pd.DataFrame, booster) -> tuple[str, float
     return markdown, total
 
 
-def _families_table(mean_abs: pd.Series) -> tuple[str, float]:
+def _families_table(mean_abs: pd.Series) -> str:
     """Sección 4: cuota de la media de |φ| de cada familia, ordenada por cuota descendente."""
-    total = float(mean_abs.sum())
     shares = _family_shares(mean_abs).sort_values(ascending=False, kind="stable")
     rows = [
         [family, str(len(FEATURE_FAMILIES[family])), format_share(share, 1)]
         for family, share in shares.items()
     ]
-    return markdown_table(["Familia", "Features", "Cuota de la media de |φ|"], rows), total
+    return markdown_table(["Familia", "Features", "Cuota de la media de |φ|"], rows)
 
 
 def _category_top_features(contrib: pd.DataFrame, cat_id: pd.Series, category: str) -> str:
@@ -385,15 +389,10 @@ def build_report(
     metadata = artifacts.metadata
     mean_abs = _mean_abs(contrib)
     importance, total = _global_importance_table(contrib, artifacts.mean_booster)
-    families, _ = _families_table(mean_abs)
+    families = _families_table(mean_abs)
 
-    top_numeric = (
-        mean_abs[[f for f in FEATURE_COLUMNS if f not in CATEGORICAL_COLUMNS]]
-        .sort_values(ascending=False, kind="stable")
-        .head(DEPENDENCE_N_FEATURES)
-    )
     dependence_parts = []
-    for feature, _ in top_numeric.items():
+    for feature in _top_numeric(mean_abs):
         values = artifacts.future_rows[feature].to_numpy()
         phi = phi_frame(contrib)[feature].to_numpy()
         dependence_parts += [
@@ -485,7 +484,7 @@ def build_report(
 
 def _plot_data(artifacts, idx: np.ndarray) -> pd.DataFrame:
     """Feature values (con categóricas como `category`) para construir `shap.Explanation`."""
-    data = artifacts.future_rows[FEATURE_COLUMNS].iloc[idx].reset_index(drop=True)
+    data = artifacts.future_rows[list(DIRECT_FEATURE_COLUMNS)].iloc[idx].reset_index(drop=True)
     for column in CATEGORICAL_COLUMNS:
         data[column] = data[column].astype("category")
     return data
@@ -514,7 +513,7 @@ def _save_beeswarm(artifacts, contrib: pd.DataFrame, plots_dir: Path) -> Path:
         values=phi_frame(contrib).iloc[idx].to_numpy(dtype="float64"),
         base_values=contrib["base_value"].iloc[idx].to_numpy(dtype="float64"),
         data=_plot_data(artifacts, idx),
-        feature_names=FEATURE_COLUMNS,
+        feature_names=list(DIRECT_FEATURE_COLUMNS),
     )
     np.random.seed(SEED)
     shap.plots.beeswarm(explanation, max_display=TOP_FEATURES, show=False)
@@ -528,17 +527,11 @@ def _save_dependence(artifacts, contrib: pd.DataFrame, feature: str, plots_dir: 
     import matplotlib.pyplot as plt
     import shap
 
-    explanation = shap.Explanation(
-        values=phi_frame(contrib).to_numpy(dtype="float64"),
-        base_values=contrib["base_value"].to_numpy(dtype="float64"),
-        data=_plot_data(artifacts, np.arange(len(contrib))),
-        feature_names=FEATURE_COLUMNS,
-    )
     shap.dependence_plot(
         feature,
-        explanation.values,
-        explanation.data.values,
-        feature_names=explanation.feature_names,
+        phi_frame(contrib).to_numpy(dtype="float64"),
+        _plot_data(artifacts, np.arange(len(contrib))).values,
+        feature_names=list(DIRECT_FEATURE_COLUMNS),
         interaction_index=None,
         show=False,
     )
@@ -556,13 +549,13 @@ def _save_waterfall(artifacts, series_id: str, plots_dir: Path) -> Path:
     first = explanation.daily.iloc[0]
     rows = artifacts.future_rows[artifacts.future_rows["id"] == series_id]
     h1 = rows[rows["h"] == 1].iloc[0]
-    data = ["" if pd.isna(h1[feature]) else h1[feature] for feature in FEATURE_COLUMNS]
+    data = ["" if pd.isna(h1[feature]) else h1[feature] for feature in DIRECT_FEATURE_COLUMNS]
 
     row = shap.Explanation(
         values=phi_frame(explanation.daily).iloc[0].to_numpy(dtype="float64"),
         base_values=float(first["base_value"]),
         data=np.array(data, dtype=object),
-        feature_names=FEATURE_COLUMNS,
+        feature_names=list(DIRECT_FEATURE_COLUMNS),
     )
     shap.plots.waterfall(row, max_display=10, show=False)
     path = plots_dir / f"ejemplo_{series_id}.png"
@@ -575,12 +568,7 @@ def build_plots(
 ) -> list[Path]:
     """Genera los 5 PNG y devuelve sus rutas (resumen, 3 dependencias y 1 waterfall)."""
     plots_dir.mkdir(parents=True, exist_ok=True)
-    top_numeric = (
-        _mean_abs(contrib)[[f for f in FEATURE_COLUMNS if f not in CATEGORICAL_COLUMNS]]
-        .sort_values(ascending=False, kind="stable")
-        .head(DEPENDENCE_N_FEATURES)
-        .index.tolist()
-    )
+    top_numeric = _top_numeric(_mean_abs(contrib))
     waterfall_id = next(iter(examples.values()))
     paths = [_save_beeswarm(artifacts, contrib, plots_dir)]
     paths += [_save_dependence(artifacts, contrib, feature, plots_dir) for feature in top_numeric]

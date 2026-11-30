@@ -318,18 +318,6 @@ def test_merge_results_without_previous_parquet_returns_only_the_new_rows(
     assert len(merged_metrics) == len(metrics)
 
 
-@pytest.fixture
-def mini_db(tmp_path):
-    """Base en archivo con el pipeline sobre el mini-dataset."""
-    raw = tmp_path / "raw"
-    raw.mkdir()
-    path = tmp_path / "mini.duckdb"
-    connection = duckdb.connect(str(path))
-    run_pipeline(connection, write_mini_dataset(raw))
-    connection.close()
-    return path
-
-
 def models_in(out_dir, name: str) -> list[str]:
     with duckdb.connect() as reader:
         path = (out_dir / f"{name}.parquet").as_posix()

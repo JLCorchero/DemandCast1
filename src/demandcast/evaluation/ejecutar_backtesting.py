@@ -39,6 +39,7 @@ from demandcast.evaluation.metricas import (
     metrics_by_class,
     metrics_by_group,
 )
+from demandcast.evaluation.parquet import write_parquet
 from demandcast.evaluation.registro_mlflow import (
     DEFAULT_ARTIFACT_ROOT,
     DEFAULT_TRACKING_URI,
@@ -190,13 +191,8 @@ def summarize(metrics: pd.DataFrame) -> pd.DataFrame:
 def save_results(predictions: pd.DataFrame, metrics: pd.DataFrame, out_dir: Path) -> None:
     """Escribe predictions.parquet y metrics.parquet en out_dir con DuckDB (D5, sin pyarrow)."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    with duckdb.connect() as con:
-        # Se registra cada DataFrame como vista para poder volcarlo con COPY.
-        for name, frame in (("predictions", predictions), ("metrics", metrics)):
-            con.register(name, frame)
-            target = (out_dir / f"{name}.parquet").as_posix().replace("'", "''")
-            con.execute(f"COPY {name} TO '{target}' (FORMAT parquet)")
-            con.unregister(name)
+    for name, frame in (("predictions", predictions), ("metrics", metrics)):
+        write_parquet(frame, out_dir / f"{name}.parquet")
 
 
 def merge_results(

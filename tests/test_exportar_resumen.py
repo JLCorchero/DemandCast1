@@ -147,19 +147,6 @@ def test_build_summary_con_cifras_a_mano() -> None:
 
     assert summary["bootstrap"] == BOOTSTRAP
 
-
-def test_build_summary_json_sin_nan() -> None:
-    summary = build_summary(
-        date(2026, 11, 25),
-        WINDOWS,
-        _metrics(),
-        _costs(),
-        _series_cost([50.0, 60.0, 70.0, 80.0]),
-        _series_cost([100.0, 120.0, 140.0, 160.0]),
-        BOOTSTRAP,
-        _sweep(),
-    )
-
     def rechazar(value: str) -> None:
         raise AssertionError(f"valor no finito en el JSON: {value}")
 
@@ -209,21 +196,6 @@ def test_main_faltan_resultados_devuelve_1(tmp_path) -> None:
     )
     assert code == 1
     assert not (tmp_path / "resumen.json").exists()
-
-
-@pytest.mark.datos_reales
-@pytest.mark.skipif(
-    not DEFAULT_DB_PATH.is_file(),
-    reason="Base real no construida: ejecuta python -m demandcast.features.cargar_duckdb.",
-)
-def test_resumen_versionado_tiene_los_5_modelos() -> None:
-    path = RESULTS_DIR / "resumen_backtesting.json"
-    assert path.is_file()
-    summary = json.loads(path.read_text(encoding="utf-8"))
-
-    assert len(summary["models"]) == 5
-    direct = next(m for m in summary["models"] if m["model"] == "lightgbm_direct")
-    assert direct["wape"]["mean"] == pytest.approx(0.725, abs=0.001)
 
 
 # --- Barrido de políticas de pedido (6.2d) ------------------------------------------------------
@@ -382,7 +354,9 @@ def test_build_summary_sweep_shape_and_linearity_with_base_assumptions() -> None
     reason="Base real no construida: ejecuta python -m demandcast.features.cargar_duckdb.",
 )
 def test_barrido_versionado_reproduce_el_coste_del_directo_y_del_pedido() -> None:
-    summary = json.loads((RESULTS_DIR / "resumen_backtesting.json").read_text(encoding="utf-8"))
+    path = RESULTS_DIR / "resumen_backtesting.json"
+    assert path.is_file()
+    summary = json.loads(path.read_text(encoding="utf-8"))
     sweep = summary["order_policy_sweep"]
     assumptions = sweep["assumptions"]
     windows = summary["windows"]
@@ -398,7 +372,9 @@ def test_barrido_versionado_reproduce_el_coste_del_directo_y_del_pedido() -> Non
             )
         return total
 
+    assert len(summary["models"]) == 5
     direct = next(m for m in summary["models"] if m["model"] == "lightgbm_direct")
+    assert direct["wape"]["mean"] == pytest.approx(0.725, abs=0.001)
     mixture = {"FOODS": "q0.75", "HOUSEHOLD": "q0.921", "HOBBIES": "q0.93"}
     for window in windows:
         assert cost(dict.fromkeys(assumptions, "mean"), window) == pytest.approx(

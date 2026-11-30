@@ -1,4 +1,6 @@
-"""Pruebas de la API FastAPI (5.4): /health, /forecast y /explain/{id}.
+"""Pruebas de la API: /health, /forecast, /series, /explain/{id}, /overview, /summary y CORS.
+
+También las funciones puras de `demandcast.api.servicio`.
 
 Usan el fixture `artifacts_dir` (artefactos de juguete del mini-dataset: 3 series) y `TestClient`
 como context manager para que se ejecute el `lifespan` (la carga de artefactos).
@@ -178,19 +180,28 @@ def test_series_matches_forecast_warning_and_days(client, artifacts_dir: Path) -
         assert series["days_since_last_sale"] == forecast["days_since_last_sale"]
 
 
-def test_series_warning_threshold_27_vs_28(artifacts_dir: Path, tmp_path: Path) -> None:
-    """Solo la serie con 28 días sin ventas lleva aviso; la de 27, no."""
-    ids = _series_ids(artifacts_dir)
-    first, second = ids[0], ids[1]
+def _modified_artifacts_dir(artifacts_dir: Path, tmp_path: Path, days: dict[str, int]) -> Path:
+    """Copia los artefactos y cambia `days_since_last_sale` en future_features.
+
+    `days` va por prefijo de `id` (vale el id completo o el `item_id`).
+    """
     destination = tmp_path / "modified"
     shutil.copytree(artifacts_dir, destination, dirs_exist_ok=True)
     future_rows = load_artifacts(artifacts_dir).future_rows.copy()
-    future_rows.loc[future_rows["id"] == first, "days_since_last_sale"] = 27
-    future_rows.loc[future_rows["id"] == second, "days_since_last_sale"] = 28
+    for prefix, value in days.items():
+        future_rows.loc[future_rows["id"].str.startswith(prefix), "days_since_last_sale"] = value
     with duckdb.connect() as con:
         con.register("frame", future_rows)
         target = (destination / "future_features.parquet").as_posix()
         con.execute(f"COPY frame TO '{target}' (FORMAT parquet)")
+    return destination
+
+
+def test_series_warning_threshold_27_vs_28(artifacts_dir: Path, tmp_path: Path) -> None:
+    """Solo la serie con 28 días sin ventas lleva aviso; la de 27, no."""
+    ids = _series_ids(artifacts_dir)
+    first, second = ids[0], ids[1]
+    destination = _modified_artifacts_dir(artifacts_dir, tmp_path, {first: 27, second: 28})
 
     with TestClient(create_app(destination)) as client:
         body = client.get("/series").json()
@@ -215,23 +226,9 @@ def test_warning_pure_function() -> None:
     assert STALE_SALES_DAYS == 28
 
 
-def _modified_artifacts_dir(artifacts_dir: Path, tmp_path: Path, series_id: str, days: int) -> Path:
-    """Copia los artefactos y cambia `days_since_last_sale` de una serie en future_features."""
-    destination = tmp_path / "modified"
-    shutil.copytree(artifacts_dir, destination, dirs_exist_ok=True)
-    artifacts = load_artifacts(artifacts_dir)
-    future_rows = artifacts.future_rows.copy()
-    future_rows.loc[future_rows["id"] == series_id, "days_since_last_sale"] = days
-    with duckdb.connect() as con:
-        con.register("frame", future_rows)
-        target = (destination / "future_features.parquet").as_posix()
-        con.execute(f"COPY frame TO '{target}' (FORMAT parquet)")
-    return destination
-
-
 def test_warning_endpoint_does_not_change_forecast(artifacts_dir: Path, tmp_path: Path) -> None:
     series_id = _series_ids(artifacts_dir)[0]
-    modified_dir = _modified_artifacts_dir(artifacts_dir, tmp_path, series_id, 52)
+    modified_dir = _modified_artifacts_dir(artifacts_dir, tmp_path, {series_id: 52})
     expected = predict_from_artifacts(load_artifacts(modified_dir), ids=[series_id]).to_dict(
         "records"
     )
@@ -336,34 +333,15 @@ def test_resolve_series_ids_raises_unknown() -> None:
 # --- /overview, /summary y CORS -----------------------------------------------------------------
 
 
-def test_overview_categories_and_warnings(client, artifacts_dir: Path) -> None:
-    body = client.get("/overview").json()
-    artifacts = load_artifacts(artifacts_dir)
-    assert body["n_series"] == artifacts.future_rows["id"].nunique()
-    assert body["origin"] == artifacts.metadata["origin"]
-    assert body["horizon"] == artifacts.metadata["horizon"]
-    assert body["stale_sales_days"] == STALE_SALES_DAYS
-    assert sum(cat["n_series"] for cat in body["categories"]) == body["n_series"]
-    assert body["n_warnings"] == len(body["warnings"])
-
-
 def test_overview_per_category_counts_and_assumptions(artifacts_dir: Path, tmp_path: Path) -> None:
     """Mini-dataset: FOODS = 2 series (FOODS_1_001, FOODS_2_001), HOUSEHOLD = 1, sin HOBBIES.
 
     Se fijan los días sin venta: FOODS_1_001 = 30 (alerta), FOODS_2_001 = 27 (sin alerta) y
     HOUSEHOLD_1_001 = 52 (alerta), así que hay 1 alerta por categoría y 2 en total.
     """
-    destination = tmp_path / "modified"
-    shutil.copytree(artifacts_dir, destination, dirs_exist_ok=True)
     artifacts = load_artifacts(artifacts_dir)
-    future_rows = artifacts.future_rows.copy()
     days = {"FOODS_1_001": 30, "FOODS_2_001": 27, "HOUSEHOLD_1_001": 52}
-    for item_id, value in days.items():
-        future_rows.loc[future_rows["id"].str.startswith(item_id), "days_since_last_sale"] = value
-    with duckdb.connect() as con:
-        con.register("frame", future_rows)
-        target = (destination / "future_features.parquet").as_posix()
-        con.execute(f"COPY frame TO '{target}' (FORMAT parquet)")
+    destination = _modified_artifacts_dir(artifacts_dir, tmp_path, days)
 
     with TestClient(create_app(destination)) as test_client:
         body = test_client.get("/overview").json()
@@ -378,6 +356,11 @@ def test_overview_per_category_counts_and_assumptions(artifacts_dir: Path, tmp_p
     assert by_cat["HOUSEHOLD"]["avg_days_since_last_sale"] == pytest.approx(52)
     assert body["n_series"] == 3
     assert body["n_warnings"] == 2
+    assert len(body["warnings"]) == 2
+    assert sum(cat["n_series"] for cat in body["categories"]) == body["n_series"]
+    assert body["origin"] == artifacts.metadata["origin"]
+    assert body["horizon"] == artifacts.metadata["horizon"]
+    assert body["stale_sales_days"] == STALE_SALES_DAYS
     # Supuestos C1-C4 escritos a mano (FOODS 30/10, HOUSEHOLD 35/3) y τ_c de los metadatos.
     assert by_cat["FOODS"]["stockout_margin"] == 0.30
     assert by_cat["FOODS"]["overstock_rate"] == 0.10
