@@ -273,13 +273,13 @@ Orden obligatorio: grupo → entorno → API → leer su dirección → demo.
    lo que sirve la API de Azure con ese archivo:
 
    ```bash
-   API_URL="https://$API_FQDN" DEMO_URL="https://$API_FQDN" uv run python docker/humo.py
+   API_URL="https://$API_FQDN" DEMO_URL="$DASHBOARD_URL" uv run python docker/humo.py
    ```
 
-   Debe terminar con `Todo correcto.` y código 0. El paso de la demo (`/healthz`) solo tiene
-   sentido con la imagen nginx en local: en Vercel cualquier ruta devuelve `index.html` con 200,
-   así que aquí se ignora (se le pasa la URL de la API para que no falle por conexión). El
-   dashboard se comprueba en el navegador: carga sin errores en la consola, la pestaña Red muestra
+   Debe terminar con `Todo correcto.` y código 0. `DASHBOARD_URL` es la de la sección 4, paso 6. El
+   paso de la demo pide `/healthz`: la API no lo tiene (daría 404) y en Vercel cualquier ruta
+   devuelve `index.html` con 200, así que solo confirma que el dashboard se está sirviendo. Que
+   funcione se comprueba en el navegador: carga sin errores en la consola, la pestaña Red muestra
    `/health`, `/overview`, `/series` y `/summary` con 200 y cabecera
    `access-control-allow-origin`, y un producto muestra previsión y SHAP.
 
