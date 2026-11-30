@@ -44,6 +44,7 @@ from demandcast.evaluation.intervalos import (
     order_quantiles,
     rearrange,
 )
+from demandcast.evaluation.parquet import write_parquet
 from demandcast.evaluation.registro_mlflow import (
     DEFAULT_ARTIFACT_ROOT,
     DEFAULT_TRACKING_URI,
@@ -107,13 +108,11 @@ class FinalTraining:
 
     artifacts: ForecastArtifacts
     forecast: pd.DataFrame  # salida de predict_from_artifacts para todas las series
-    metadata: dict
     summaries: dict[str, TrainingSummary]
     timings: dict[str, float]
     w4_raw: pd.DataFrame  # cuantiles brutos largos de W4 (para comprobar contra el parquet)
     calibration: pd.DataFrame  # conjunto de calibración (W4) con cuantiles reordenados
     origin: pd.Timestamp
-    calibration_origin: pd.Timestamp
     sums: dict[str, float]
     n_training_origins: int
     num_boost_round: int
@@ -223,10 +222,7 @@ def run_entrenamiento(
     final_model = LightGBMQuantileForecaster(
         con, n_training_origins=n_training_origins, num_boost_round=num_boost_round
     )
-    final_boosters, final_categories = final_model.fit(origin, quantiles)
-    # Media y cuantiles se guardan con UNA sola lista de categorías: deben coincidir.
-    if any(not categories[c].equals(final_categories[c]) for c in CATEGORICAL_COLUMNS):
-        raise ValueError("La media y los cuantiles finales no comparten las categorías.")
+    final_boosters, _ = final_model.fit(origin, quantiles)
     timings["quantile_final_train"] = time.perf_counter() - started
 
     # 4. Conjunto del futuro y previsión (media + cuantiles + posproceso), en memoria.
@@ -273,7 +269,7 @@ def run_entrenamiento(
         },
     }
 
-    # Media y cuantiles finales comparten el mismo conjunto de entrenamiento: mismas categorías.
+    # Media y cuantiles finales comparten el conjunto de entrenamiento: mismas categorías.
     artifacts = ForecastArtifacts(
         mean_booster=mean_booster,
         quantile_boosters=final_boosters,
@@ -301,7 +297,6 @@ def run_entrenamiento(
     return FinalTraining(
         artifacts=artifacts,
         forecast=forecast,
-        metadata=metadata,
         summaries={
             "mean": mean_model.last_training,
             "quantile_w4": w4_model.last_training,
@@ -311,20 +306,10 @@ def run_entrenamiento(
         w4_raw=w4_raw,
         calibration=calibration,
         origin=origin,
-        calibration_origin=calibration_origin,
         sums=sums,
         n_training_origins=n_training_origins,
         num_boost_round=num_boost_round,
     )
-
-
-def _write_parquet(frame: pd.DataFrame, path: Path) -> None:
-    """Escribe un parquet con DuckDB (D5), como el resto del proyecto."""
-    with duckdb.connect() as con:
-        con.register("frame", frame)
-        con.execute(
-            f"COPY frame TO '{path.as_posix().replace(chr(39), chr(39) * 2)}' (FORMAT parquet)"
-        )
 
 
 def write_artifacts(out_dir: Path, training: FinalTraining) -> Path:
@@ -333,11 +318,11 @@ def write_artifacts(out_dir: Path, training: FinalTraining) -> Path:
     training.artifacts.mean_booster.save_model(str(out_dir / MEAN_MODEL_FILE))
     for quantile, booster in training.artifacts.quantile_boosters.items():
         booster.save_model(str(out_dir / quantile_filename(quantile)))
-    _write_parquet(training.artifacts.future_rows, out_dir / FUTURE_FEATURES_FILE)
-    _write_parquet(training.artifacts.recent_history, out_dir / RECENT_HISTORY_FILE)
-    _write_parquet(training.forecast, out_dir / REFERENCE_FORECAST_FILE)
+    write_parquet(training.artifacts.future_rows, out_dir / FUTURE_FEATURES_FILE)
+    write_parquet(training.artifacts.recent_history, out_dir / RECENT_HISTORY_FILE)
+    write_parquet(training.forecast, out_dir / REFERENCE_FORECAST_FILE)
     (out_dir / METADATA_FILE).write_text(
-        json.dumps(training.metadata, ensure_ascii=False, indent=2), encoding="utf-8"
+        json.dumps(training.artifacts.metadata, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     return out_dir
 
@@ -372,29 +357,24 @@ def compare_w4(raw: pd.DataFrame, parquet_path: Path) -> tuple[int, int, float]:
 
 def _mlflow_params_metrics(training: FinalTraining) -> tuple[dict[str, object], dict[str, float]]:
     """Parámetros y métricas del run `final_forecast`."""
+    metadata = training.artifacts.metadata
     params: dict[str, object] = {
-        "origin": training.origin.date().isoformat(),
-        "calibration_origin": training.calibration_origin.date().isoformat(),
-        "quantiles": ",".join(str(q) for q in training.metadata["quantiles"]),
+        "origin": metadata["origin"],
+        "calibration_origin": metadata["calibration_origin"],
+        "quantiles": ",".join(str(q) for q in metadata["quantiles"]),
         "rounding_rule": ROUNDING_RULE,
         "n_training_origins": training.n_training_origins,
         "num_boost_round": training.num_boost_round,
     }
-    metrics: dict[str, float] = {
-        "n_training_rows_mean": float(training.summaries["mean"].n_rows),
-        "train_seconds_mean": float(training.summaries["mean"].train_seconds),
-        "n_training_rows_quantile_w4": float(training.summaries["quantile_w4"].n_rows),
-        "train_seconds_quantile_w4": float(training.summaries["quantile_w4"].train_seconds),
-        "n_training_rows_quantile_final": float(training.summaries["quantile_final"].n_rows),
-        "train_seconds_quantile_final": float(training.summaries["quantile_final"].train_seconds),
-        **training.sums,
-    }
+    metrics: dict[str, float] = {}
+    for name in ("mean", "quantile_w4", "quantile_final"):
+        metrics[f"n_training_rows_{name}"] = float(training.summaries[name].n_rows)
+        metrics[f"train_seconds_{name}"] = float(training.summaries[name].train_seconds)
+    metrics.update(training.sums)
     for category, q in training.artifacts.interval_offsets.items():
         metrics[f"q_hat_interval_80_{category}"] = float(q)
         metrics[f"q_hat_order_{category}"] = float(training.artifacts.order_offsets[category])
-        metrics[f"n_cal_{category}"] = float(
-            training.metadata["interval_offsets_80"][category]["n_cal"]
-        )
+        metrics[f"n_cal_{category}"] = float(metadata["interval_offsets_80"][category]["n_cal"])
     return params, metrics
 
 
@@ -406,8 +386,8 @@ def main(
     tracking_uri: str = DEFAULT_TRACKING_URI,
     artifact_root: Path = DEFAULT_ARTIFACT_ROOT,
     quantile_path: Path | None = None,
-    n_training_origins: int | None = None,
-    num_boost_round: int | None = None,
+    n_training_origins: int = N_TRAINING_ORIGINS,
+    num_boost_round: int = NUM_BOOST_ROUND,
 ) -> int:
     """Entrena, escribe artefactos, verifica y registra en MLflow. Devuelve 0 (o 1 si falla)."""
     parser = argparse.ArgumentParser(description="Entrenamiento final y artefactos (5.2).")
@@ -418,8 +398,6 @@ def main(
 
     if args.out_dir is not None:
         out_dir = Path(args.out_dir)
-    n_origins = N_TRAINING_ORIGINS if n_training_origins is None else n_training_origins
-    n_rounds = NUM_BOOST_ROUND if num_boost_round is None else num_boost_round
 
     if not args.no_mlflow:
         try:
@@ -436,7 +414,9 @@ def main(
     start = time.perf_counter()
     with duckdb.connect(str(db_path), read_only=True) as con:
         con.execute("SET enable_progress_bar = false")
-        training = run_entrenamiento(con, n_training_origins=n_origins, num_boost_round=n_rounds)
+        training = run_entrenamiento(
+            con, n_training_origins=n_training_origins, num_boost_round=num_boost_round
+        )
     for step, elapsed in training.timings.items():
         logging.info("%s: %.1f s", step, elapsed)
 

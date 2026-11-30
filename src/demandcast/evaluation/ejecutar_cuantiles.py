@@ -35,6 +35,7 @@ from demandcast.evaluation.intervalos import (
     interval_metrics,
     pinball_by_quantile,
 )
+from demandcast.evaluation.parquet import write_parquet
 from demandcast.evaluation.registro_mlflow import (
     DEFAULT_ARTIFACT_ROOT,
     DEFAULT_TRACKING_URI,
@@ -99,10 +100,7 @@ def save_quantile_predictions(predictions: pd.DataFrame, out_dir: Path) -> Path:
             old = reader.execute("SELECT * FROM read_parquet(?)", [path.as_posix()]).df()
         old = old[~old["model"].isin(predictions["model"].unique())]
         predictions = pd.concat([old, predictions], ignore_index=True)
-    with duckdb.connect() as con:
-        con.register("quantile_predictions", predictions)
-        target = path.as_posix().replace("'", "''")
-        con.execute(f"COPY quantile_predictions TO '{target}' (FORMAT parquet)")
+    write_parquet(predictions, path)
     return path
 
 
