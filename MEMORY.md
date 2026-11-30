@@ -335,8 +335,8 @@ Sonido: solo música (pista 4 del catálogo de HeyGen, 110 bpm, remontada en Pyt
 (−17,9 LUFS, pico −2 dBTP). Créditos en `video/CREDITOS.md` (revisar términos de HeyGen). **Post**:
 `video/POST_LINKEDIN.md` (adjuntar el vertical). Herramientas: FFmpeg de 2018 en `~/.local/bin` (vía npm
 `@ffmpeg-installer`; se cuelga con `acrossfade`, mezclar en Python), CLI de HeyGen instalado y con sesión.
-**Pendiente para cerrar la 6.4 (consultar al usuario):** repositorio PRIVADO (hacerlo público o quitar el
-enlace del post), versionar `video/`, publicar post tras actualizar el perfil de LinkedIn (textos en
+**Repositorio PÚBLICO desde el 2026-11-30** (historial revisado: sin secretos ni datos; licencia MIT).
+**Pendiente para cerrar la 6.4 (consultar al usuario):** versionar `video/`, publicar post tras actualizar el perfil de LinkedIn (textos en
 `~/Documents/LinkedIn_perfil_IA.md`, fuera del repo). Después: pasada final de sobreingeniería.
 **Siguiente proyecto del portfolio: FinRAG** (empieza el 2026-11-30).
 

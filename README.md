@@ -200,3 +200,8 @@ descargado M5.
   y la cobertura se mide fuera de la calibración.
 - Arranque en frío: tras un rato sin visitas, la primera petición tarda unos 25-50 s.
 - Los datos y los artefactos no van a Git por la licencia de M5.
+
+## Licencia
+
+El código se publica bajo la licencia [MIT](LICENSE). Los datos de M5 no se incluyen y siguen
+sujetos a las condiciones de la competición en Kaggle.
