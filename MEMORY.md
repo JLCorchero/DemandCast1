@@ -337,9 +337,9 @@ Sonido: solo música (pista 4 del catálogo de HeyGen, 110 bpm, remontada en Pyt
 `@ffmpeg-installer`; se cuelga con `acrossfade`, mezclar en Python), CLI de HeyGen instalado y con sesión.
 **Repositorio PÚBLICO desde el 2026-11-30** (historial revisado: sin secretos ni datos; licencia MIT).
 **`video/` versionado aparte** en el repo PRIVADO `JLCorchero/video-DemandCast` (ignorado aquí; sin cachés de
-HyperFrames). **Música: cambiar la de HeyGen (plan gratuito = uso personal) por una CC BY** (decisión del
-usuario 2026-11-30), re-render y preview.
-**Pendiente para cerrar la 6.4 (consultar al usuario):** música CC BY, publicar post tras actualizar el perfil de LinkedIn (textos en
+HyperFrames). **Música (2026-11-30):** «Corporate Tower» (mareproduction, CC BY 4.0) de fondo, sin montaje, vol. 0,35, baja a 0
+en el pop del logo (el montaje por pulsos sonaba raro; decisión del usuario). Renders nuevos (−17,5/−18,3 LUFS).
+**Pendiente para cerrar la 6.4 (consultar al usuario):** publicar post tras actualizar el perfil de LinkedIn (textos en
 `~/Documents/LinkedIn_perfil_IA.md`, fuera del repo). Después: pasada final de sobreingeniería.
 **Siguiente proyecto del portfolio: FinRAG** (empieza el 2026-11-30).
 
