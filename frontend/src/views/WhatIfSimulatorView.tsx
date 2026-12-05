@@ -14,6 +14,7 @@ import {
 import { KpiCard } from "../components/KpiCard";
 import { formatEs, formatEuros, formatPct, TOOLTIP_STYLE } from "../lib/format";
 import { cheapestPolicy, nearestLevel, policyCosts } from "../lib/policyCost";
+import { useIsDark } from "../lib/useIsDark";
 import type { BacktestSummary } from "../types/api";
 
 interface CategoryDefaults {
@@ -48,6 +49,9 @@ export function WhatIfSimulatorView({ summary }: WhatIfSimulatorViewProps) {
     }
     return result;
   }, [sweep]);
+  const isDark = useIsDark();
+  // Ticks de Recharts: #64748b en claro (AA), #94a3b8 en oscuro (sin cambios).
+  const tickFill = isDark ? "#94a3b8" : "#64748b";
   const initialCategory = Object.keys(DEFAULTS)[0];
   const [category, setCategory] = useState<string>(initialCategory);
   const [marginPct, setMarginPct] = useState<number>(DEFAULTS[initialCategory].marginPct);
@@ -127,6 +131,7 @@ export function WhatIfSimulatorView({ summary }: WhatIfSimulatorViewProps) {
                 key={cat}
                 type="button"
                 onClick={() => handleCategoryChange(cat)}
+                aria-pressed={category === cat}
                 className={`rounded-xl border py-2 text-xs font-semibold transition ${
                   category === cat
                     ? "border-indigo-500 bg-indigo-500/15 text-indigo-600 dark:text-indigo-300"
@@ -140,10 +145,12 @@ export function WhatIfSimulatorView({ summary }: WhatIfSimulatorViewProps) {
 
           <div>
             <div className="flex justify-between text-xs">
-              <span className="font-medium text-slate-700 dark:text-slate-300">
+              <span id="margen-label" className="font-medium text-slate-700 dark:text-slate-300">
                 Margen bruto / Coste de rotura (c_u)
               </span>
-              <span className="font-mono font-bold text-rose-500">{marginPct} % del precio</span>
+              <span className="font-mono font-bold text-rose-600 dark:text-rose-500">
+                {marginPct} % del precio
+              </span>
             </div>
             <input
               type="range"
@@ -151,10 +158,12 @@ export function WhatIfSimulatorView({ summary }: WhatIfSimulatorViewProps) {
               max={70}
               step={1}
               value={marginPct}
+              aria-labelledby="margen-label"
+              aria-valuetext={`${marginPct} % del precio`}
               onChange={(e) => setMarginPct(Number(e.target.value))}
               className="mt-2 w-full accent-indigo-500"
             />
-            <div className="mt-1 flex justify-between text-[11px] text-slate-400">
+            <div className="mt-1 flex justify-between text-[11px] text-slate-600 dark:text-slate-400">
               <span>5 %</span>
               <span>Base {category}: {baseDef.marginPct} %</span>
               <span>70 %</span>
@@ -163,10 +172,12 @@ export function WhatIfSimulatorView({ summary }: WhatIfSimulatorViewProps) {
 
           <div>
             <div className="flex justify-between text-xs">
-              <span className="font-medium text-slate-700 dark:text-slate-300">
+              <span id="sobrestock-label" className="font-medium text-slate-700 dark:text-slate-300">
                 Merma + almacenaje / Sobrestock (c_o)
               </span>
-              <span className="font-mono font-bold text-sky-500">{overstockPct} % del precio</span>
+              <span className="font-mono font-bold text-sky-700 dark:text-sky-500">
+                {overstockPct} % del precio
+              </span>
             </div>
             <input
               type="range"
@@ -174,10 +185,12 @@ export function WhatIfSimulatorView({ summary }: WhatIfSimulatorViewProps) {
               max={30}
               step={1}
               value={overstockPct}
+              aria-labelledby="sobrestock-label"
+              aria-valuetext={`${overstockPct} % del precio`}
               onChange={(e) => setOverstockPct(Number(e.target.value))}
               className="mt-2 w-full accent-indigo-500"
             />
-            <div className="mt-1 flex justify-between text-[11px] text-slate-400">
+            <div className="mt-1 flex justify-between text-[11px] text-slate-600 dark:text-slate-400">
               <span>1 %</span>
               <span>Base {category}: {baseDef.overstockPct} %</span>
               <span>30 %</span>
@@ -233,7 +246,7 @@ export function WhatIfSimulatorView({ summary }: WhatIfSimulatorViewProps) {
                       <span
                         className={`font-medium ${
                           isBest
-                            ? "text-emerald-600 dark:text-emerald-300"
+                            ? "text-emerald-700 dark:text-emerald-300"
                             : "text-slate-700 dark:text-slate-300"
                         }`}
                       >
@@ -296,6 +309,7 @@ export function WhatIfSimulatorView({ summary }: WhatIfSimulatorViewProps) {
             <div className="mt-4 h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart
+                  accessibilityLayer
                   data={sensitivityData}
                   margin={{ top: 10, right: 20, left: -10, bottom: 5 }}
                 >
@@ -304,11 +318,11 @@ export function WhatIfSimulatorView({ summary }: WhatIfSimulatorViewProps) {
                     dataKey="ratio"
                     type="number"
                     domain={[1, 20]}
-                    tick={{ fontSize: 11, fill: "#94a3b8" }}
+                    tick={{ fontSize: 11, fill: tickFill }}
                     tickFormatter={(v) => `${v}×`}
                   />
                   <YAxis
-                    tick={{ fontSize: 11, fill: "#94a3b8" }}
+                    tick={{ fontSize: 11, fill: tickFill }}
                     tickFormatter={(v) => `${v}%`}
                   />
                   <Tooltip

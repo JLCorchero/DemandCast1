@@ -17,7 +17,10 @@ export function ApiStatusBanner({
 
   if (status === "waking") {
     return (
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-3 text-sm text-indigo-800 dark:text-indigo-200">
+      <div
+        role="status"
+        aria-live="polite"
+        className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-3 text-sm text-indigo-800 dark:text-indigo-200">
         <div className="flex items-center gap-3">
           <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
           <div>
@@ -34,7 +37,9 @@ export function ApiStatusBanner({
   }
 
   return (
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-800 dark:text-rose-200">
+    <div
+      role="alert"
+      className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-800 dark:text-rose-200">
       <div className="flex items-center gap-3">
         <AlertCircle className="h-4 w-4 shrink-0 text-rose-500" />
         <div>

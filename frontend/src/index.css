@@ -29,3 +29,32 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.45);
 }
+
+/*
+ * Cabecera fija: al enfocar o saltar a un ancla, el contenido no debe quedar tapado.
+ * Alturas medidas con Chrome headless (cabecera sticky): 129 px (<600), 106,5 px (600-767),
+ * 92 px (768-1023), 79 px (1024-1279) y 63 px (>=1280); +8 px de margen en cada tramo.
+ */
+html {
+  scroll-padding-top: 8.5rem; /* 136 px */
+}
+@media (min-width: 600px) {
+  html {
+    scroll-padding-top: 7.25rem; /* 116 px */
+  }
+}
+@media (min-width: 768px) {
+  html {
+    scroll-padding-top: 6.25rem; /* 100 px */
+  }
+}
+@media (min-width: 1024px) {
+  html {
+    scroll-padding-top: 5.5rem; /* 88 px */
+  }
+}
+@media (min-width: 1280px) {
+  html {
+    scroll-padding-top: 4.5rem; /* 72 px */
+  }
+}

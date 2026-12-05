@@ -25,6 +25,7 @@ import {
   formatPct,
   TOOLTIP_STYLE,
 } from "../lib/format";
+import { useIsDark } from "../lib/useIsDark";
 import type { BacktestSummary, OverviewResponse } from "../types/api";
 
 interface OverviewViewProps {
@@ -72,6 +73,9 @@ export function OverviewView({
   onSelectProduct,
 }: OverviewViewProps) {
   const [catFilter, setCatFilter] = useState<string>("ALL");
+  const isDark = useIsDark();
+  // Ticks de Recharts: #64748b en claro (AA), #94a3b8 en oscuro (sin cambios).
+  const tickFill = isDark ? "#94a3b8" : "#64748b";
   const [search, setSearch] = useState("");
 
   const directModel = summary.models.find((m) => m.model === "lightgbm_direct");
@@ -170,10 +174,14 @@ export function OverviewView({
           </p>
           <div className="mt-4 h-56">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={categories} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
+              <BarChart
+                accessibilityLayer
+                data={categories}
+                margin={{ top: 10, right: 10, left: -15, bottom: 0 }}
+              >
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
-                <XAxis dataKey="cat_id" tick={{ fontSize: 12, fill: "#94a3b8" }} />
-                <YAxis tick={{ fontSize: 12, fill: "#94a3b8" }} />
+                <XAxis dataKey="cat_id" tick={{ fontSize: 12, fill: tickFill }} />
+                <YAxis tick={{ fontSize: 12, fill: tickFill }} />
                 <Tooltip
                   cursor={{ fill: "rgba(99,102,241,0.08)" }}
                   contentStyle={TOOLTIP_STYLE}
@@ -237,7 +245,7 @@ export function OverviewView({
                       {formatEs(cat.tau, 3)}
                     </td>
                     <td className="py-3 text-right">
-                      <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 font-mono text-xs font-medium text-amber-600 dark:text-amber-400">
+                      <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 font-mono text-xs font-medium text-amber-800 dark:text-amber-400">
                         {cat.n_warnings}
                       </span>
                     </td>
@@ -283,11 +291,13 @@ export function OverviewView({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Buscar SKU..."
+                aria-label="Buscar SKU"
                 className="w-44 rounded-xl border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-8 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
               />
             </div>
             <select
               value={catFilter}
+              aria-label="Filtrar por categoría"
               onChange={(e) => setCatFilter(e.target.value)}
               className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
             >
@@ -329,7 +339,7 @@ export function OverviewView({
                         {item.cat_id}
                       </span>
                     </td>
-                    <td className="py-2.5 text-right font-mono text-xs font-semibold text-amber-600 dark:text-amber-400">
+                    <td className="py-2.5 text-right font-mono text-xs font-semibold text-amber-700 dark:text-amber-400">
                       {item.days_since_last_sale} días
                     </td>
                     <td className="py-2.5 text-right">

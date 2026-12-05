@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import { formatEs, formatEuros, formatPct, modelLabel, TOOLTIP_STYLE } from "../lib/format";
+import { useIsDark } from "../lib/useIsDark";
 import type { BacktestSummary } from "../types/api";
 
 interface BacktestingViewProps {
@@ -32,6 +33,10 @@ const BAR_LABELS: Record<string, string> = {
 
 export function BacktestingView({ summary }: BacktestingViewProps) {
   const [selectedWindow, setSelectedWindow] = useState<WindowKey>("mean");
+  const isDark = useIsDark();
+  // Ticks de Recharts: #64748b en claro (AA), los colores actuales en oscuro.
+  const tickFill = isDark ? "#94a3b8" : "#64748b";
+  const labelFill = isDark ? "#cbd5e1" : "#64748b";
 
   const sortedModels = useMemo(
     () => [...summary.models].sort((a, b) => a.wape[selectedWindow] - b.wape[selectedWindow]),
@@ -92,6 +97,7 @@ export function BacktestingView({ summary }: BacktestingViewProps) {
               key={w}
               type="button"
               onClick={() => setSelectedWindow(w)}
+              aria-pressed={selectedWindow === w}
               className={`rounded-lg px-3 py-1.5 font-medium transition ${
                 selectedWindow === w
                   ? "bg-indigo-600 text-white shadow-sm"
@@ -152,9 +158,9 @@ export function BacktestingView({ summary }: BacktestingViewProps) {
                     Menor coste (−{formatPct(summary.order_policy.saving_vs_direct_pct, 1)})
                   </span>
                 </td>
-                <td className="py-3 text-right font-mono text-slate-400">—</td>
-                <td className="py-3 text-right font-mono text-slate-400">—</td>
-                <td className="py-3 text-right font-mono text-slate-400">—</td>
+                <td className="py-3 text-right font-mono text-slate-600 dark:text-slate-400">—</td>
+                <td className="py-3 text-right font-mono text-slate-600 dark:text-slate-400">—</td>
+                <td className="py-3 text-right font-mono text-slate-600 dark:text-slate-400">—</td>
                 <td className="py-3 text-right font-mono text-emerald-700 dark:text-emerald-300">
                   {formatEuros(summary.order_policy.cost_eur[selectedWindow])}
                 </td>
@@ -174,7 +180,10 @@ export function BacktestingView({ summary }: BacktestingViewProps) {
             Cada barra se apila con su rotura y sobrestock reales del backtesting, también el
             pedido τ_c (tonos verdes).
           </p>
-          <div className="mt-4 h-72">
+          <figure
+            className="mt-4 h-72"
+            aria-label="Gráfica de barras horizontales: coste medio por ventana de cada modelo y del pedido τ_c, separado en rotura y sobrestock."
+          >
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={costBreakdownData}
@@ -184,14 +193,14 @@ export function BacktestingView({ summary }: BacktestingViewProps) {
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
                 <XAxis
                   type="number"
-                  tick={{ fontSize: 11, fill: "#94a3b8" }}
+                  tick={{ fontSize: 11, fill: tickFill }}
                   tickFormatter={(v) => `${Math.round(v / 1000)}k €`}
                 />
                 <YAxis
                   type="category"
                   dataKey="name"
                   width={135}
-                  tick={{ fontSize: 11, fill: "#cbd5e1" }}
+                  tick={{ fontSize: 11, fill: labelFill }}
                 />
                 <Tooltip
                   contentStyle={TOOLTIP_STYLE}
@@ -207,7 +216,7 @@ export function BacktestingView({ summary }: BacktestingViewProps) {
                 <Bar dataKey="orderOverstock" stackId="a" fill="#6ee7b7" radius={[0, 6, 6, 0]} />
               </BarChart>
             </ResponsiveContainer>
-          </div>
+          </figure>
         </div>
 
         <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/70">
@@ -220,14 +229,15 @@ export function BacktestingView({ summary }: BacktestingViewProps) {
           <div className="mt-4 h-72">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
+                accessibilityLayer
                 data={windowEvolutionData}
                 margin={{ top: 10, right: 16, left: -10, bottom: 5 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
-                <XAxis dataKey="window" tick={{ fontSize: 12, fill: "#94a3b8" }} />
+                <XAxis dataKey="window" tick={{ fontSize: 12, fill: tickFill }} />
                 <YAxis
                   domain={["auto", "auto"]}
-                  tick={{ fontSize: 11, fill: "#94a3b8" }}
+                  tick={{ fontSize: 11, fill: tickFill }}
                 />
                 <Tooltip
                   contentStyle={TOOLTIP_STYLE}
