@@ -317,8 +317,8 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
   0,33 s, `/forecast` 0,47 s. Justo después de un `az containerapp update` puede haber ~1 min en el
   que las peticiones se cuelgan mientras se retira la revisión anterior (visto al redesplegar).
   Con la 6.2b, comprobado en el navegador con las dos a cero: sale el aviso y la demo carga sin error.
-  **Despliegue 2026-11-29 (cerrado):** imágenes `:389a7c2` y `:latest` en GHCR (el push de la API
-  funcionó con buena conexión, sin tocar `max-concurrent-uploads`). API en `:389a7c2` (revisión
+  **Despliegue 2026-11-29 (cerrado):** imágenes `:e6837f3` y `:latest` en GHCR (el push de la API
+  funcionó con buena conexión, sin tocar `max-concurrent-uploads`). API en `:e6837f3` (revisión
   `--0000003`), humo + `/overview` (62 alertas) y `/summary` (72 filas del barrido) en verde.
   **Dashboard en Vercel: https://demand-cast1.vercel.app** (proyecto `demand-cast1`, Root Directory
   `frontend`, `VITE_API_URL` = URL de la API en Production y Preview). CORS:
@@ -332,7 +332,7 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
 
 ## 7. Próximos pasos
 
-**DemandCast TERMINADO (2026-11-30).** Fase 6 cerrada con la pasada final (6.5a-c) y la pasada con skills (6.6a-b, ver §2). **Pendiente del usuario:** redesplegar la API en Azure para que Swagger muestre la 6.6a. **Próximos bloques:** con el workflow SDD + TDD v2.1 (`~/Documents/Obsidian/Workflow/`), adaptando antes `AGENTS.md` con el visto bueno del usuario. Post
+**DemandCast TERMINADO (2026-11-30).** Fase 6 cerrada con la pasada final (6.5a-c) y la pasada con skills (6.6a-b, ver §2). API redesplegada el 2026-12-05 con la imagen `e6837f3` (revisión `demandcast-api--0000004`; humo «Todo correcto.»). **Próximos bloques:** con el workflow SDD + TDD v2.1 (`~/Documents/Obsidian/Workflow/`), adaptando antes `AGENTS.md` con el visto bueno del usuario. Post
 publicado (<https://lnkd.in/p/eRfTbwZa>, en el README). Vídeos en el repo privado `JLCorchero/video-DemandCast`.
 Herramientas del vídeo: plugin HyperFrames (si falla por recursos,
 `git -C ~/.claude/plugins/marketplaces/hyperframes lfs pull`); FFmpeg de 2018 en `~/.local/bin`.
