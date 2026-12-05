@@ -103,6 +103,14 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
+      {/* Enlace de salto: oculto hasta que recibe el foco por teclado */}
+      <a
+        href="#contenido"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-indigo-700 focus:shadow-lg dark:focus:bg-slate-900 dark:focus:text-indigo-300"
+      >
+        Saltar al contenido
+      </a>
+
       {/* Barra superior */}
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/80 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/80">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
@@ -133,13 +141,14 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
+                  aria-current={active ? "page" : undefined}
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-medium transition ${
                     active
                       ? "bg-white text-indigo-600 shadow-sm dark:bg-slate-800 dark:text-indigo-400"
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" />
+                  <Icon aria-hidden="true" className="h-3.5 w-3.5" />
                   {item.label}
                 </button>
               );
@@ -174,16 +183,16 @@ export default function App() {
               className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:border-indigo-500/40 hover:text-indigo-600 dark:border-slate-800 dark:text-slate-300 dark:hover:text-indigo-400"
             >
               API Docs
-              <ExternalLink className="h-3 w-3" />
+              <ExternalLink aria-hidden="true" className="h-3 w-3" />
             </a>
 
             <button
               type="button"
               onClick={() => setDarkMode((d) => !d)}
-              aria-label="Cambiar tema"
+              aria-label={darkMode ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}
               className="rounded-xl border border-slate-200 p-1.5 text-slate-600 transition hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800"
             >
-              {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              {darkMode ? <Sun aria-hidden="true" className="h-4 w-4" /> : <Moon aria-hidden="true" className="h-4 w-4" />}
             </button>
           </div>
         </div>
@@ -198,13 +207,14 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
+                aria-current={active ? "page" : undefined}
                 className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium ${
                   active
                     ? "bg-indigo-600 text-white"
                     : "bg-slate-100 text-slate-600 dark:bg-slate-900 dark:text-slate-400"
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
+                <Icon aria-hidden="true" className="h-3.5 w-3.5" />
                 {item.label}
               </button>
             );
@@ -213,7 +223,11 @@ export default function App() {
       </header>
 
       {/* Contenido principal */}
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+      <main
+        id="contenido"
+        tabIndex={-1}
+        className="mx-auto max-w-7xl px-4 py-6 focus:outline-none sm:px-6"
+      >
         <ApiStatusBanner
           status={apiStatus}
           elapsedSeconds={elapsedSeconds}

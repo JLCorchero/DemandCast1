@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://demand-cast1.vercel.app/sitemap.xml

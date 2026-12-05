@@ -26,6 +26,7 @@ import {
 import { KpiCard } from "../components/KpiCard";
 import { api } from "../lib/api";
 import { featureLabel, formatEs, formatPct, shortDate, TOOLTIP_STYLE } from "../lib/format";
+import { useIsDark } from "../lib/useIsDark";
 import type {
   ExplainResponse,
   ForecastSeriesItem,
@@ -57,6 +58,10 @@ export function ProductExplorerView({
   const [search, setSearch] = useState("");
   const [showHistory, setShowHistory] = useState(true);
   const [showOrder, setShowOrder] = useState(true);
+  const isDark = useIsDark();
+  // Ticks de Recharts: #64748b en claro (AA), los colores actuales en oscuro.
+  const tickFill = isDark ? "#94a3b8" : "#64748b";
+  const labelFill = isDark ? "#cbd5e1" : "#64748b";
 
   const [forecastSeries, setForecastSeries] = useState<ForecastSeriesItem | null>(null);
   const [intervalLevel, setIntervalLevel] = useState<number>(0.8);
@@ -197,6 +202,7 @@ export function ProductExplorerView({
               key={sku.id}
               type="button"
               onClick={() => onSelectItemId(sku.id)}
+              aria-pressed={selectedItemId === sku.id}
               className={`rounded-xl border px-2.5 py-1 text-xs font-medium transition ${
                 selectedItemId === sku.id
                   ? "border-indigo-500 bg-indigo-500/15 text-indigo-600 dark:text-indigo-300"
@@ -212,10 +218,14 @@ export function ProductExplorerView({
       {/* Barra de filtros */}
       <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm md:grid-cols-12 dark:border-slate-800 dark:bg-slate-900/70">
         <div className="md:col-span-3">
-          <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+          <label
+            htmlFor="explorer-categoria"
+            className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400"
+          >
             Categoría
           </label>
           <select
+            id="explorer-categoria"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
@@ -228,12 +238,16 @@ export function ProductExplorerView({
         </div>
 
         <div className="md:col-span-3">
-          <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+          <label
+            htmlFor="explorer-busqueda"
+            className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400"
+          >
             Buscar por item_id
           </label>
           <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
+              id="explorer-busqueda"
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -244,10 +258,14 @@ export function ProductExplorerView({
         </div>
 
         <div className="md:col-span-4">
-          <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+          <label
+            htmlFor="explorer-producto"
+            className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400"
+          >
             Producto ({filteredSeries.length} coincidencias)
           </label>
           <select
+            id="explorer-producto"
             value={selectedItemId}
             onChange={(e) => onSelectItemId(e.target.value)}
             disabled={filteredSeries.length === 0}
@@ -265,13 +283,14 @@ export function ProductExplorerView({
           <button
             type="button"
             onClick={() => setOnlyWarnings((v) => !v)}
+            aria-pressed={onlyWarnings}
             className={`flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
               onlyWarnings
-                ? "border-amber-500 bg-amber-500/15 text-amber-600 dark:text-amber-300"
+                ? "border-amber-500 bg-amber-500/15 text-amber-800 dark:text-amber-300"
                 : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
             }`}
           >
-            <AlertTriangle className="h-3.5 w-3.5" />
+            <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5" />
             Solo alertas
           </button>
         </div>
@@ -292,7 +311,7 @@ export function ProductExplorerView({
 
       {apiReady && loading && (
         <div className="flex items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white p-12 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/70">
-          <Loader2 className="h-5 w-5 animate-spin text-indigo-500" />
+          <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin text-indigo-500" />
           Calculando previsión, cuantiles CQR y TreeSHAP para{" "}
           <span className="font-mono font-semibold">{selectedItemId}</span>…
         </div>
@@ -302,7 +321,7 @@ export function ProductExplorerView({
         <>
           {forecastSeries.warning && (
             <div className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-200">
-              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" />
+              <AlertTriangle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" />
               <div>
                 <p className="font-semibold">Alerta de serie sin ventas recientes</p>
                 <p className="mt-0.5 text-xs opacity-90">{forecastSeries.warning}</p>
@@ -316,7 +335,7 @@ export function ProductExplorerView({
               title="Σ Previsión media (28d)"
               value={`${formatEs(totalMean, 1)} uds`}
               subtitle={`Media diaria: ${formatEs(totalMean / 28, 2)} uds/día`}
-              icon={<TrendingUp className="h-4 w-4" />}
+              icon={<TrendingUp aria-hidden="true" className="h-4 w-4" />}
             />
             <KpiCard
               title="Σ Pedido recomendado (28d)"
@@ -324,7 +343,7 @@ export function ProductExplorerView({
               badge={safetyBufferPct >= 0 ? `+${formatPct(safetyBufferPct, 0)}` : undefined}
               badgeTone="emerald"
               subtitle="Política de coste mínimo τ_c + CQR"
-              icon={<Package className="h-4 w-4" />}
+              icon={<Package aria-hidden="true" className="h-4 w-4" />}
             />
             <KpiCard
               title="Cuantil de pedido τ_c"
@@ -332,7 +351,7 @@ export function ProductExplorerView({
               badge={forecastSeries.cat_id}
               badgeTone="indigo"
               subtitle={`Intervalo conformal: ${formatPct(intervalLevel * 100, 0)}`}
-              icon={<Target className="h-4 w-4" />}
+              icon={<Target aria-hidden="true" className="h-4 w-4" />}
             />
             <KpiCard
               title="Días desde última venta"
@@ -340,7 +359,7 @@ export function ProductExplorerView({
               badge={forecastSeries.warning ? "Alerta ≥28d" : "Activa"}
               badgeTone={forecastSeries.warning ? "amber" : "emerald"}
               subtitle="Medido en el origen de previsión"
-              icon={<Calendar className="h-4 w-4" />}
+              icon={<Calendar aria-hidden="true" className="h-4 w-4" />}
             />
           </div>
 
@@ -363,9 +382,10 @@ export function ProductExplorerView({
                 <button
                   type="button"
                   onClick={() => setShowHistory((v) => !v)}
+                  aria-pressed={showHistory}
                   className={`rounded-lg border px-2.5 py-1 font-medium transition ${
                     showHistory
-                      ? "border-sky-500/40 bg-sky-500/15 text-sky-600 dark:text-sky-300"
+                      ? "border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300"
                       : "border-slate-200 text-slate-500 dark:border-slate-700"
                   }`}
                 >
@@ -374,9 +394,10 @@ export function ProductExplorerView({
                 <button
                   type="button"
                   onClick={() => setShowOrder((v) => !v)}
+                  aria-pressed={showOrder}
                   className={`rounded-lg border px-2.5 py-1 font-medium transition ${
                     showOrder
-                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
+                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                       : "border-slate-200 text-slate-500 dark:border-slate-700"
                   }`}
                 >
@@ -385,19 +406,23 @@ export function ProductExplorerView({
               </div>
             </div>
 
-            <div className="mt-4 h-80">
+            <figure
+              className="mt-4 h-80"
+              aria-label="Gráfica de líneas y áreas: historia reciente de ventas, previsión media a 28 días, banda conformal del 80 % y pedido diario recomendado."
+            >
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart
+                  accessibilityLayer
                   data={chartData}
                   margin={{ top: 10, right: 16, left: -10, bottom: 0 }}
                 >
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
                   <XAxis
                     dataKey="label"
-                    tick={{ fontSize: 11, fill: "#94a3b8" }}
+                    tick={{ fontSize: 11, fill: tickFill }}
                     minTickGap={22}
                   />
-                  <YAxis tick={{ fontSize: 11, fill: "#94a3b8" }} />
+                  <YAxis tick={{ fontSize: 11, fill: tickFill }} />
                   <Tooltip
                     contentStyle={TOOLTIP_STYLE}
                     formatter={(value: unknown, name: string) => {
@@ -423,7 +448,7 @@ export function ProductExplorerView({
                       label={{
                         value: "Origen",
                         position: "top",
-                        fill: "#94a3b8",
+                        fill: tickFill,
                         fontSize: 11,
                       }}
                     />
@@ -463,7 +488,7 @@ export function ProductExplorerView({
                   />
                 </ComposedChart>
               </ResponsiveContainer>
-            </div>
+            </figure>
           </div>
 
           {/* Explicabilidad SHAP */}
@@ -472,7 +497,7 @@ export function ProductExplorerView({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                    <Sparkles className="h-4 w-4 text-indigo-500" />
+                    <Sparkles aria-hidden="true" className="h-4 w-4 text-indigo-500" />
                     Explicabilidad TreeSHAP (escala log · factor ×exp(φ))
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
@@ -491,10 +516,11 @@ export function ProductExplorerView({
                     <button
                       type="button"
                       onClick={() => setShapMode("summary")}
+                      aria-pressed={shapMode === "summary"}
                       className={`rounded-lg px-3 py-1 font-medium transition ${
                         shapMode === "summary"
                           ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white"
-                          : "text-slate-500 dark:text-slate-400"
+                          : "text-slate-600 dark:text-slate-400"
                       }`}
                     >
                       Resumen 28d
@@ -502,10 +528,11 @@ export function ProductExplorerView({
                     <button
                       type="button"
                       onClick={() => setShapMode("daily")}
+                      aria-pressed={shapMode === "daily"}
                       className={`rounded-lg px-3 py-1 font-medium transition ${
                         shapMode === "daily"
                           ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white"
-                          : "text-slate-500 dark:text-slate-400"
+                          : "text-slate-600 dark:text-slate-400"
                       }`}
                     >
                       Día concreto (h)
@@ -514,6 +541,7 @@ export function ProductExplorerView({
 
                   {shapMode === "daily" && (
                     <select
+                      aria-label="Día de la previsión"
                       value={selectedDayIndex}
                       onChange={(e) => setSelectedDayIndex(Number(e.target.value))}
                       className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
@@ -528,7 +556,10 @@ export function ProductExplorerView({
                 </div>
               </div>
 
-              <div className="mt-4 h-80">
+              <figure
+                className="mt-4 h-80"
+                aria-label="Gráfica de barras horizontales con las variables que más pesan en la previsión: rojo sube la previsión y azul la baja."
+              >
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={shapChartData}
@@ -536,12 +567,12 @@ export function ProductExplorerView({
                     margin={{ top: 5, right: 24, left: 20, bottom: 5 }}
                   >
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
-                    <XAxis type="number" tick={{ fontSize: 11, fill: "#94a3b8" }} />
+                    <XAxis type="number" tick={{ fontSize: 11, fill: tickFill }} />
                     <YAxis
                       type="category"
                       dataKey="name"
                       width={220}
-                      tick={{ fontSize: 11, fill: "#cbd5e1" }}
+                      tick={{ fontSize: 11, fill: labelFill }}
                     />
                     <ReferenceLine x={0} stroke="#64748b" />
                     <Tooltip
@@ -562,7 +593,17 @@ export function ProductExplorerView({
                     </Bar>
                   </BarChart>
                 </ResponsiveContainer>
-              </div>
+              </figure>
+              <details className="mt-3 text-xs text-slate-600 dark:text-slate-300">
+                <summary className="cursor-pointer font-medium">Ver valores de la gráfica</summary>
+                <ul className="mt-2 space-y-1 font-mono">
+                  {shapChartData.map((row) => (
+                    <li key={row.feature}>
+                      {row.name}: φ = {formatEs(row.phi, 4)}
+                    </li>
+                  ))}
+                </ul>
+              </details>
             </div>
           )}
         </>

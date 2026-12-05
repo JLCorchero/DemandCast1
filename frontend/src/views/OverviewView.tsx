@@ -25,6 +25,7 @@ import {
   formatPct,
   TOOLTIP_STYLE,
 } from "../lib/format";
+import { useIsDark } from "../lib/useIsDark";
 import type { BacktestSummary, OverviewResponse } from "../types/api";
 
 interface OverviewViewProps {
@@ -72,6 +73,9 @@ export function OverviewView({
   onSelectProduct,
 }: OverviewViewProps) {
   const [catFilter, setCatFilter] = useState<string>("ALL");
+  const isDark = useIsDark();
+  // Ticks de Recharts: #64748b en claro (AA), #94a3b8 en oscuro (sin cambios).
+  const tickFill = isDark ? "#94a3b8" : "#64748b";
   const [search, setSearch] = useState("");
 
   const directModel = summary.models.find((m) => m.model === "lightgbm_direct");
@@ -128,7 +132,7 @@ export function OverviewView({
           badge="3 categorías"
           badgeTone="indigo"
           subtitle="FOODS · HOUSEHOLD · HOBBIES (M5)"
-          icon={<Layers className="h-4 w-4" />}
+          icon={<Layers aria-hidden="true" className="h-4 w-4" />}
         />
         <KpiCard
           title="Ahorro política τ_c + CQR"
@@ -136,7 +140,7 @@ export function OverviewView({
           badge={`−${formatPct(summary.order_policy.saving_vs_direct_pct)}`}
           badgeTone="emerald"
           subtitle="Por ventana de 28d frente a pedir la media"
-          icon={<PiggyBank className="h-4 w-4" />}
+          icon={<PiggyBank aria-hidden="true" className="h-4 w-4" />}
         />
         <KpiCard
           title="WAPE LightGBM directo"
@@ -144,7 +148,7 @@ export function OverviewView({
           badge={wapeGainPct === null ? "vs MA28" : `−${formatPct(wapeGainPct, 1)} vs MA28`}
           badgeTone="emerald"
           subtitle="Mejora estadísticamente real (bootstrap IC 95 %)"
-          icon={<TrendingDown className="h-4 w-4" />}
+          icon={<TrendingDown aria-hidden="true" className="h-4 w-4" />}
         />
         <KpiCard
           title="Alertas sin ventas (≥28d)"
@@ -155,7 +159,7 @@ export function OverviewView({
           badge="Revisar stock"
           badgeTone="amber"
           subtitle="Posible rotura prolongada o descatalogación"
-          icon={<AlertTriangle className="h-4 w-4" />}
+          icon={<AlertTriangle aria-hidden="true" className="h-4 w-4" />}
         />
       </div>
 
@@ -168,12 +172,19 @@ export function OverviewView({
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
             Número de SKUs activos en tienda CA_1
           </p>
-          <div className="mt-4 h-56">
+          <figure
+            className="mt-4 h-56"
+            aria-label="Gráfica de barras verticales: número de SKUs activos por categoría."
+          >
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={categories} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
+              <BarChart
+                accessibilityLayer
+                data={categories}
+                margin={{ top: 10, right: 10, left: -15, bottom: 0 }}
+              >
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
-                <XAxis dataKey="cat_id" tick={{ fontSize: 12, fill: "#94a3b8" }} />
-                <YAxis tick={{ fontSize: 12, fill: "#94a3b8" }} />
+                <XAxis dataKey="cat_id" tick={{ fontSize: 12, fill: tickFill }} />
+                <YAxis tick={{ fontSize: 12, fill: tickFill }} />
                 <Tooltip
                   cursor={{ fill: "rgba(99,102,241,0.08)" }}
                   contentStyle={TOOLTIP_STYLE}
@@ -189,7 +200,7 @@ export function OverviewView({
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
-          </div>
+          </figure>
         </div>
 
         <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm lg:col-span-3 dark:border-slate-800 dark:bg-slate-900/70">
@@ -237,7 +248,7 @@ export function OverviewView({
                       {formatEs(cat.tau, 3)}
                     </td>
                     <td className="py-3 text-right">
-                      <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 font-mono text-xs font-medium text-amber-600 dark:text-amber-400">
+                      <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 font-mono text-xs font-medium text-amber-800 dark:text-amber-400">
                         {cat.n_warnings}
                       </span>
                     </td>
@@ -277,17 +288,19 @@ export function OverviewView({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Buscar SKU..."
+                aria-label="Buscar SKU"
                 className="w-44 rounded-xl border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-8 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
               />
             </div>
             <select
               value={catFilter}
+              aria-label="Filtrar por categoría"
               onChange={(e) => setCatFilter(e.target.value)}
               className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
             >
@@ -329,7 +342,7 @@ export function OverviewView({
                         {item.cat_id}
                       </span>
                     </td>
-                    <td className="py-2.5 text-right font-mono text-xs font-semibold text-amber-600 dark:text-amber-400">
+                    <td className="py-2.5 text-right font-mono text-xs font-semibold text-amber-700 dark:text-amber-400">
                       {item.days_since_last_sale} días
                     </td>
                     <td className="py-2.5 text-right">
@@ -339,7 +352,7 @@ export function OverviewView({
                         className="inline-flex items-center gap-1 rounded-lg bg-indigo-500/10 px-2.5 py-1 text-xs font-medium text-indigo-600 transition hover:bg-indigo-500/20 dark:text-indigo-400"
                       >
                         Inspeccionar
-                        <ArrowRight className="h-3 w-3" />
+                        <ArrowRight aria-hidden="true" className="h-3 w-3" />
                       </button>
                     </td>
                   </tr>
