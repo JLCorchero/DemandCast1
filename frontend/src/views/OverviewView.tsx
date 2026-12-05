@@ -132,7 +132,7 @@ export function OverviewView({
           badge="3 categorías"
           badgeTone="indigo"
           subtitle="FOODS · HOUSEHOLD · HOBBIES (M5)"
-          icon={<Layers className="h-4 w-4" />}
+          icon={<Layers aria-hidden="true" className="h-4 w-4" />}
         />
         <KpiCard
           title="Ahorro política τ_c + CQR"
@@ -140,7 +140,7 @@ export function OverviewView({
           badge={`−${formatPct(summary.order_policy.saving_vs_direct_pct)}`}
           badgeTone="emerald"
           subtitle="Por ventana de 28d frente a pedir la media"
-          icon={<PiggyBank className="h-4 w-4" />}
+          icon={<PiggyBank aria-hidden="true" className="h-4 w-4" />}
         />
         <KpiCard
           title="WAPE LightGBM directo"
@@ -148,7 +148,7 @@ export function OverviewView({
           badge={wapeGainPct === null ? "vs MA28" : `−${formatPct(wapeGainPct, 1)} vs MA28`}
           badgeTone="emerald"
           subtitle="Mejora estadísticamente real (bootstrap IC 95 %)"
-          icon={<TrendingDown className="h-4 w-4" />}
+          icon={<TrendingDown aria-hidden="true" className="h-4 w-4" />}
         />
         <KpiCard
           title="Alertas sin ventas (≥28d)"
@@ -159,7 +159,7 @@ export function OverviewView({
           badge="Revisar stock"
           badgeTone="amber"
           subtitle="Posible rotura prolongada o descatalogación"
-          icon={<AlertTriangle className="h-4 w-4" />}
+          icon={<AlertTriangle aria-hidden="true" className="h-4 w-4" />}
         />
       </div>
 
@@ -172,7 +172,10 @@ export function OverviewView({
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
             Número de SKUs activos en tienda CA_1
           </p>
-          <div className="mt-4 h-56">
+          <figure
+            className="mt-4 h-56"
+            aria-label="Gráfica de barras verticales: número de SKUs activos por categoría."
+          >
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 accessibilityLayer
@@ -197,7 +200,7 @@ export function OverviewView({
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
-          </div>
+          </figure>
         </div>
 
         <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm lg:col-span-3 dark:border-slate-800 dark:bg-slate-900/70">
@@ -285,7 +288,7 @@ export function OverviewView({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 value={search}
@@ -349,7 +352,7 @@ export function OverviewView({
                         className="inline-flex items-center gap-1 rounded-lg bg-indigo-500/10 px-2.5 py-1 text-xs font-medium text-indigo-600 transition hover:bg-indigo-500/20 dark:text-indigo-400"
                       >
                         Inspeccionar
-                        <ArrowRight className="h-3 w-3" />
+                        <ArrowRight aria-hidden="true" className="h-3 w-3" />
                       </button>
                     </td>
                   </tr>

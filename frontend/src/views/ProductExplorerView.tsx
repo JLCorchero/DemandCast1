@@ -245,7 +245,7 @@ export function ProductExplorerView({
             Buscar por item_id
           </label>
           <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               id="explorer-busqueda"
               type="text"
@@ -290,7 +290,7 @@ export function ProductExplorerView({
                 : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
             }`}
           >
-            <AlertTriangle className="h-3.5 w-3.5" />
+            <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5" />
             Solo alertas
           </button>
         </div>
@@ -311,7 +311,7 @@ export function ProductExplorerView({
 
       {apiReady && loading && (
         <div className="flex items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white p-12 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/70">
-          <Loader2 className="h-5 w-5 animate-spin text-indigo-500" />
+          <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin text-indigo-500" />
           Calculando previsión, cuantiles CQR y TreeSHAP para{" "}
           <span className="font-mono font-semibold">{selectedItemId}</span>…
         </div>
@@ -321,7 +321,7 @@ export function ProductExplorerView({
         <>
           {forecastSeries.warning && (
             <div className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-200">
-              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" />
+              <AlertTriangle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" />
               <div>
                 <p className="font-semibold">Alerta de serie sin ventas recientes</p>
                 <p className="mt-0.5 text-xs opacity-90">{forecastSeries.warning}</p>
@@ -335,7 +335,7 @@ export function ProductExplorerView({
               title="Σ Previsión media (28d)"
               value={`${formatEs(totalMean, 1)} uds`}
               subtitle={`Media diaria: ${formatEs(totalMean / 28, 2)} uds/día`}
-              icon={<TrendingUp className="h-4 w-4" />}
+              icon={<TrendingUp aria-hidden="true" className="h-4 w-4" />}
             />
             <KpiCard
               title="Σ Pedido recomendado (28d)"
@@ -343,7 +343,7 @@ export function ProductExplorerView({
               badge={safetyBufferPct >= 0 ? `+${formatPct(safetyBufferPct, 0)}` : undefined}
               badgeTone="emerald"
               subtitle="Política de coste mínimo τ_c + CQR"
-              icon={<Package className="h-4 w-4" />}
+              icon={<Package aria-hidden="true" className="h-4 w-4" />}
             />
             <KpiCard
               title="Cuantil de pedido τ_c"
@@ -351,7 +351,7 @@ export function ProductExplorerView({
               badge={forecastSeries.cat_id}
               badgeTone="indigo"
               subtitle={`Intervalo conformal: ${formatPct(intervalLevel * 100, 0)}`}
-              icon={<Target className="h-4 w-4" />}
+              icon={<Target aria-hidden="true" className="h-4 w-4" />}
             />
             <KpiCard
               title="Días desde última venta"
@@ -359,7 +359,7 @@ export function ProductExplorerView({
               badge={forecastSeries.warning ? "Alerta ≥28d" : "Activa"}
               badgeTone={forecastSeries.warning ? "amber" : "emerald"}
               subtitle="Medido en el origen de previsión"
-              icon={<Calendar className="h-4 w-4" />}
+              icon={<Calendar aria-hidden="true" className="h-4 w-4" />}
             />
           </div>
 
@@ -406,7 +406,10 @@ export function ProductExplorerView({
               </div>
             </div>
 
-            <div className="mt-4 h-80">
+            <figure
+              className="mt-4 h-80"
+              aria-label="Gráfica de líneas y áreas: historia reciente de ventas, previsión media a 28 días, banda conformal del 80 % y pedido diario recomendado."
+            >
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart
                   accessibilityLayer
@@ -485,7 +488,7 @@ export function ProductExplorerView({
                   />
                 </ComposedChart>
               </ResponsiveContainer>
-            </div>
+            </figure>
           </div>
 
           {/* Explicabilidad SHAP */}
@@ -494,7 +497,7 @@ export function ProductExplorerView({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                    <Sparkles className="h-4 w-4 text-indigo-500" />
+                    <Sparkles aria-hidden="true" className="h-4 w-4 text-indigo-500" />
                     Explicabilidad TreeSHAP (escala log · factor ×exp(φ))
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">

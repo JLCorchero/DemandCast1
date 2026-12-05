@@ -101,7 +101,7 @@ export function WhatIfSimulatorView({ summary }: WhatIfSimulatorViewProps) {
           onClick={resetDefaults}
           className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
         >
-          <RotateCcw className="h-3.5 w-3.5" />
+          <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
           Restaurar supuestos ({category})
         </button>
       </div>
@@ -121,7 +121,7 @@ export function WhatIfSimulatorView({ summary }: WhatIfSimulatorViewProps) {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm lg:col-span-5 dark:border-slate-800 dark:bg-slate-900/70">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-            <Sliders className="h-4 w-4 text-indigo-500" />
+            <Sliders aria-hidden="true" className="h-4 w-4 text-indigo-500" />
             Parámetros de negocio
           </div>
 
@@ -219,7 +219,7 @@ export function WhatIfSimulatorView({ summary }: WhatIfSimulatorViewProps) {
               value={formatEs(tau, 3)}
               badge={`Base: ${formatEs(baseTau, 3)}`}
               badgeTone="indigo"
-              icon={<Calculator className="h-4 w-4" />}
+              icon={<Calculator aria-hidden="true" className="h-4 w-4" />}
             />
             <KpiCard
               title="Ratio rotura / sobrestock"
@@ -278,7 +278,8 @@ export function WhatIfSimulatorView({ summary }: WhatIfSimulatorViewProps) {
               })}
             </div>
             <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
-              <span className="text-rose-500">■</span> Rotura · <span className="text-sky-400">■</span>{" "}
+              <span className="text-rose-600 dark:text-rose-500">■</span> Rotura ·{" "}
+              <span className="text-sky-600 dark:text-sky-400">■</span>{" "}
               Sobrestock
             </p>
             {best && meanCost && (
@@ -306,7 +307,10 @@ export function WhatIfSimulatorView({ summary }: WhatIfSimulatorViewProps) {
               Punto violeta: configuración actual ({formatEs(ratio, 1)}×). Línea discontinua:
               supuesto base de {category} ({formatEs(baseRatio, 1)}×).
             </p>
-            <div className="mt-4 h-64">
+            <figure
+              className="mt-4 h-64"
+              aria-label="Gráfica de líneas: cuantil óptimo τ frente al ratio entre coste de rotura y de sobrestock, con el punto de la configuración actual y la línea del supuesto base."
+            >
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart
                   accessibilityLayer
@@ -352,7 +356,7 @@ export function WhatIfSimulatorView({ summary }: WhatIfSimulatorViewProps) {
                   />
                 </LineChart>
               </ResponsiveContainer>
-            </div>
+            </figure>
           </div>
         </div>
       </div>

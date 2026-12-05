@@ -33,7 +33,7 @@ export function KpiCard({
           {title}
         </span>
         {icon && (
-          <div className="rounded-xl bg-slate-100 p-2 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+          <div aria-hidden="true" className="rounded-xl bg-slate-100 p-2 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
             {icon}
           </div>
         )}

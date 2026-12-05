@@ -226,7 +226,10 @@ export function BacktestingView({ summary }: BacktestingViewProps) {
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
             LightGBM directo lidera de forma consistente en las 4 ventanas móviles.
           </p>
-          <div className="mt-4 h-72">
+          <figure
+            className="mt-4 h-72"
+            aria-label="Gráfica de líneas: WAPE de cada modelo en las cuatro ventanas móviles W1 a W4, con el LightGBM directo destacado."
+          >
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
                 accessibilityLayer
@@ -259,7 +262,7 @@ export function BacktestingView({ summary }: BacktestingViewProps) {
                 ))}
               </LineChart>
             </ResponsiveContainer>
-          </div>
+          </figure>
         </div>
       </div>
 
@@ -330,9 +333,9 @@ export function BacktestingView({ summary }: BacktestingViewProps) {
                     }`}
                   >
                     {isReal ? (
-                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />
                     ) : (
-                      <HelpCircle className="h-3.5 w-3.5" />
+                      <HelpCircle aria-hidden="true" className="h-3.5 w-3.5" />
                     )}
                     {row.verdict}
                   </span>

@@ -148,7 +148,7 @@ export default function App() {
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" />
+                  <Icon aria-hidden="true" className="h-3.5 w-3.5" />
                   {item.label}
                 </button>
               );
@@ -183,7 +183,7 @@ export default function App() {
               className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:border-indigo-500/40 hover:text-indigo-600 dark:border-slate-800 dark:text-slate-300 dark:hover:text-indigo-400"
             >
               API Docs
-              <ExternalLink className="h-3 w-3" />
+              <ExternalLink aria-hidden="true" className="h-3 w-3" />
             </a>
 
             <button
@@ -192,7 +192,7 @@ export default function App() {
               aria-label={darkMode ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}
               className="rounded-xl border border-slate-200 p-1.5 text-slate-600 transition hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800"
             >
-              {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              {darkMode ? <Sun aria-hidden="true" className="h-4 w-4" /> : <Moon aria-hidden="true" className="h-4 w-4" />}
             </button>
           </div>
         </div>
@@ -214,7 +214,7 @@ export default function App() {
                     : "bg-slate-100 text-slate-600 dark:bg-slate-900 dark:text-slate-400"
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
+                <Icon aria-hidden="true" className="h-3.5 w-3.5" />
                 {item.label}
               </button>
             );
