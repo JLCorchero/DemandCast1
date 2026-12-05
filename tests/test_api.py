@@ -140,6 +140,31 @@ def test_limits_zero_and_more_than_100(client) -> None:
     assert len(response.json()["series"]) == 1
 
 
+def test_openapi_declares_404_error_schema_on_three_routes(client) -> None:
+    paths = client.get("/openapi.json").json()["paths"]
+    routes = [("/forecast", "post"), ("/explain/{series_id}", "get"), ("/summary", "get")]
+    for path, method in routes:
+        response_404 = paths[path][method]["responses"]["404"]
+        assert response_404["description"]
+        schema_ref = response_404["content"]["application/json"]["schema"]["$ref"]
+        assert schema_ref.endswith("/ErrorResponse")
+
+
+def test_openapi_forecast_ids_declares_limits_and_description(client) -> None:
+    schemas = client.get("/openapi.json").json()["components"]["schemas"]
+    ids_schema = schemas["ForecastRequest"]["properties"]["ids"]
+    assert ids_schema["minItems"] == 1
+    assert ids_schema["maxItems"] == 100
+    assert ids_schema["description"]
+    assert "minLength" not in ids_schema and "maxLength" not in ids_schema
+
+
+def test_openapi_explain_series_id_has_description(client) -> None:
+    parameters = client.get("/openapi.json").json()["paths"]["/explain/{series_id}"]["get"]
+    series_param = next(p for p in parameters["parameters"] if p["name"] == "series_id")
+    assert series_param["description"] == "Id completo o item_id"
+
+
 def test_include_history(client, artifacts_dir: Path) -> None:
     artifacts = load_artifacts(artifacts_dir)
     series_id = _series_ids(artifacts_dir)[0]
