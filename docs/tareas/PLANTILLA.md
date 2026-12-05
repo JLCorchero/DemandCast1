@@ -1,43 +1,59 @@
-# Tarea <bloque>: <título>
+# Ticket T<N> (<bloque>): <título>
 
-Estado: encargada | en curso | entregada | correcciones | aprobada
+Estado: plan | rojo | tests aprobados | verde | auditado | aprobado
+Implementador: <A · Claude Haiku 5.5 | B · GPT-6 Luna> · Rama/worktree: <...>
 
-## Encargo (Arquitecto)
+## Spec (Orquestador)
 
 **Objetivo:** <una o dos frases>
 
-**Contexto mínimo:** <qué leer además de MEMORY.md; contratos que se usan>
+**Contexto mínimo:** <qué leer además de MEMORY.md, SPEC.md y AGENTS.md; contratos que se usan>
+
+**Skills a usar:** <skills de `.agents/skills/` que el worker lee antes de la Entrega 1; «ninguna» si no aplica>
 
 **Alcance**
 - Incluido: <...>
-- Excluido / no tocar: <...>
+- Excluido / no tocar: <...> (y siempre las rutas protegidas de `AGENTS.md`)
 
-**Decisiones ya aprobadas que aplican:** <D1, D2...>
+**Decisiones e invariantes que aplican:** <de MEMORY.md §3 / SPEC.md / ADR>
 
-**Skills a usar:** <skills de `.agents/skills/` que el Ejecutor debe cargar y seguir (p. ej. `fastapi`, `python-testing-patterns`); «ninguna» si no aplica>
+**Criterios de aceptación** (cada uno con ≥1 test)
+- [ ] CA1: <comportamiento observable y verificable>
+- [ ] CA2: <...>
 
-**Criterios de aceptación**
-- [ ] <...>
+**Casos negativos y de borde obligatorios:** <...>
 
-**Tests obligatorios**
-- <...>
+**Smoke real:** <qué regenera y compara el Orquestador; ver `AGENTS.md`>
 
-**Commit previsto:** `<tipo>: <mensaje en español>`
+## Dudas (worker → Orquestador/Usuario)
 
-## Dudas (Ejecutor → Arquitecto/Usuario)
+<vacío si no hay; si hay alguna, `ask` y parar>
 
-<vacío si no hay; si hay alguna, parar aquí y hacer push>
+## Entrega 1 · Rojo (worker)
 
-## Informe (Ejecutor)
+- Tests por CA: <CA1 → test_..., CA2 → test_...>
+- Stubs creados: <...>
+- Salida de pytest (fallo por aserción, no por import): <copiar salida real>
 
-- Modelo usado: <...>
+## Revisión de tests (Orquestador)
+
+<"Aprobados" o cambios numerados> · Commit: `test(T<N>): tests en rojo (Entrega 1)` <hash>
+
+## Entrega 2 · Verde (worker)
+
 - Archivos creados/modificados: <...>
-- Resultado de ruff y pytest: <copiar salida real>
+- Comando de tests: <copiar salida real>
 - Skills usadas y qué cambió por ellas: <...>
-- Desviaciones del encargo y motivo: <...>
-- Commits: <hashes>
+- Cambios solo de formato del linter: <...>
+- Desviaciones del ticket y motivo: <...>
 
-## Borrador de ficha (Ejecutor)
+## Salida (Orquestador)
+
+- Smoke real: <resultado>
+- `git diff --stat` (sin rutas protegidas): <...>
+- Commit: `feat(T<N>): <mensaje>` <hash>
+
+## Borrador de ficha (worker)
 
 **Qué hace:** <2-3 frases llanas>
 
@@ -47,6 +63,13 @@ Estado: encargada | en curso | entregada | correcciones | aprobada
 
 **Preguntas de entrevista:** <2-3 con respuesta breve>
 
-## Revisión (Arquitecto)
+## Auditoría de cierre (Auditor, solo en el último ticket de la fase)
 
-<"Aprobado" o correcciones numeradas con archivo y línea>
+Veredicto: <APROBADO | APROBADO CON CONDICIONES | BLOQUEADO>
+- P0/P1/P2 × directo/escalar: <...>
+- Verificación TDD (commit test → feat, tests no relajados, ≥1 test por CA): <...>
+- Preguntas de desafío: <2-3>
+
+## Cierre (Orquestador)
+
+<filtro YAGNI de los P2, visto bueno del usuario, "Aprobado", ficha en el diario y MEMORY.md>

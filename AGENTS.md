@@ -44,56 +44,103 @@ data/ (script de descarga; raw/ originales intactos, interim/ derivados; sin dat
 ## Memoria del proyecto (regla obligatoria)
 - `MEMORY.md` (raíz) es el documento de traspaso: estado, decisiones aprobadas, contratos
   técnicos y próximos pasos. **Toda sesión, de cualquier modelo, empieza leyendo `MEMORY.md`.**
-- `docs/tareas/` contiene un archivo por tarea (encargo, informe, revisión). Es la capa de
-  comunicación entre Arquitecto y Ejecutor.
+  Es una foto del estado (se sobrescribe), no un registro.
+- `SPEC.md` (raíz, ≤120 líneas): índice vivo de invariantes, contrato público, SLO y configuración
+  servida, que apunta a contratos, ADR y tickets sin duplicarlos. Se crea al abrir el siguiente bloque.
+- `docs/tareas/` contiene un ticket por tarea (`<bloque>.md` desde `docs/tareas/PLANTILLA.md`: CA,
+  Entregas, auditoría y revisión). Es la capa de comunicación entre Orquestador e implementadores.
 - `docs/diario/DIARIO_TECNICO.md` es **personal** (preguntas de entrevista): repo Git propio y
   privado (`JLCorchero/DemandCast1-diario`), ignorado por el proyecto. Solo lo edita el
-  Arquitecto; el Ejecutor no lo lee ni lo toca. En un clon nuevo:
+  Orquestador; los workers no lo leen ni lo tocan. En un clon nuevo:
   `git clone https://github.com/JLCorchero/DemandCast1-diario.git docs/diario`.
 - Un bloque está cerrado cuando `MEMORY.md` lo refleja (fila en "Bloques cerrados", decisiones,
   estado, próximos pasos y fecha) y su ficha está en el diario.
 
-## Skills del proyecto
+## Protocolo SDD + TDD (v2.1)
+
+Plantilla de origen: `~/Documents/Obsidian/Workflow/Workflow SDD + TDD multi-agente (plantilla).md`
+(adoptada el 2026-12-05; sustituye al flujo Arquitecto/Ejecutor de la fase 1 a la 6.6).
+
+### Parámetros
+- Esfuerzo: todos en `medium`; `high` solo por orden explícita del usuario.
+- Idioma: español en docs, comentarios, docstrings, logs, commits e informes; inglés en identificadores.
+- Comando de tests: `uv run ruff check . && uv run ruff format --check . && uv run pytest`; si el
+  ticket toca `frontend/`, además `cd frontend && npm run build`.
+- Smoke real (lo ejecuta el Orquestador, en el worktree, sin escribir en `data/` ni `artifacts/`):
+  regenerar `uv run python -m demandcast.evaluation.exportar_resumen` y los `informe_*` afectados, y
+  `git diff --exit-code docs/resultados/` (salvo la línea de fecha de generación); si el ticket toca la
+  API o `docker/`, además `docker compose up -d --wait` + `uv run python docker/humo.py`.
+- Invariantes: CA_1 + FOODS, HOUSEHOLD, HOBBIES y d_1..d_1941; backtesting temporal con origen móvil
+  (nunca split aleatorio) y **sin fugas temporales** (nada usa información posterior al origen);
+  ninguna cifra inventada en informes, README ni dashboard (todas salen de `docs/resultados/` o de la
+  API); sin datos ni secretos en Git (`data/`, `artifacts/`, `mlruns/`, `.env`); Python 3.12 con `uv`;
+  coste de la nube a decidir con el usuario.
+
+### Rutas protegidas (solo Orquestador + usuario)
+- `SPEC.md`, `AGENTS.md`, `MEMORY.md`, `docs/tareas/PLANTILLA.md`
+- contratos públicos: contrato de la API en `MEMORY.md` §6, `src/demandcast/api/esquemas.py`,
+  `docs/resultados/resumen_backtesting.json` (formato)
+- ADR: `docs/adr/`
+- dependencias: `pyproject.toml`/`uv.lock` y `frontend/package.json`/`frontend/package-lock.json`
+- datos, umbrales y configuración de evaluación: `sql/`, `data/`, `artifacts/`, ventanas de
+  `evaluation/backtesting.py`, supuestos de coste de `evaluation/coste.py`, `docs/resultados/`
+- API pública: rutas, campos y códigos de `src/demandcast/api/`
+- despliegue: `docker/`, `compose.yaml`, `.github/workflows/`, `frontend/vercel.json`
+
+### Agentes
+| Rol | Modelo | Herramienta / lanzamiento | Responsabilidad |
+|---|---|---|---|
+| Orquestador | Claude Opus 5.5 (`claude-opus-5-5`, medium) | Claude Code | SPEC, CA, revisión de tests, enrutamiento, YAGNI, smoke, commits, merges, diario y `MEMORY.md` |
+| Implementador A | Claude Haiku 5.5 (`claude-haiku-5-5`) | Subagente de Opus; worker de Orca (`--agent claude --model haiku`) si es largo o visible | 1–3 ficheros de un módulo, lógica pura, fixtures, docs acotadas |
+| Implementador B | GPT-6 Luna | OpenCode, worker de Orca (`--agent opencode`; verificar el id del modelo) | Multi-módulo, integraciones, esquemas complejos |
+| Documentador | GPT-6 Luna (o Haiku 5.5 si es corto) | Igual que el implementador | Docstrings y guías si cambia la API o el CLI; el README lo redacta Opus |
+| Auditor | Gemini 4 Neon (`gemini-4-neon-medium`; nunca high) | Antigravity CLI (`agy`), terminal interactiva fija o worker de Orca | Pre-revisión de planes y ADR + auditoría de cierre. Formato: Veredicto (APROBADO / APROBADO CON CONDICIONES / BLOQUEADO) + P0/P1/P2 + 2–3 preguntas de desafío. Nunca un "todo bien" sin mejoras |
+- Los workers no hacen commit ni merge, no hacen push y no tocan rutas protegidas. Trabajan en un
+  worktree propio, rellenan su sección del ticket e informan con `worker_done` (incluida la salida
+  real del comando de tests) o `ask`.
+- No se envían follow-ups a un worker ocupado.
+- Cortafuegos: 2 rondas fallidas → cambiar A↔B y trocear el ticket → si vuelve a fallar, consultar
+  al usuario. No se cambia de implementador a mitad de fase salvo por el cortafuegos.
+
+### Consulta obligatoria al usuario
+Cambio de spec no previsto · decisión crítica o irreversible (arquitectura, modelos, datos, métricas,
+umbrales, costes, nube, seguridad, borrados, pago, escritura fuera del repo) · ambigüedad con
+distinto impacto · alcance fuera de la sección «Alcance» · **cierre de cada bloque** (el Orquestador
+presenta el veredicto y los hallazgos y espera el visto bueno, aunque antes se haya pedido "revisa y cierra").
+
+### Flujo
+0. Plan: el Orquestador trocea el bloque en tickets `T<N>` (criterios de aceptación, 200–400 líneas,
+   skills indicadas) → pre-revisión del Auditor → aprobación del usuario → una rama por fase.
+1. Rojo: tests (≥1 por CA, con negativos y bordes; cifras calculadas a mano) + stubs mínimos → fallan
+   **por aserción**, nunca por import o colección → Entrega 1 con la salida de pytest.
+2. Revisión de tests del Orquestador (rechaza tautologías, mocks que sustituyen la lógica, aserciones
+   débiles; en módulos críticos, propiedades con semilla fija) → commit `test(T<N>): tests en rojo (Entrega 1)`.
+3. Verde: implementación mínima hasta el comando de tests en verde. Cambiar un test exige `ask`. Los
+   cambios solo de formato del linter se declaran.
+4. Salida: tests en verde + smoke real + `git diff --stat` sin rutas protegidas → commit `feat(T<N>): …`
+   (o `fix`/`refactor`/`docs`), con la línea `Co-Authored-By` del implementador y la del Orquestador.
+5. Cierre de fase: entregable → auditoría (verificación TDD ticket a ticket: commit test → feat, tests
+   no relajados, ≥1 test por CA; severidad P0/P1/P2 × enrutamiento directo/escalar; 1 ronda, 2 si hubo
+   P0; con BLOQUEADO o P0 abierto no se avanza) → filtro YAGNI (P2 y mejoras solo si reducen un riesgo
+   real; si cambian la spec, al usuario) → consulta al usuario → diario, `MEMORY.md` y merge.
+
+### Skills
 - Instaladas en `.agents/skills/` (enlazadas desde `.claude/skills/`; versión fijada en `skills-lock.json`):
   `fastapi`, `fastapi-python`, `fastapi-templates` (API), `python-testing-patterns` (tests),
   `pandas-pro`, `pandas-data-analysis` (features/evaluación), `accessibility`, `frontend-design`,
   `seo` (dashboard) y `bash-defensive-patterns` (scripts).
-- Cada encargo indica en **Skills a usar** cuáles debe cargar el Ejecutor; las sigue salvo que
-  contradigan este archivo, `MEMORY.md` o el encargo (prevalecen estos) y lo anota en el informe.
-- Prohibido usar skills o herramientas que envíen código o datos a servicios externos.
+- Cada ticket nombra en **Skills a usar** las que el worker lee antes de la Entrega 1
+  (`.agents/skills/<x>/SKILL.md`).
+- `AGENTS.md`, `SPEC.md` y `MEMORY.md` prevalecen sobre la skill. Una skill nunca justifica
+  dependencias sin ADR.
+- Prohibidas las skills o herramientas que envíen código o datos a servicios externos.
 
-## Roles y flujo de trabajo
-- **Usuario**: decide. Toda decisión crítica (arquitectura, modelos, datos, métricas, umbrales,
-  costes, cloud, cualquier cosa difícil de deshacer) y toda duda se le consultan.
-- **Arquitecto** (Claude Opus en Claude Code): planifica las fases en tareas, diseña, escribe
-  los encargos, revisa el trabajo y cierra los bloques (diario, `MEMORY.md`). No implementa
-  salvo correcciones mínimas pedidas por el usuario.
-- **Ejecutor** (OpenCode, con el modelo que elija el usuario en cada momento): implementa UNA
-  tarea cada vez siguiendo su encargo. No toma decisiones críticas. No tiene memoria entre
-  sesiones: todo lo que necesita está en `MEMORY.md`, este archivo y el encargo.
-
-Flujo por tarea:
-1. El Arquitecto crea `docs/tareas/<bloque>.md` a partir de `docs/tareas/PLANTILLA.md`
-   (sección **Encargo**), tras consultar al usuario lo que sea crítico, y hace push.
-2. El Ejecutor hace `git pull`, implementa, rellena **Informe** y **Borrador de ficha**, hace
-   commit(s) y **push**. Si surge una duda o una decisión crítica, para, la escribe en
-   **Dudas** y hace push sin seguir.
-3. El Arquitecto revisa (código, tests y contraste independiente de resultados) y escribe
-   **Revisión**: "Aprobado" o correcciones numeradas. Si hay correcciones, vuelve al paso 2.
-4. **Antes de cerrar, el Arquitecto consulta al usuario**: le presenta el veredicto y los hallazgos
-   de la revisión y espera su visto bueno (aunque antes haya pedido "revisa y cierra"). Solo
-   entonces cierra: "Aprobado" en la tarea, ficha en el diario (a partir del borrador), `MEMORY.md`
-   y push.
-
-## Checklist del Ejecutor antes de entregar
-1. `uv run ruff check .`, `uv run ruff format --check .` y `uv run pytest` en verde (copia el
-   resultado real en el informe).
+## Checklist del implementador antes de cada Entrega
+1. Comando de tests con la salida real copiada en el ticket (en la Entrega 1, el fallo por aserción).
 2. Sin fugas temporales: nada usa información posterior al origen; nunca splits aleatorios.
-3. Solo lo encargado: nada de fases futuras ni alcance extra; lo que no esté en el encargo, a
-   **Dudas**.
-4. Tests de comportamiento real (casos límite, cifras calculadas a mano), no solo "no explota".
-5. Sin datos ni secretos en Git (`git status`); nunca `git add -A` a ciegas.
-6. Código nuevo en `src/demandcast/`, SQL numerado en `sql/`, dependencias en el grupo correcto
-   de `pyproject.toml` y `uv.lock` actualizado.
-7. Identificadores en inglés; comentarios, docstrings, mensajes y commits en español.
-8. Commit en español terminado con la línea `Co-Authored-By` del modelo usado.
+3. Solo lo del ticket: nada de fases futuras ni alcance extra; lo demás, con `ask` o en **Dudas**.
+4. Tests de comportamiento real: aserción sobre el campo o la celda exacta (no sobre el documento
+   entero), casos límite y cifras calculadas a mano; desempates explícitos donde haya ordenaciones.
+5. Sin datos ni secretos en el worktree (`git status`); nunca `git add -A`; nunca leer ni imprimir `.env`.
+6. Código nuevo en `src/demandcast/`, SQL numerado en `sql/` (ruta protegida: solo si el ticket lo pide).
+7. Identificadores en inglés; comentarios, docstrings y mensajes en español.
