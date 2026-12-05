@@ -53,6 +53,15 @@ data/ (script de descarga; raw/ originales intactos, interim/ derivados; sin dat
 - Un bloque está cerrado cuando `MEMORY.md` lo refleja (fila en "Bloques cerrados", decisiones,
   estado, próximos pasos y fecha) y su ficha está en el diario.
 
+## Skills del proyecto
+- Instaladas en `.agents/skills/` (enlazadas desde `.claude/skills/`; versión fijada en `skills-lock.json`):
+  `fastapi`, `fastapi-python`, `fastapi-templates` (API), `python-testing-patterns` (tests),
+  `pandas-pro`, `pandas-data-analysis` (features/evaluación), `accessibility`, `frontend-design`,
+  `seo` (dashboard) y `bash-defensive-patterns` (scripts).
+- Cada encargo indica en **Skills a usar** cuáles debe cargar el Ejecutor; las sigue salvo que
+  contradigan este archivo, `MEMORY.md` o el encargo (prevalecen estos) y lo anota en el informe.
+- Prohibido usar skills o herramientas que envíen código o datos a servicios externos.
+
 ## Roles y flujo de trabajo
 - **Usuario**: decide. Toda decisión crítica (arquitectura, modelos, datos, métricas, umbrales,
   costes, cloud, cualquier cosa difícil de deshacer) y toda duda se le consultan.

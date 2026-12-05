@@ -69,6 +69,8 @@ where = ["src"]
 line-length = 100
 target-version = "py312"
 src = ["src", "."]
+# Skills de terceros (instaladas con skills-lock.json): no son código del proyecto.
+extend-exclude = [".agents", ".claude"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

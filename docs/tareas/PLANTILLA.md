@@ -14,6 +14,8 @@ Estado: encargada | en curso | entregada | correcciones | aprobada
 
 **Decisiones ya aprobadas que aplican:** <D1, D2...>
 
+**Skills a usar:** <skills de `.agents/skills/` que el Ejecutor debe cargar y seguir (p. ej. `fastapi`, `python-testing-patterns`); «ninguna» si no aplica>
+
 **Criterios de aceptación**
 - [ ] <...>
 
@@ -31,6 +33,7 @@ Estado: encargada | en curso | entregada | correcciones | aprobada
 - Modelo usado: <...>
 - Archivos creados/modificados: <...>
 - Resultado de ruff y pytest: <copiar salida real>
+- Skills usadas y qué cambió por ellas: <...>
 - Desviaciones del encargo y motivo: <...>
 - Commits: <hashes>
 
