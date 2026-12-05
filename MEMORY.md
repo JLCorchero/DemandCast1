@@ -4,7 +4,7 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-11-30, pasada final de sobreingeniería (6.5a-c) cerrada: **DemandCast terminado**.
+**Última actualización:** 2026-12-05, pasada con skills (6.6a-b) cerrada. DemandCast terminado (2026-11-30).
 **Fase 6 CERRADA** (diseño en `docs/superpowers/specs/2026-11-25-fase6-design.md`): proyecto terminado. Repo **público** con licencia MIT. **Desplegado**: API en Azure, dashboard en Vercel
 (https://demand-cast1.vercel.app; ver §6). Ver §7.
 
@@ -37,7 +37,7 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
   - `features`: `cargar_duckdb`, `consultas_analisis`, `features_origen` (`build_origin_dataset`,
     `training_origins`, `build_future_dataset`).
 - Artefactos de la previsión final en `artifacts/forecast/` (65 MB, fuera de Git; ver §6).
-- ruff limpio; pytest **443 tests** en verde (los `datos_reales` se omiten si no hay base; los que
+- ruff limpio; pytest **450 tests** en verde (los `datos_reales` se omiten si no hay base; los que
   necesitan un extra opcional, si falta). Venv solo con `dev` y datos locales: 394 passed, 14 skipped.
   `npm run build` del dashboard en verde (sin tests de frontend).
 
@@ -73,6 +73,7 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
 | 6.3 | README final en español: demo y Swagger, tabla a mano desde `resumen_backtesting.json` (cifras contrastadas por Haiku y por el Arquitecto), hallazgos, supuestos de coste, arquitectura, ejecución local, datos, despliegue y limitaciones; viñeta del corte tras `az containerapp update` en la guía. Ejecutor: Claude Sonnet 5.5 (+ Haiku); 2 retoques del Arquitecto (`compose up -d --wait`, diagrama). | ea3a949, cierre |
 | 6.4 | Vídeo con HyperFrames (plugin `hyperframes@hyperframes`): guion en `SPEC.md` (A + B + medio de C), horizontal 1920×1080 56 s y vertical 1080×1920 45 s con capturas reales del dashboard; música «Corporate Tower» (mareproduction, CC BY 4.0) de fondo que baja a 0 en el pop del logo (HeyGen descartada por licencia y el montaje por pulsos por sonar raro). `video/` en el repo **privado** `JLCorchero/video-DemandCast`. Repo principal **público** (historial revisado: sin secretos ni datos) con **licencia MIT**. Borrador del post en `video/POST_LINKEDIN.md`; lo publica el usuario. Arquitecto con la skill; preview al usuario en cada paso. | 89fcc46, 15cf944 (video), cierre |
 | 6.5a-c | Pasada final de sobreingeniería con **Orca** (4 workers de revisión en paralelo + 3 Ejecutores en worktrees propios, Claude Sonnet 5.5). **a** backend: `evaluation/parquet.write_parquet` único, `FinalTraining` sin duplicados, `informe_shap` y `exportar_resumen` (una sola lectura) recortados, API sin `id_to_item`/`n_series`/fallback de historia y con `_resolve`; tests 447 → 443 sin perder casos; JSON, `shap.md` y PNG idénticos (`cmp`). **b** dashboard: `TOOLTIP_STYLE`, una guarda en `format.ts`, firmas de `api.ts`; 2.233 → 2.184 líneas, costes idénticos. **c** infra: **arreglo del humo de la guía** (`DEMO_URL` = Vercel), `publicar.sh` solo sube la API, guía 435 → 399 líneas, README sin repeticiones; 1 ronda de 3 correcciones. | 01d3727, 0708c75, 00be817 |
+| 6.6a-b | Pasada con **skills del proyecto** (`.agents/skills/`, versionadas con `skills-lock.json`; `python-executor` quitada por enviar código fuera; campo «Skills a usar» en `PLANTILLA.md`). 4 workers de revisión de Orca con Haiku 5.5 y 2 Ejecutores Haiku en worktrees. **a** backend: 404 y límites de `ids`/`series_id` documentados en el OpenAPI (contrato igual), `validate=` en 4 merges, runner de cuantiles con `n_training_origins`/`num_boost_round` inyectables y fixtures de sesión (443 → 450 tests, 293 → 222 s). **b** dashboard: WCAG 2.2 (etiquetas, `aria-pressed`/`aria-current`, `accessibilityLayer` + `<figure aria-label>`, enlace de salto, `scroll-padding-top`), contraste AA en claro (hook `useIsDark`), Open Graph, `robots.txt`, `sitemap.xml` y favicon; 1 ronda. Al cerrar se regeneraron `coste.md`, `intervalos.md` y `bootstrap.md` (desfasados desde el 2026-11-22; ahora 2.176 € y 19.852 €, veredictos iguales). | 7cea8f7, e30dbc8 |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -331,7 +332,7 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
 
 ## 7. Próximos pasos
 
-**DemandCast TERMINADO (2026-11-30).** Fase 6 cerrada con la pasada final (6.5a-c, ver §2). Post
+**DemandCast TERMINADO (2026-11-30).** Fase 6 cerrada con la pasada final (6.5a-c) y la pasada con skills (6.6a-b, ver §2). **Pendiente del usuario:** redesplegar la API en Azure para que Swagger muestre la 6.6a. **Próximos bloques:** con el workflow SDD + TDD v2.1 (`~/Documents/Obsidian/Workflow/`), adaptando antes `AGENTS.md` con el visto bueno del usuario. Post
 publicado (<https://lnkd.in/p/eRfTbwZa>, en el README). Vídeos en el repo privado `JLCorchero/video-DemandCast`.
 Herramientas del vídeo: plugin HyperFrames (si falla por recursos,
 `git -C ~/.claude/plugins/marketplaces/hyperframes lfs pull`); FFmpeg de 2018 en `~/.local/bin`.
@@ -342,7 +343,7 @@ mano en `ProductExplorerView.tsx`; `DEFAULT_OUT_DIR` a un módulo de rutas.
 **Siguiente proyecto del portfolio: FinRAG** (empieza el 2026-11-30).
 
 **Resultados clave:** `lightgbm_direct` WAPE 0,725 (−3,1 % frente a la media móvil 0,748, real según
-el bootstrap, 2.173 €/ventana); **pedir el cuantil τ_c ahorra 19.854 €/ventana (−30,7 %)** frente al
+el bootstrap, 2.176 €/ventana); **pedir el cuantil τ_c ahorra 19.852 €/ventana (−30,7 %)** frente al
 directo. Según SHAP, las ventas hasta el origen explican el 58,9 % de |φ|
 y `item_id` es la 2.ª feature (16,4 %): memoriza el nivel de cada serie (ver hallazgo en §6).
 

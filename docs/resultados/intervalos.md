@@ -2,7 +2,7 @@
 
 Intervalos del 80 % y del 95 % para `lightgbm_quantile` (LightGBM cuantílico, mismas features y orígenes que `lightgbm_direct`) frente a `empirical_quantile` (cuantil empírico de los últimos 56 días con real), con calibración conformal CQR, y coste en € de pedir el cuantil de coste óptimo. Se genera a partir de `quantile_predictions.parquet`, `predictions.parquet` y `sales_daily` en solo lectura; no reentrena modelos. No se edita a mano.
 
-- Fecha de generación: 2026-11-22
+- Fecha de generación: 2026-12-05
 - Para regenerarlo: `uv run python -m demandcast.evaluation.informe_intervalos`. Si faltan resultados, ejecuta antes `uv run python -m demandcast.evaluation.ejecutar_cuantiles`.
 - Observaciones evaluadas por ventana: W1 85.360, W2 85.372, W3 85.372, W4 85.372
 
@@ -240,7 +240,7 @@ Coste C3 (`coste.md`) de cinco pedidos: las previsiones de media de la media mó
 | lightgbm_quantile pedido (sin redondear) | 43.794 € | 44.707 € | 44.755 € | 47.824 € | 45.270 € | 21.230 € | 24.040 € |
 | lightgbm_quantile pedido + CQR (sin redondear) | 43.801 € | 44.713 € | 44.753 € | 47.832 € | 45.275 € | 21.193 € | 24.082 € |
 | empirical_quantile pedido + CQR | 46.426 € | 47.575 € | 49.005 € | 52.578 € | 48.896 € | 24.716 € | 24.180 € |
-| lightgbm_direct (media) | 63.526 € | 63.289 € | 63.300 € | 68.492 € | 64.652 € | 54.855 € | 9.797 € |
+| lightgbm_direct (media) | 63.526 € | 63.279 € | 63.300 € | 68.492 € | 64.649 € | 54.851 € | 9.798 € |
 | moving_average_28 (media) | 63.847 € | 64.736 € | 67.615 € | 71.102 € | 66.825 € | 56.706 € | 10.119 € |
 
 ### Ahorro frente a `moving_average_28`
@@ -254,18 +254,18 @@ Ahorro = coste de la media móvil − coste del pedido (positivo = ahorra); `Anu
 | lightgbm_quantile pedido (sin redondear) | 20.054 € | 20.029 € | 22.860 € | 23.278 € | 21.555 € | 32,3 % | 4/4 | 280.986 € |
 | lightgbm_quantile pedido + CQR (sin redondear) | 20.046 € | 20.023 € | 22.861 € | 23.270 € | 21.550 € | 32,2 % | 4/4 | 280.921 € |
 | empirical_quantile pedido + CQR | 17.422 € | 17.162 € | 18.610 € | 18.524 € | 17.929 € | 26,8 % | 4/4 | 233.720 € |
-| lightgbm_direct (media) | 321 € | 1.447 € | 4.315 € | 2.610 € | 2.173 € | 3,3 % | 4/4 | 28.331 € |
+| lightgbm_direct (media) | 321 € | 1.457 € | 4.315 € | 2.610 € | 2.176 € | 3,3 % | 4/4 | 28.364 € |
 
 ### Ahorro frente a `lightgbm_direct`
 
 | Modelo | Ahorro W1 | Ahorro W2 | Ahorro W3 | Ahorro W4 | Ahorro medio | Ahorro medio (%) | Ahorra (x/4) | Anualizado |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| lightgbm_quantile pedido + CQR | 20.134 € | 19.103 € | 19.032 € | 21.148 € | 19.854 € | 30,7 % | 4/4 | 258.815 € |
-| lightgbm_quantile pedido | 20.143 € | 19.094 € | 19.026 € | 21.150 € | 19.853 € | 30,7 % | 4/4 | 258.802 € |
-| lightgbm_quantile pedido (sin redondear) | 19.732 € | 18.582 € | 18.545 € | 20.668 € | 19.382 € | 30,0 % | 4/4 | 252.655 € |
-| lightgbm_quantile pedido + CQR (sin redondear) | 19.725 € | 18.576 € | 18.546 € | 20.660 € | 19.377 € | 30,0 % | 4/4 | 252.590 € |
-| empirical_quantile pedido + CQR | 17.100 € | 15.715 € | 14.294 € | 15.914 € | 15.756 € | 24,4 % | 4/4 | 205.388 € |
-| moving_average_28 (media) | -321 € | -1.447 € | -4.315 € | -2.610 € | -2.173 € | -3,4 % | 0/4 | -28.331 € |
+| lightgbm_quantile pedido + CQR | 20.134 € | 19.093 € | 19.032 € | 21.148 € | 19.852 € | 30,7 % | 4/4 | 258.783 € |
+| lightgbm_quantile pedido | 20.143 € | 19.084 € | 19.026 € | 21.150 € | 19.851 € | 30,7 % | 4/4 | 258.769 € |
+| lightgbm_quantile pedido (sin redondear) | 19.732 € | 18.572 € | 18.545 € | 20.668 € | 19.379 € | 30,0 % | 4/4 | 252.622 € |
+| lightgbm_quantile pedido + CQR (sin redondear) | 19.725 € | 18.566 € | 18.546 € | 20.660 € | 19.374 € | 30,0 % | 4/4 | 252.557 € |
+| empirical_quantile pedido + CQR | 17.100 € | 15.705 € | 14.294 € | 15.914 € | 15.753 € | 24,4 % | 4/4 | 205.356 € |
+| moving_average_28 (media) | -321 € | -1.457 € | -4.315 € | -2.610 € | -2.176 € | -3,4 % | 0/4 | -28.364 € |
 
 ### Por categoría
 
@@ -276,21 +276,21 @@ Ahorro = coste de la media móvil − coste del pedido (positivo = ahorra); `Anu
 | FOODS | lightgbm_quantile pedido (sin redondear) | 29.073 € | 15.372 € | 13.701 € |
 | FOODS | lightgbm_quantile pedido + CQR (sin redondear) | 29.073 € | 15.372 € | 13.701 € |
 | FOODS | empirical_quantile pedido + CQR | 31.334 € | 17.233 € | 14.101 € |
-| FOODS | lightgbm_direct (media) | 32.760 € | 25.349 € | 7.411 € |
+| FOODS | lightgbm_direct (media) | 32.759 € | 25.347 € | 7.412 € |
 | FOODS | moving_average_28 (media) | 33.895 € | 26.154 € | 7.741 € |
 | HOBBIES | lightgbm_quantile pedido + CQR | 6.106 € | 2.141 € | 3.965 € |
 | HOBBIES | lightgbm_quantile pedido | 6.108 € | 2.136 € | 3.972 € |
 | HOBBIES | lightgbm_quantile pedido (sin redondear) | 6.206 € | 2.198 € | 4.008 € |
 | HOBBIES | lightgbm_quantile pedido + CQR (sin redondear) | 6.208 € | 2.207 € | 4.002 € |
 | HOBBIES | empirical_quantile pedido + CQR | 6.431 € | 2.390 € | 4.041 € |
-| HOBBIES | lightgbm_direct (media) | 12.581 € | 11.699 € | 882 € |
+| HOBBIES | lightgbm_direct (media) | 12.580 € | 11.698 € | 882 € |
 | HOBBIES | moving_average_28 (media) | 12.858 € | 11.980 € | 879 € |
 | HOUSEHOLD | lightgbm_quantile pedido + CQR | 9.823 € | 3.524 € | 6.299 € |
 | HOUSEHOLD | lightgbm_quantile pedido | 9.822 € | 3.557 € | 6.265 € |
 | HOUSEHOLD | lightgbm_quantile pedido (sin redondear) | 9.991 € | 3.660 € | 6.330 € |
 | HOUSEHOLD | lightgbm_quantile pedido + CQR (sin redondear) | 9.994 € | 3.615 € | 6.379 € |
 | HOUSEHOLD | empirical_quantile pedido + CQR | 11.131 € | 5.093 € | 6.038 € |
-| HOUSEHOLD | lightgbm_direct (media) | 19.311 € | 17.807 € | 1.504 € |
+| HOUSEHOLD | lightgbm_direct (media) | 19.310 € | 17.806 € | 1.504 € |
 | HOUSEHOLD | moving_average_28 (media) | 20.072 € | 18.572 € | 1.500 € |
 
 ## Conclusiones
@@ -300,9 +300,9 @@ Ahorro = coste de la media móvil − coste del pedido (positivo = ahorra); `Anu
 - Masa en 0: el 53,6 % de los reales son 0, así que el límite inferior del intervalo del 80 % es 0 en esas series y todos los ceros quedan dentro: la sobrecobertura de los intervalos viene de la discretización de una demanda con mucha masa en 0 (más marcada en las clases con más ceros), no de una mala calibración.
 - Pinball: `lightgbm_quantile` mejora al baseline empírico en 6 de 7 cuantiles (mejora media 8,1 %): no bate al baseline empírico en todos los cuantiles.
 - Pedido en €: el de menor coste medio es `lightgbm_quantile pedido + CQR` con 44.797 € por ventana.
-- Pedir el cuantil de cada categoría sin calibrar ahorra 19.853 € por ventana (30,7 %) frente a `lightgbm_direct`; ahorra en 4 de 4 ventanas.
+- Pedir el cuantil de cada categoría sin calibrar ahorra 19.851 € por ventana (30,7 %) frente a `lightgbm_direct`; ahorra en 4 de 4 ventanas.
 - Pedir el cuantil de cada categoría sin calibrar ahorra 22.027 € por ventana (33,0 %) frente a `moving_average_28`; ahorra en 4 de 4 ventanas.
-- Pedir el cuantil de cada categoría con CQR ahorra 19.854 € por ventana (30,7 %) frente a `lightgbm_direct`; ahorra en 4 de 4 ventanas.
+- Pedir el cuantil de cada categoría con CQR ahorra 19.852 € por ventana (30,7 %) frente a `lightgbm_direct`; ahorra en 4 de 4 ventanas.
 - Pedir el cuantil de cada categoría con CQR ahorra 22.028 € por ventana (33,0 %) frente a `moving_average_28`; ahorra en 4 de 4 ventanas.
 - Referencia sin redondear del pedido: 45.270 € sin calibrar y 45.275 € con CQR, frente a 44.798 € y 44.797 € con la regla de redondeo elegida en W0.
 
