@@ -334,7 +334,7 @@ def _process_window(
     wide: pd.DataFrame, actuals: pd.DataFrame, tau_by_category: Mapping[str, float]
 ) -> pd.DataFrame:
     """Une la ventana con sus reales (D6 estricto) y saca intervalos y pedido continuos."""
-    merged = actuals.merge(wide, on=["id", "date"], how="left", indicator=True)
+    merged = actuals.merge(wide, on=["id", "date"], how="left", indicator=True, validate="1:1")
     lacking = int((merged["_merge"] == "left_only").sum())
     if lacking:
         raise ValueError(f"{lacking} reales sin previsión de cuantiles (D6).")

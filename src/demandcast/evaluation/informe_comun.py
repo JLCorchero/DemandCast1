@@ -212,7 +212,7 @@ def attach_forecasts(base: pd.DataFrame, forecasts: pd.DataFrame, model: str) ->
 
     `forecasts`: [backtest_window, id, date, forecast]; devuelve `base` con `forecast`.
     """
-    merged = base.merge(forecasts, on=["backtest_window", "id", "date"], how="left")
+    merged = base.merge(forecasts, on=["backtest_window", "id", "date"], how="left", validate="m:1")
     if merged["forecast"].isna().any():
         raise ValueError(
             f"{int(merged['forecast'].isna().sum())} reales sin previsión de {model} (D6)."

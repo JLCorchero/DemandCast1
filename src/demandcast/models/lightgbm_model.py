@@ -272,7 +272,11 @@ def _fill_pre_launch(grid: pd.DataFrame, rows: pd.DataFrame) -> pd.DataFrame:
         .min()
     )
     merged = grid.merge(
-        rows[["id", "date", "forecast"]], on=["id", "date"], how="left", indicator=True
+        rows[["id", "date", "forecast"]],
+        on=["id", "date"],
+        how="left",
+        indicator=True,
+        validate="1:1",
     )
     missing = merged["_merge"] == "left_only"
     merged = merged.drop(columns="_merge")

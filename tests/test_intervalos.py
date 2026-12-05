@@ -9,6 +9,7 @@ import pytest
 from demandcast.evaluation.intervalos import (
     INTERVAL_LEVELS,
     ZERO_TOLERANCE,
+    _process_window,
     all_quantiles,
     build_evaluation,
     calibrate_interval,
@@ -431,6 +432,15 @@ def test_pipeline_missing_quantile_or_forecast_is_an_error() -> None:
         build_evaluation(raw[~victim], actuals, ORIGINS)
     with pytest.raises(ValueError, match="al menos dos ventanas"):
         build_evaluation(raw, actuals, {"W0": ORIGINS["W0"]})
+
+
+def test_process_window_rejects_a_duplicated_actual_with_merge_error() -> None:
+    # Dos reales para (F0, día 1): el merge 1:1 con la ventana debe fallar, no duplicar filas.
+    day_one = ORIGIN + pd.Timedelta(days=1)
+    wide = pd.DataFrame({"id": ["F0"], "date": [day_one]})
+    actuals = pd.DataFrame({"id": ["F0", "F0"], "date": [day_one, day_one], "sales": [1.0, 2.0]})
+    with pytest.raises(pd.errors.MergeError):
+        _process_window(wide, actuals, {})
 
 
 def test_pipeline_counts_inverted_intervals_and_crossings() -> None:
