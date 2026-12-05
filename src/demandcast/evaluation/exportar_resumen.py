@@ -171,6 +171,7 @@ def policy_sweep_rows(
             evaluation.rows[["backtest_window", "id", "date", "order_cal"]],
             on=["backtest_window", "id", "date"],
             how="left",
+            validate="m:1",
         )
         if merged["order_cal"].isna().any():
             raise ValueError(f"Filas evaluadas sin pedido en el nivel {level} (D6).")

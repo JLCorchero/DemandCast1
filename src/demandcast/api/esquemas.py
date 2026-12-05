@@ -1,16 +1,32 @@
 """Modelos Pydantic de la API (peticiones y respuestas tipadas para OpenAPI/Swagger)."""
 
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from demandcast.api.servicio import MAX_IDS_PER_REQUEST
+
+
+class ErrorResponse(BaseModel):
+    """Cuerpo de los errores 404 (`detail` con el motivo en español)."""
+
+    detail: str
 
 
 class ForecastRequest(BaseModel):
     """Cuerpo de `POST /forecast`."""
 
-    ids: list[str]
+    # Los límites solo se documentan en el OpenAPI; la validación real está en `_limitar_ids`.
+    ids: Annotated[
+        list[str],
+        Field(
+            json_schema_extra={
+                "minItems": 1,
+                "maxItems": MAX_IDS_PER_REQUEST,
+                "description": "Ids de serie (id completo o item_id); sin duplicados.",
+            }
+        ),
+    ]
     include_history: bool = False
 
     @field_validator("ids")

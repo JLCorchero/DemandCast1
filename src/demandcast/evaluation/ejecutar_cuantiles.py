@@ -43,7 +43,8 @@ from demandcast.evaluation.registro_mlflow import (
     require_mlflow,
 )
 from demandcast.features.cargar_duckdb import DEFAULT_DB_PATH
-from demandcast.models.lightgbm_model import TrainingSummary
+from demandcast.models.lightgbm_direct import N_TRAINING_ORIGINS
+from demandcast.models.lightgbm_model import NUM_BOOST_ROUND, TrainingSummary
 from demandcast.models.quantile_models import EmpiricalQuantileBaseline, LightGBMQuantileForecaster
 
 QUANTILE_PREDICTIONS_FILE = "quantile_predictions.parquet"
@@ -145,6 +146,8 @@ def main(
     out_dir: Path = DEFAULT_OUT_DIR,
     tracking_uri: str = DEFAULT_TRACKING_URI,
     artifact_root: Path = DEFAULT_ARTIFACT_ROOT,
+    n_training_origins: int = N_TRAINING_ORIGINS,
+    num_boost_round: int = NUM_BOOST_ROUND,
 ) -> int:
     """Ejecuta los cuantiles sobre la base real (solo lectura), guarda y registra en MLflow."""
     parser = argparse.ArgumentParser(description="Modelos cuantílicos: W0 + W1-W4.")
@@ -168,7 +171,12 @@ def main(
     start = time.perf_counter()
     with duckdb.connect(str(db_path), read_only=True) as con:
         con.execute("SET enable_progress_bar = false")
-        models = [LightGBMQuantileForecaster(con), EmpiricalQuantileBaseline()]
+        models = [
+            LightGBMQuantileForecaster(
+                con, n_training_origins=n_training_origins, num_boost_round=num_boost_round
+            ),
+            EmpiricalQuantileBaseline(),
+        ]
         if args.models:
             known = [model.name for model in models]
             unknown = sorted(set(args.models) - set(known))

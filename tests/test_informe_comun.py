@@ -46,6 +46,22 @@ FULL_ID = "FOODS_1_001_CA_1_evaluation"
 # --- Formato español -------------------------------------------------------------------------
 
 
+def test_attach_forecasts_rejects_a_duplicated_forecast_key_with_merge_error() -> None:
+    # Dos previsiones para la misma (ventana, id, fecha): el merge m:1 debe fallar.
+    day_two = pd.Timestamp("2020-03-02")
+    base = pd.DataFrame({"backtest_window": ["W1"], "id": ["F0"], "date": [day_two]})
+    forecasts = pd.DataFrame(
+        {
+            "backtest_window": ["W1", "W1"],
+            "id": ["F0", "F0"],
+            "date": [day_two, day_two],
+            "forecast": [1.0, 2.0],
+        }
+    )
+    with pytest.raises(pd.errors.MergeError):
+        attach_forecasts(base, forecasts, DIRECT_MODEL)
+
+
 def test_markdown_table_has_header_separator_and_alignment() -> None:
     """Primera columna a la izquierda y el resto a la derecha."""
     table = markdown_table(["Modelo", "WAPE"], [["a", "0,500"], ["bb", "0,250"]])

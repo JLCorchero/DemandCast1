@@ -6,6 +6,7 @@ Cifras de juguete calculadas a mano para `build_summary`, el esquema de bootstra
 
 import json
 from datetime import date
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -300,6 +301,18 @@ def test_policy_sweep_mean_uses_continuous_forecast_and_quantiles_use_the_order(
     )
     net = row.loc["W2", "shortage_value_eur"] - row.loc["W2", "excess_value_eur"]
     assert net == pytest.approx(float(((foods["sales"] - foods["order_cal"]) * 2.0).sum()))
+
+
+def test_policy_sweep_rejects_a_duplicated_evaluated_key_with_merge_error(monkeypatch) -> None:
+    # La evaluación de cuantiles devuelve dos filas para la misma (ventana, id, fecha): m:1 falla.
+    raw, actuals, base, direct = _sweep_inputs()
+    first = base[["backtest_window", "id", "date"]].iloc[[0, 0]].assign(order_cal=1.0)
+    fake = SimpleNamespace(rows=first, rounding_rule="nearest")
+    monkeypatch.setattr(
+        "demandcast.evaluation.exportar_resumen.build_evaluation", lambda *a, **k: fake
+    )
+    with pytest.raises(pd.errors.MergeError):
+        policy_sweep_rows(raw, actuals, ORIGINS, direct, [0.75], "nearest", base)
 
 
 def test_policy_sweep_requires_a_forecast_for_every_actual() -> None:

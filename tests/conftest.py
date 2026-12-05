@@ -16,7 +16,10 @@ from demandcast.features.cargar_duckdb import run_pipeline
 from demandcast.models.entrenamiento_final import main
 
 
-@pytest.fixture(scope="module")
+# Scope de sesión: se construyen una vez por pytest. Ningún test escribe en `mini_db` ni en
+# `artifacts_dir` (las conexiones son de solo lectura o en memoria, y los tests que modifican
+# una copia la hacen en su `tmp_path`).
+@pytest.fixture(scope="session")
 def mini_db(tmp_path_factory: pytest.TempPathFactory):
     """Base en archivo con el pipeline sobre el mini-dataset."""
     root = tmp_path_factory.mktemp("final")
@@ -29,7 +32,7 @@ def mini_db(tmp_path_factory: pytest.TempPathFactory):
     return path
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope="session")
 def artifacts_dir(mini_db: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Ejecuta el script (sin MLflow) una vez y devuelve la carpeta de artefactos."""
     out = tmp_path_factory.mktemp("artifacts") / "forecast"

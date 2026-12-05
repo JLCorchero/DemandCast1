@@ -25,6 +25,7 @@ from demandcast.models.lightgbm_model import (
     FEATURE_COLUMNS,
     LightGBMForecaster,
     _feature_matrix,
+    _fill_pre_launch,
     _training_rows,
 )
 
@@ -104,6 +105,22 @@ def prediction(con: duckdb.DuckDBPyConnection, rows: list[dict]) -> pd.DataFrame
 
 
 # --- Features y conjunto de entrenamiento ----------------------------------------------------
+
+
+def test_fill_pre_launch_rejects_a_duplicated_forecast_key_with_merge_error() -> None:
+    # Dos previsiones para (S1, 2020-03-01): el merge 1:1 de la rejilla debe fallar.
+    day_one = pd.Timestamp("2020-03-01")
+    grid = pd.DataFrame({"id": ["S1"], "date": [day_one]})
+    rows = pd.DataFrame(
+        {
+            "id": ["S1", "S1"],
+            "date": [day_one, day_one],
+            "days_since_launch": [100, 100],
+            "forecast": [1.0, 2.0],
+        }
+    )
+    with pytest.raises(pd.errors.MergeError):
+        _fill_pre_launch(grid, rows)
 
 
 def test_feature_columns_never_include_target_or_same_day_information(

@@ -17,8 +17,10 @@ import json
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi import Path as PathParam
 from fastapi.middleware.cors import CORSMiddleware
 
 from demandcast.api import esquemas, servicio
@@ -34,6 +36,7 @@ DEFAULT_ARTIFACTS_DIR = Path("artifacts") / "forecast"
 DEFAULT_SUMMARY_PATH = Path("docs") / "resultados" / "resumen_backtesting.json"
 TRAINING_COMMAND = "uv run python -m demandcast.models.entrenamiento_final"
 SUMMARY_COMMAND = "uv run python -m demandcast.evaluation.exportar_resumen"
+_DESC_404_SERIES = "Series desconocidas: ningún id ni item_id coincide con el catálogo."
 
 
 def _resolve_artifacts_dir(artifacts_dir: str | Path | None) -> Path:
@@ -151,7 +154,12 @@ def create_app(
     def series(request: Request) -> dict:
         return servicio.build_series_list_response(request.app.state.meta)
 
-    @app.post("/forecast", response_model=esquemas.ForecastResponse, tags=["Inferencia"])
+    @app.post(
+        "/forecast",
+        response_model=esquemas.ForecastResponse,
+        tags=["Inferencia"],
+        responses={404: {"model": esquemas.ErrorResponse, "description": _DESC_404_SERIES}},
+    )
     def forecast(payload: esquemas.ForecastRequest, request: Request) -> dict:
         state = request.app.state
         resolved = _resolve(state, payload.ids)
@@ -166,14 +174,31 @@ def create_app(
             history_index=state.history_index,
         )
 
-    @app.get("/explain/{series_id}", response_model=esquemas.ExplainResponse, tags=["Inferencia"])
-    def explain(series_id: str, request: Request) -> dict:
+    @app.get(
+        "/explain/{series_id}",
+        response_model=esquemas.ExplainResponse,
+        tags=["Inferencia"],
+        responses={404: {"model": esquemas.ErrorResponse, "description": _DESC_404_SERIES}},
+    )
+    def explain(
+        series_id: Annotated[str, PathParam(description="Id completo o item_id")],
+        request: Request,
+    ) -> dict:
         state = request.app.state
         resolved = _resolve(state, [series_id])
         explanation = explain_from_artifacts(state.artifacts, resolved[0])
         return servicio.build_explain_response(explanation)
 
-    @app.get("/summary", tags=["Backtesting"])
+    @app.get(
+        "/summary",
+        tags=["Backtesting"],
+        responses={
+            404: {
+                "model": esquemas.ErrorResponse,
+                "description": "No existe el JSON del resumen; generarlo con exportar_resumen.",
+            }
+        },
+    )
     def summary(request: Request) -> dict:
         data = request.app.state.summary
         if data is None:
