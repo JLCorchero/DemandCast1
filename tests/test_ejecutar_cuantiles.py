@@ -80,6 +80,8 @@ def test_main_with_mlflow_writes_parquet_and_registers_the_run(mini_db, tmp_path
         out_dir=out_dir,
         tracking_uri=uri,
         artifact_root=tmp_path / "mlruns" / "artifacts",
+        n_training_origins=2,
+        num_boost_round=20,
     )
     assert code == 0
     path = out_dir / QUANTILE_PREDICTIONS_FILE
@@ -107,5 +109,7 @@ def test_main_lightgbm_quantile_on_the_mini_dataset(mini_db, tmp_path) -> None:
         out_dir=tmp_path / "out",
         tracking_uri=uri,
         artifact_root=tmp_path / "mlruns" / "artifacts",
+        n_training_origins=2,
+        num_boost_round=20,
     )
     assert code == 0
