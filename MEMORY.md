@@ -317,9 +317,11 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
   0,33 s, `/forecast` 0,47 s. Justo después de un `az containerapp update` puede haber ~1 min en el
   que las peticiones se cuelgan mientras se retira la revisión anterior (visto al redesplegar).
   Con la 6.2b, comprobado en el navegador con las dos a cero: sale el aviso y la demo carga sin error.
-  **Despliegue 2026-11-29 (cerrado):** imágenes `:e6837f3` y `:latest` en GHCR (el push de la API
-  funcionó con buena conexión, sin tocar `max-concurrent-uploads`). API en `:e6837f3` (revisión
+  **Despliegue 2026-11-29 (cerrado):** imágenes `:389a7c2` y `:latest` en GHCR (el push de la API
+  funcionó con buena conexión, sin tocar `max-concurrent-uploads`). API en `:389a7c2` (revisión
   `--0000003`), humo + `/overview` (62 alertas) y `/summary` (72 filas del barrido) en verde.
+  **Redespliegue 2026-12-05 (6.6a):** API en `:e6837f3` (revisión `--0000004`), humo en verde. Desde
+  Claude Code, `docker push` y `az` necesitan ejecutarse fuera del sandbox de red (dentro, timeouts).
   **Dashboard en Vercel: https://demand-cast1.vercel.app** (proyecto `demand-cast1`, Root Directory
   `frontend`, `VITE_API_URL` = URL de la API en Production y Preview). CORS:
   `DEMANDCAST_CORS_ORIGINS=https://demand-cast1.vercel.app,http://localhost:5173` (otros orígenes sin
