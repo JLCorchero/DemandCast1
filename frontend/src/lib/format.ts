@@ -25,6 +25,10 @@ export function formatPct(value: number | null | undefined, decimals = 1): strin
   return formatEs(value, decimals, " %");
 }
 
+export function formatDaysSinceLastSale(days: number | null): string {
+  return days === null ? "Nunca ha vendido" : `${days} días`;
+}
+
 export function shortDate(isoDate: string): string {
   const parts = isoDate.split("-");
   if (parts.length !== 3) return isoDate;

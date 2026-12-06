@@ -11,7 +11,7 @@ export interface SeriesListItem {
   id: string;
   item_id: string;
   cat_id: string;
-  days_since_last_sale: number;
+  days_since_last_sale: number | null;
   warning: string | null;
 }
 
@@ -39,7 +39,7 @@ export interface ForecastSeriesItem {
   item_id: string;
   cat_id: string;
   tau: number;
-  days_since_last_sale: number;
+  days_since_last_sale: number | null;
   warning: string | null;
   forecast: ForecastPoint[];
   history: HistoryPoint[] | null;
@@ -84,7 +84,7 @@ export interface CategoryOverview {
   tau: number;
   stockout_margin: number;
   overstock_rate: number;
-  avg_days_since_last_sale: number;
+  avg_days_since_last_sale: number | null;
 }
 
 export interface OverviewResponse {

@@ -20,6 +20,7 @@ import {
 import { KpiCard } from "../components/KpiCard";
 import {
   CATEGORY_COLORS,
+  formatDaysSinceLastSale,
   formatEs,
   formatEuros,
   formatPct,
@@ -343,7 +344,7 @@ export function OverviewView({
                       </span>
                     </td>
                     <td className="py-2.5 text-right font-mono text-xs font-semibold text-amber-700 dark:text-amber-400">
-                      {item.days_since_last_sale} días
+                      {formatDaysSinceLastSale(item.days_since_last_sale)}
                     </td>
                     <td className="py-2.5 text-right">
                       <button
