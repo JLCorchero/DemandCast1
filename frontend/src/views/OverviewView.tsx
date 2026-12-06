@@ -20,6 +20,7 @@ import {
 import { KpiCard } from "../components/KpiCard";
 import {
   CATEGORY_COLORS,
+  formatDaysSinceLastSale,
   formatEs,
   formatEuros,
   formatPct,
@@ -50,7 +51,7 @@ const DEFAULT_CATEGORIES = [
     cat_id: "HOUSEHOLD",
     n_series: 1047,
     n_warnings: 22,
-    tau: 0.921,
+    tau: 0.921052631579,
     stockout_margin: 0.35,
     overstock_rate: 0.03,
     avg_days_since_last_sale: 3.25,
@@ -59,7 +60,7 @@ const DEFAULT_CATEGORIES = [
     cat_id: "HOBBIES",
     n_series: 565,
     n_warnings: 15,
-    tau: 0.93,
+    tau: 0.93023255814,
     stockout_margin: 0.4,
     overstock_rate: 0.03,
     avg_days_since_last_sale: 5.68,
@@ -343,7 +344,7 @@ export function OverviewView({
                       </span>
                     </td>
                     <td className="py-2.5 text-right font-mono text-xs font-semibold text-amber-700 dark:text-amber-400">
-                      {item.days_since_last_sale} días
+                      {formatDaysSinceLastSale(item.days_since_last_sale)}
                     </td>
                     <td className="py-2.5 text-right">
                       <button

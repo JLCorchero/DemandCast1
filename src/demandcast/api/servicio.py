@@ -37,7 +37,7 @@ class SeriesMeta:
 
     item_id: str
     cat_id: str
-    days_since_last_sale: float
+    days_since_last_sale: int | None
 
 
 def build_indexes(future_rows: pd.DataFrame) -> tuple[dict[str, str], dict[str, SeriesMeta]]:
@@ -57,7 +57,9 @@ def build_indexes(future_rows: pd.DataFrame) -> tuple[dict[str, str], dict[str, 
         row.id: SeriesMeta(
             item_id=row.item_id,
             cat_id=row.cat_id,
-            days_since_last_sale=float(row.days_since_last_sale),
+            days_since_last_sale=(
+                None if pd.isna(row.days_since_last_sale) else int(row.days_since_last_sale)
+            ),
         )
         for row in h1.itertuples()
     }
@@ -89,15 +91,15 @@ def resolve_series_ids(
     return resolved
 
 
-def warning_for(days_since_last_sale: float | None) -> str | None:
+def warning_for(days_since_last_sale: int | None) -> str | None:
     """Aviso informativo de serie sin ventas recientes (no cambia previsión ni pedido)."""
     if days_since_last_sale is None or pd.isna(days_since_last_sale):
         return None
-    days = int(days_since_last_sale)
-    if days < STALE_SALES_DAYS:
+    if days_since_last_sale < STALE_SALES_DAYS:
         return None
     return (
-        f"Sin ventas en los últimos {days} días: posible rotura de stock o producto descatalogado. "
+        f"Sin ventas en los últimos {days_since_last_sale} días: posible rotura de stock "
+        "o producto descatalogado. "
         "La previsión y el pedido no lo tienen en cuenta."
     )
 
@@ -149,7 +151,7 @@ def build_forecast_response(
                 "item_id": info.item_id,
                 "cat_id": info.cat_id,
                 "tau": artifacts.tau_by_category[info.cat_id],
-                "days_since_last_sale": int(info.days_since_last_sale),
+                "days_since_last_sale": info.days_since_last_sale,
                 "warning": warning_for(info.days_since_last_sale),
                 "forecast": forecast_list,
                 "history": history,
@@ -176,7 +178,7 @@ def build_series_list_response(meta: dict[str, SeriesMeta]) -> dict:
             "id": series_id,
             "item_id": info.item_id,
             "cat_id": info.cat_id,
-            "days_since_last_sale": int(info.days_since_last_sale),
+            "days_since_last_sale": info.days_since_last_sale,
             "warning": warning_for(info.days_since_last_sale),
         }
         for series_id, info in sorted(meta.items())
@@ -231,7 +233,14 @@ def build_overview_response(artifacts, meta: dict[str, SeriesMeta]) -> dict:
     for cat_id in sorted(by_category):
         entries = by_category[cat_id]
         n_cat = len(entries)
-        avg_days = sum(float(info.days_since_last_sale) for info in entries) / n_cat
+        days_since_last_sale = [
+            info.days_since_last_sale for info in entries if info.days_since_last_sale is not None
+        ]
+        avg_days = (
+            round(sum(days_since_last_sale) / len(days_since_last_sale), 2)
+            if days_since_last_sale
+            else None
+        )
         categories.append(
             {
                 "cat_id": cat_id,
@@ -240,7 +249,7 @@ def build_overview_response(artifacts, meta: dict[str, SeriesMeta]) -> dict:
                 "tau": float(artifacts.tau_by_category[cat_id]),
                 "stockout_margin": float(STOCKOUT_MARGIN[cat_id]),
                 "overstock_rate": float(OVERSTOCK_RATE[cat_id]),
-                "avg_days_since_last_sale": round(avg_days, 2),
+                "avg_days_since_last_sale": avg_days,
             }
         )
 

@@ -25,7 +25,14 @@ import {
 } from "recharts";
 import { KpiCard } from "../components/KpiCard";
 import { api } from "../lib/api";
-import { featureLabel, formatEs, formatPct, shortDate, TOOLTIP_STYLE } from "../lib/format";
+import {
+  featureLabel,
+  formatDaysSinceLastSale,
+  formatEs,
+  formatPct,
+  shortDate,
+  TOOLTIP_STYLE,
+} from "../lib/format";
 import { useIsDark } from "../lib/useIsDark";
 import type {
   ExplainResponse,
@@ -355,9 +362,19 @@ export function ProductExplorerView({
             />
             <KpiCard
               title="Días desde última venta"
-              value={`${forecastSeries.days_since_last_sale} d`}
-              badge={forecastSeries.warning ? "Alerta ≥28d" : "Activa"}
-              badgeTone={forecastSeries.warning ? "amber" : "emerald"}
+              value={formatDaysSinceLastSale(forecastSeries.days_since_last_sale)}
+              badge={
+                forecastSeries.days_since_last_sale === null
+                  ? "Sin ventas"
+                  : forecastSeries.warning
+                    ? "Alerta ≥28d"
+                    : "Activa"
+              }
+              badgeTone={
+                forecastSeries.warning || forecastSeries.days_since_last_sale === null
+                  ? "amber"
+                  : "emerald"
+              }
               subtitle="Medido en el origen de previsión"
               icon={<Calendar aria-hidden="true" className="h-4 w-4" />}
             />

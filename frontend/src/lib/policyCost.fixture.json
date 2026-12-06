@@ -1,0 +1,403 @@
+{
+  "descripcion": "Casos para contrato.test.ts (node) y tests/test_contrato_frontend.py (pytest). Generado con demandcast.evaluation.coste.daily_cost (C3) a partir de 'filas'; 'sweep.rows' son las sumas por política, categoría y ventana y 'esperado' el coste medio por ventana (D4). Datos sintéticos, no de M5.",
+  "supuestos": {
+    "FOODS": {
+      "stockout_margin": 0.3,
+      "overstock_rate": 0.1,
+      "tau": 0.75
+    },
+    "HOBBIES": {
+      "stockout_margin": 0.4,
+      "overstock_rate": 0.03,
+      "tau": 0.93
+    }
+  },
+  "filas": [
+    {
+      "policy": "mean",
+      "level": null,
+      "backtest_window": "W1",
+      "id": "FOODS_1_001",
+      "date": "2016-01-01",
+      "cat_id": "FOODS",
+      "sales": 4,
+      "forecast": 2.0,
+      "sell_price": 2.37
+    },
+    {
+      "policy": "mean",
+      "level": null,
+      "backtest_window": "W1",
+      "id": "FOODS_1_001",
+      "date": "2016-01-02",
+      "cat_id": "FOODS",
+      "sales": 1,
+      "forecast": 0.5,
+      "sell_price": 2.37
+    },
+    {
+      "policy": "mean",
+      "level": null,
+      "backtest_window": "W1",
+      "id": "FOODS_1_002",
+      "date": "2016-01-01",
+      "cat_id": "FOODS",
+      "sales": 4,
+      "forecast": 1.5,
+      "sell_price": 3.1
+    },
+    {
+      "policy": "mean",
+      "level": null,
+      "backtest_window": "W1",
+      "id": "FOODS_1_002",
+      "date": "2016-01-02",
+      "cat_id": "FOODS",
+      "sales": 1,
+      "forecast": 0.0,
+      "sell_price": 3.1
+    },
+    {
+      "policy": "mean",
+      "level": null,
+      "backtest_window": "W1",
+      "id": "HOBBIES_1_001",
+      "date": "2016-01-01",
+      "cat_id": "HOBBIES",
+      "sales": 4,
+      "forecast": 1.0,
+      "sell_price": 8.45
+    },
+    {
+      "policy": "mean",
+      "level": null,
+      "backtest_window": "W1",
+      "id": "HOBBIES_1_001",
+      "date": "2016-01-02",
+      "cat_id": "HOBBIES",
+      "sales": 1,
+      "forecast": 2.0,
+      "sell_price": 8.45
+    },
+    {
+      "policy": "mean",
+      "level": null,
+      "backtest_window": "W2",
+      "id": "FOODS_1_001",
+      "date": "2016-01-01",
+      "cat_id": "FOODS",
+      "sales": 4,
+      "forecast": 0.5,
+      "sell_price": 2.37
+    },
+    {
+      "policy": "mean",
+      "level": null,
+      "backtest_window": "W2",
+      "id": "FOODS_1_001",
+      "date": "2016-01-02",
+      "cat_id": "FOODS",
+      "sales": 1,
+      "forecast": 1.5,
+      "sell_price": 2.37
+    },
+    {
+      "policy": "mean",
+      "level": null,
+      "backtest_window": "W2",
+      "id": "FOODS_1_002",
+      "date": "2016-01-01",
+      "cat_id": "FOODS",
+      "sales": 4,
+      "forecast": 0.0,
+      "sell_price": 3.1
+    },
+    {
+      "policy": "mean",
+      "level": null,
+      "backtest_window": "W2",
+      "id": "FOODS_1_002",
+      "date": "2016-01-02",
+      "cat_id": "FOODS",
+      "sales": 1,
+      "forecast": 1.0,
+      "sell_price": 3.1
+    },
+    {
+      "policy": "mean",
+      "level": null,
+      "backtest_window": "W2",
+      "id": "HOBBIES_1_001",
+      "date": "2016-01-01",
+      "cat_id": "HOBBIES",
+      "sales": 4,
+      "forecast": 2.0,
+      "sell_price": 8.45
+    },
+    {
+      "policy": "mean",
+      "level": null,
+      "backtest_window": "W2",
+      "id": "HOBBIES_1_001",
+      "date": "2016-01-02",
+      "cat_id": "HOBBIES",
+      "sales": 1,
+      "forecast": 0.5,
+      "sell_price": 8.45
+    },
+    {
+      "policy": "q0.90",
+      "level": 0.9,
+      "backtest_window": "W1",
+      "id": "FOODS_1_001",
+      "date": "2016-01-01",
+      "cat_id": "FOODS",
+      "sales": 4,
+      "forecast": 3.0,
+      "sell_price": 2.37
+    },
+    {
+      "policy": "q0.90",
+      "level": 0.9,
+      "backtest_window": "W1",
+      "id": "FOODS_1_001",
+      "date": "2016-01-02",
+      "cat_id": "FOODS",
+      "sales": 1,
+      "forecast": 1.5,
+      "sell_price": 2.37
+    },
+    {
+      "policy": "q0.90",
+      "level": 0.9,
+      "backtest_window": "W1",
+      "id": "FOODS_1_002",
+      "date": "2016-01-01",
+      "cat_id": "FOODS",
+      "sales": 4,
+      "forecast": 2.5,
+      "sell_price": 3.1
+    },
+    {
+      "policy": "q0.90",
+      "level": 0.9,
+      "backtest_window": "W1",
+      "id": "FOODS_1_002",
+      "date": "2016-01-02",
+      "cat_id": "FOODS",
+      "sales": 1,
+      "forecast": 3.5,
+      "sell_price": 3.1
+    },
+    {
+      "policy": "q0.90",
+      "level": 0.9,
+      "backtest_window": "W1",
+      "id": "HOBBIES_1_001",
+      "date": "2016-01-01",
+      "cat_id": "HOBBIES",
+      "sales": 4,
+      "forecast": 2.0,
+      "sell_price": 8.45
+    },
+    {
+      "policy": "q0.90",
+      "level": 0.9,
+      "backtest_window": "W1",
+      "id": "HOBBIES_1_001",
+      "date": "2016-01-02",
+      "cat_id": "HOBBIES",
+      "sales": 1,
+      "forecast": 3.0,
+      "sell_price": 8.45
+    },
+    {
+      "policy": "q0.90",
+      "level": 0.9,
+      "backtest_window": "W2",
+      "id": "FOODS_1_001",
+      "date": "2016-01-01",
+      "cat_id": "FOODS",
+      "sales": 4,
+      "forecast": 1.5,
+      "sell_price": 2.37
+    },
+    {
+      "policy": "q0.90",
+      "level": 0.9,
+      "backtest_window": "W2",
+      "id": "FOODS_1_001",
+      "date": "2016-01-02",
+      "cat_id": "FOODS",
+      "sales": 1,
+      "forecast": 2.5,
+      "sell_price": 2.37
+    },
+    {
+      "policy": "q0.90",
+      "level": 0.9,
+      "backtest_window": "W2",
+      "id": "FOODS_1_002",
+      "date": "2016-01-01",
+      "cat_id": "FOODS",
+      "sales": 4,
+      "forecast": 3.5,
+      "sell_price": 3.1
+    },
+    {
+      "policy": "q0.90",
+      "level": 0.9,
+      "backtest_window": "W2",
+      "id": "FOODS_1_002",
+      "date": "2016-01-02",
+      "cat_id": "FOODS",
+      "sales": 1,
+      "forecast": 2.0,
+      "sell_price": 3.1
+    },
+    {
+      "policy": "q0.90",
+      "level": 0.9,
+      "backtest_window": "W2",
+      "id": "HOBBIES_1_001",
+      "date": "2016-01-01",
+      "cat_id": "HOBBIES",
+      "sales": 4,
+      "forecast": 3.0,
+      "sell_price": 8.45
+    },
+    {
+      "policy": "q0.90",
+      "level": 0.9,
+      "backtest_window": "W2",
+      "id": "HOBBIES_1_001",
+      "date": "2016-01-02",
+      "cat_id": "HOBBIES",
+      "sales": 1,
+      "forecast": 1.5,
+      "sell_price": 8.45
+    }
+  ],
+  "sweep": {
+    "levels": [
+      0.9
+    ],
+    "rounding_rule": "nearest",
+    "assumptions": {
+      "FOODS": {
+        "stockout_margin": 0.3,
+        "overstock_rate": 0.1,
+        "tau": 0.75
+      },
+      "HOBBIES": {
+        "stockout_margin": 0.4,
+        "overstock_rate": 0.03,
+        "tau": 0.93
+      }
+    },
+    "rows": [
+      {
+        "policy": "mean",
+        "level": null,
+        "cat_id": "FOODS",
+        "backtest_window": "W1",
+        "shortage_value_eur": 16.775000000000002,
+        "excess_value_eur": 0.0,
+        "n_rows": 4
+      },
+      {
+        "policy": "mean",
+        "level": null,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W1",
+        "shortage_value_eur": 25.349999999999998,
+        "excess_value_eur": 8.45,
+        "n_rows": 2
+      },
+      {
+        "policy": "mean",
+        "level": null,
+        "cat_id": "FOODS",
+        "backtest_window": "W2",
+        "shortage_value_eur": 20.695,
+        "excess_value_eur": 1.185,
+        "n_rows": 4
+      },
+      {
+        "policy": "mean",
+        "level": null,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W2",
+        "shortage_value_eur": 21.125,
+        "excess_value_eur": 0.0,
+        "n_rows": 2
+      },
+      {
+        "policy": "q0.90",
+        "level": 0.9,
+        "cat_id": "FOODS",
+        "backtest_window": "W1",
+        "shortage_value_eur": 7.0200000000000005,
+        "excess_value_eur": 8.935,
+        "n_rows": 4
+      },
+      {
+        "policy": "q0.90",
+        "level": 0.9,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W1",
+        "shortage_value_eur": 16.9,
+        "excess_value_eur": 16.9,
+        "n_rows": 2
+      },
+      {
+        "policy": "q0.90",
+        "level": 0.9,
+        "cat_id": "FOODS",
+        "backtest_window": "W2",
+        "shortage_value_eur": 7.4750000000000005,
+        "excess_value_eur": 6.655,
+        "n_rows": 4
+      },
+      {
+        "policy": "q0.90",
+        "level": 0.9,
+        "cat_id": "HOBBIES",
+        "backtest_window": "W2",
+        "shortage_value_eur": 8.45,
+        "excess_value_eur": 4.225,
+        "n_rows": 2
+      }
+    ]
+  },
+  "esperado": [
+    {
+      "policy": "mean",
+      "cat_id": "FOODS",
+      "stockout": 5.6205,
+      "overstock": 0.059250000000000004,
+      "cost": 5.67975
+    },
+    {
+      "policy": "mean",
+      "cat_id": "HOBBIES",
+      "stockout": 9.295,
+      "overstock": 0.12674999999999997,
+      "cost": 9.42175
+    },
+    {
+      "policy": "q0.90",
+      "cat_id": "FOODS",
+      "stockout": 2.17425,
+      "overstock": 0.7795000000000001,
+      "cost": 2.9537500000000003
+    },
+    {
+      "policy": "q0.90",
+      "cat_id": "HOBBIES",
+      "stockout": 5.07,
+      "overstock": 0.3168749999999999,
+      "cost": 5.386875
+    }
+  ]
+}

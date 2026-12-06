@@ -61,3 +61,6 @@ jobs:
 
       - name: Compilar frontend (TypeScript + Vite)
         run: npm run build
+
+      - name: Tests de contrato del frontend (node --test)
+        run: node --test --experimental-strip-types src/lib/contrato.test.ts

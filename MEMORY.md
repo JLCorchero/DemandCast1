@@ -4,7 +4,7 @@ Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. 
 Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-12-05, pasada con skills (6.6a-b) cerrada. DemandCast terminado (2026-11-30).
+**Última actualización:** 2026-12-06, bloque 7 (contratos frontend y `days_since_last_sale` nulo) cerrado. DemandCast terminado (2026-11-30).
 **Fase 6 CERRADA** (diseño en `docs/superpowers/specs/2026-11-25-fase6-design.md`): proyecto terminado. Repo **público** con licencia MIT. **Desplegado**: API en Azure, dashboard en Vercel
 (https://demand-cast1.vercel.app; ver §6). Ver §7.
 
@@ -37,9 +37,10 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
   - `features`: `cargar_duckdb`, `consultas_analisis`, `features_origen` (`build_origin_dataset`,
     `training_origins`, `build_future_dataset`).
 - Artefactos de la previsión final en `artifacts/forecast/` (65 MB, fuera de Git; ver §6).
-- ruff limpio; pytest **450 tests** en verde (los `datos_reales` se omiten si no hay base; los que
+- ruff limpio; pytest **466 tests** en verde (los `datos_reales` se omiten si no hay base; los que
   necesitan un extra opcional, si falta). Venv solo con `dev` y datos locales: 394 passed, 14 skipped.
-  `npm run build` del dashboard en verde (sin tests de frontend).
+  `npm run build` del dashboard en verde y tests de contrato con
+  `node --test --experimental-strip-types src/lib/contrato.test.ts` (8, también en la CI con Node 22).
 
 ## 2. Bloques cerrados
 
@@ -74,6 +75,7 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
 | 6.4 | Vídeo con HyperFrames (plugin `hyperframes@hyperframes`): guion en `SPEC.md` (A + B + medio de C), horizontal 1920×1080 56 s y vertical 1080×1920 45 s con capturas reales del dashboard; música «Corporate Tower» (mareproduction, CC BY 4.0) de fondo que baja a 0 en el pop del logo (HeyGen descartada por licencia y el montaje por pulsos por sonar raro). `video/` en el repo **privado** `JLCorchero/video-DemandCast`. Repo principal **público** (historial revisado: sin secretos ni datos) con **licencia MIT**. Borrador del post en `video/POST_LINKEDIN.md`; lo publica el usuario. Arquitecto con la skill; preview al usuario en cada paso. | 89fcc46, 15cf944 (video), cierre |
 | 6.5a-c | Pasada final de sobreingeniería con **Orca** (4 workers de revisión en paralelo + 3 Ejecutores en worktrees propios, Claude Sonnet 5.5). **a** backend: `evaluation/parquet.write_parquet` único, `FinalTraining` sin duplicados, `informe_shap` y `exportar_resumen` (una sola lectura) recortados, API sin `id_to_item`/`n_series`/fallback de historia y con `_resolve`; tests 447 → 443 sin perder casos; JSON, `shap.md` y PNG idénticos (`cmp`). **b** dashboard: `TOOLTIP_STYLE`, una guarda en `format.ts`, firmas de `api.ts`; 2.233 → 2.184 líneas, costes idénticos. **c** infra: **arreglo del humo de la guía** (`DEMO_URL` = Vercel), `publicar.sh` solo sube la API, guía 435 → 399 líneas, README sin repeticiones; 1 ronda de 3 correcciones. | 01d3727, 0708c75, 00be817 |
 | 6.6a-b | Pasada con **skills del proyecto** (`.agents/skills/`, versionadas con `skills-lock.json`; `python-executor` quitada por enviar código fuera; campo «Skills a usar» en `PLANTILLA.md`). 4 workers de revisión de Orca con Haiku 5.5 y 2 Ejecutores Haiku en worktrees. **a** backend: 404 y límites de `ids`/`series_id` documentados en el OpenAPI (contrato igual), `validate=` en 4 merges, runner de cuantiles con `n_training_origins`/`num_boost_round` inyectables y fixtures de sesión (443 → 450 tests, 293 → 222 s). **b** dashboard: WCAG 2.2 (etiquetas, `aria-pressed`/`aria-current`, `accessibilityLayer` + `<figure aria-label>`, enlace de salto, `scroll-padding-top`), contraste AA en claro (hook `useIsDark`), Open Graph, `robots.txt`, `sitemap.xml` y favicon; 1 ronda. Al cerrar se regeneraron `coste.md`, `intervalos.md` y `bootstrap.md` (desfasados desde el 2026-11-22; ahora 2.176 € y 19.852 €, veredictos iguales). | 7cea8f7, e30dbc8 |
+| 7 | **Contratos y nulos** (primer bloque con SDD + TDD v2.1; auditoría Neon APROBADO). Reglas nuevas en `AGENTS.md`: carril rápido con escape, test de propiedad con semilla en módulos críticos, guarda interna de la API ≠ ruta protegida. **T1a** (Luna vía GitHub Copilot): `days_since_last_sale` nulo si la serie nunca vendió (`int \| None`; `avg_days_since_last_sale` sin nulos, `null` si todos lo son; «Nunca ha vendido» / etiqueta «Sin ventas»). **T1b** (Haiku): tests de contrato `esquemas.py` ↔ `types/api.ts` (lista de exclusión), `fallbackSummary.ts` ↔ JSON (ahora copia exacta: había 132 cifras redondeadas), `DEFAULT_CATEGORIES` ↔ `coste.py` (tau completos) y `policyCosts` ↔ C3 con fixture versionado; paso `node --test` en la CI. Sin redespliegue de la API (compatible en ambos sentidos). | 0169104, ae1df2d, cd5b066, 523e12c |
 
 ## 3. Decisiones aprobadas por el usuario (no reabrir sin consultarle)
 
@@ -269,6 +271,8 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
   A, B.»; 0 o > 100 ids → 422. Constantes `MAX_IDS_PER_REQUEST`, `STALE_SALES_DAYS` en `servicio`.
   Importar la API no carga shap/matplotlib/mlflow (test en subproceso). Tiempos reales: arranque
   0,7 s, una serie ~0,25 s, `/explain` ~0,35 s. `TestClient` avisa de que `httpx` está obsoleto.
+- **`days_since_last_sale` (bloque 7)**: `int | null` en `/series` y `/forecast` (`null` = nunca vendió
+  hasta el origen; sin aviso) y `avg_days_since_last_sale: float | null` en `/overview` (media sin nulos).
 - **`GET /series` (5.5)** → `{n_series, series: [{id, item_id, cat_id, days_since_last_sale,
   warning}]}` ordenado por id, desde `app.state.meta` con `warning_for` (mismo aviso que
   `/forecast`), sin llamar al modelo (`servicio.build_series_list_response`).
@@ -334,13 +338,12 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
 
 ## 7. Próximos pasos
 
-**DemandCast TERMINADO (2026-11-30).** Fase 6 cerrada con la pasada final (6.5a-c) y la pasada con skills (6.6a-b, ver §2). API redesplegada el 2026-12-05 con la imagen `e6837f3` (revisión `demandcast-api--0000004`; humo «Todo correcto.»). **Próximos bloques:** con el workflow SDD + TDD v2.1 (`~/Documents/Obsidian/Workflow/`), adaptando antes `AGENTS.md` con el visto bueno del usuario. Post
+**DemandCast TERMINADO (2026-11-30).** Fase 6 cerrada con la pasada final (6.5a-c), la pasada con skills (6.6a-b) y el bloque 7 de contratos (2026-12-06, ver §2). API redesplegada el 2026-12-05 con la imagen `e6837f3` (revisión `demandcast-api--0000004`; humo «Todo correcto.»). **Pendiente de despliegue:** la API desplegada aún no tiene el contrato anulable del bloque 7 (compatible; redesplegar en la próxima ocasión). **Próximos bloques:** SDD + TDD v2.1 ya adaptado en `AGENTS.md`; mantenimiento pequeño por el carril rápido. Si se agota la cuota de OpenCode Go, Luna va por `github-copilot/gpt-6-luna`. Post
 publicado (<https://lnkd.in/p/eRfTbwZa>, en el README). Vídeos en el repo privado `JLCorchero/video-DemandCast`.
 Herramientas del vídeo: plugin HyperFrames (si falla por recursos,
 `git -C ~/.claude/plugins/marketplaces/hyperframes lfs pull`); FFmpeg de 2018 en `~/.local/bin`.
 **Pendientes menores (no bloquean, solo si se retoma):** `test_notebook_exploracion` necesita
-`ipywidgets` (extra `notebooks`), que no está en los extras de la CI (`importorskip`); una serie con
-`days_since_last_sale` NaN haría fallar la API al arrancar (`build_overview_response`); dos `3049` a
+`ipywidgets` (extra `notebooks`), que no está en los extras de la CI (`importorskip`); dos `3049` a
 mano en `ProductExplorerView.tsx`; `DEFAULT_OUT_DIR` a un módulo de rutas.
 **Siguiente proyecto del portfolio: FinRAG** (empieza el 2026-11-30).
 

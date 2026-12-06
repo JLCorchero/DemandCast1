@@ -65,7 +65,9 @@ Plantilla de origen: `~/Documents/Obsidian/Workflow/Workflow SDD + TDD multi-age
 - Esfuerzo: todos en `medium`; `high` solo por orden explícita del usuario.
 - Idioma: español en docs, comentarios, docstrings, logs, commits e informes; inglés en identificadores.
 - Comando de tests: `uv run ruff check . && uv run ruff format --check . && uv run pytest`; si el
-  ticket toca `frontend/`, además `cd frontend && npm run build`.
+  ticket toca `frontend/`, además `cd frontend && npm run build && node --test --experimental-strip-types
+  src/lib/contrato.test.ts`. Si toca `api/esquemas.py`, `types/api.ts`, `resumen_backtesting.json` o
+  `fallbackSummary.ts`, `tests/test_contrato_frontend.py` y `contrato.test.ts` deben seguir en verde.
 - Smoke real (lo ejecuta el Orquestador, en el worktree, sin escribir en `data/` ni `artifacts/`):
   regenerar `uv run python -m demandcast.evaluation.exportar_resumen` y los `informe_*` afectados, y
   `git diff --exit-code docs/resultados/` (salvo la línea de fecha de generación); si el ticket toca la
@@ -84,7 +86,8 @@ Plantilla de origen: `~/Documents/Obsidian/Workflow/Workflow SDD + TDD multi-age
 - dependencias: `pyproject.toml`/`uv.lock` y `frontend/package.json`/`frontend/package-lock.json`
 - datos, umbrales y configuración de evaluación: `sql/`, `data/`, `artifacts/`, ventanas de
   `evaluation/backtesting.py`, supuestos de coste de `evaluation/coste.py`, `docs/resultados/`
-- API pública: rutas, campos y códigos de `src/demandcast/api/`
+- API pública: rutas, campos, esquemas y códigos HTTP de `src/demandcast/api/` (una guarda interna que no
+  cambia el contrato no es ruta protegida)
 - despliegue: `docker/`, `compose.yaml`, `.github/workflows/`, `frontend/vercel.json`
 
 ### Agentes
@@ -112,7 +115,10 @@ presenta el veredicto y los hallazgos y espera el visto bueno, aunque antes se h
 0. Plan: el Orquestador trocea el bloque en tickets `T<N>` (criterios de aceptación, 200–400 líneas,
    skills indicadas) → pre-revisión del Auditor → aprobación del usuario → una rama por fase.
 1. Rojo: tests (≥1 por CA, con negativos y bordes; cifras calculadas a mano) + stubs mínimos → fallan
-   **por aserción**, nunca por import o colección → Entrega 1 con la salida de pytest.
+   **por aserción**, nunca por import o colección → Entrega 1 con la salida de pytest. Si el ticket toca
+   `features/`, `models/`, `evaluation/` o `api/servicio.py`: ≥1 test de propiedad con semilla fija
+   (`numpy.random.default_rng(seed)` + `pytest.mark.parametrize`, sin `hypothesis`) sobre una
+   invariante (no fuga, `lo_80 <= hi_80`, `order_qty >= 0`, coste ≥ 0, sin NaN) y datos sintéticos rápidos.
 2. Revisión de tests del Orquestador (rechaza tautologías, mocks que sustituyen la lógica, aserciones
    débiles; en módulos críticos, propiedades con semilla fija) → commit `test(T<N>): tests en rojo (Entrega 1)`.
 3. Verde: implementación mínima hasta el comando de tests en verde. Cambiar un test exige `ask`. Los
@@ -123,6 +129,16 @@ presenta el veredicto y los hallazgos y espera el visto bueno, aunque antes se h
    no relajados, ≥1 test por CA; severidad P0/P1/P2 × enrutamiento directo/escalar; 1 ronda, 2 si hubo
    P0; con BLOQUEADO o P0 abierto no se avanza) → filtro YAGNI (P2 y mejoras solo si reducen un riesgo
    real; si cambian la spec, al usuario) → consulta al usuario → diario, `MEMORY.md` y merge.
+
+### Carril rápido (mantenimiento)
+- **Cuándo:** `fix`/`refactor` de ≤ 50 líneas y ≤ 2 ficheros que no toque rutas protegidas, contratos,
+  métricas, cifras de `docs/resultados/` ni alcance.
+- **Qué se salta:** ticket en `docs/tareas/`, pre-revisión y auditoría del Auditor.
+- **Qué se mantiene:** test que reproduce el fallo (en rojo) → arreglo mínimo → comando de tests en verde
+  → un commit revisado por el Orquestador. Smoke real solo si toca `features/`, `models/` o
+  `evaluation/`; `docker/humo.py` solo al redesplegar. `MEMORY.md` solo si cambia el estado o los pendientes.
+- **Escape:** si supera 50 líneas o 2 ficheros, o necesita tocar una ruta protegida o un contrato, se
+  detiene y pasa a ticket normal.
 
 ### Skills
 - Instaladas en `.agents/skills/` (enlazadas desde `.claude/skills/`; versión fijada en `skills-lock.json`):
