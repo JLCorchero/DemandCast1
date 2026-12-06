@@ -80,7 +80,7 @@ El dashboard es una SPA estática (React, TypeScript, Vite, Tailwind y Recharts)
 desde el navegador (CORS). Dónde corre cada pieza, en [Despliegue](#despliegue).
 
 ```text
-.github/workflows/    CI (ruff y pytest)
+.github/workflows/    CI (ruff, pytest, build y tests de contrato del dashboard)
 data/                 Script de descarga (raw/, interim/ y la base DuckDB no van a Git)
 docker/               Dockerfiles de la API y del dashboard (nginx), humo y publicación en GHCR
 frontend/             Dashboard React (Vite); vercel.json para el despliegue
@@ -182,10 +182,14 @@ coste objetivo es 0 €/mes, con una alerta de presupuesto de 5 €. Guía paso 
 uv run ruff check .
 uv run ruff format --check .
 uv run pytest
+cd frontend && npm run build && node --test --experimental-strip-types src/lib/contrato.test.ts
 ```
 
-La CI de GitHub Actions ejecuta lo mismo en cada push y PR a `main`, en un clon limpio sin datos,
-y compila el dashboard (`npm ci` y `npm run build`).
+Los tests de contrato comprueban que los tipos del dashboard (`types/api.ts`) coinciden campo a
+campo, y con la misma nulabilidad, con los esquemas de la API (`api/esquemas.py`), y que el resumen
+de respaldo (`fallbackSummary.ts`) es copia exacta de `resumen_backtesting.json`.
+
+La CI de GitHub Actions ejecuta lo mismo en cada push y PR a `main`, en un clon limpio sin datos.
 Los tests marcados `datos_reales` verifican las cifras del subconjunto real y se omiten si no se ha
 descargado M5.
 
