@@ -14,6 +14,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import duckdb
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -28,6 +29,7 @@ from demandcast.api.servicio import (  # noqa: E402
     UnknownSeriesError,
     build_indexes,
     build_overview_response,
+    build_series_list_response,
     resolve_series_ids,
     warning_for,
 )
@@ -205,7 +207,9 @@ def test_series_matches_forecast_warning_and_days(client, artifacts_dir: Path) -
         assert series["days_since_last_sale"] == forecast["days_since_last_sale"]
 
 
-def _modified_artifacts_dir(artifacts_dir: Path, tmp_path: Path, days: dict[str, int]) -> Path:
+def _modified_artifacts_dir(
+    artifacts_dir: Path, tmp_path: Path, days: dict[str, int | float]
+) -> Path:
     """Copia los artefactos y cambia `days_since_last_sale` en future_features.
 
     `days` va por prefijo de `id` (vale el id completo o el `item_id`).
@@ -236,6 +240,156 @@ def test_series_warning_threshold_27_vs_28(artifacts_dir: Path, tmp_path: Path) 
     assert by_id[first]["warning"] is None
     assert by_id[second]["days_since_last_sale"] == 28
     assert "28 días" in by_id[second]["warning"]
+
+
+# --- Series que nunca vendieron ---------------------------------------------------------------
+
+
+def test_health_starts_when_a_series_has_never_sold(artifacts_dir: Path, tmp_path: Path) -> None:
+    series_id = _series_ids(artifacts_dir)[0]
+    destination = _modified_artifacts_dir(artifacts_dir, tmp_path, {series_id: float("nan")})
+    response = None
+    startup_error = None
+
+    try:
+        with TestClient(create_app(destination)) as test_client:
+            response = test_client.get("/health")
+    except Exception as error:
+        startup_error = error
+
+    assert startup_error is None, f"La app no arrancó con una serie sin ventas: {startup_error}"
+    assert response is not None
+    assert response.status_code == 200
+
+
+def test_series_and_forecast_expose_null_for_never_sold_and_keep_integer(
+    artifacts_dir: Path, tmp_path: Path
+) -> None:
+    ids = _series_ids(artifacts_dir)
+    never_sold_id, active_id = ids[0], ids[1]
+    artifacts = load_artifacts(artifacts_dir)
+    never_sold_item = artifacts.future_rows.loc[
+        artifacts.future_rows["id"] == never_sold_id, "item_id"
+    ].iloc[0]
+    destination = _modified_artifacts_dir(
+        artifacts_dir,
+        tmp_path,
+        {never_sold_id: float("nan"), active_id: 27},
+    )
+    series_body = None
+    forecast_body = None
+    startup_error = None
+
+    try:
+        with TestClient(create_app(destination)) as test_client:
+            series_body = test_client.get("/series").json()
+            forecast_body = test_client.post(
+                "/forecast", json={"ids": [never_sold_item, active_id]}
+            ).json()
+    except Exception as error:
+        startup_error = error
+
+    assert startup_error is None, f"La app no arrancó con una serie sin ventas: {startup_error}"
+    assert series_body is not None
+    assert forecast_body is not None
+    series_by_id = {item["id"]: item for item in series_body["series"]}
+    forecast_by_id = {item["id"]: item for item in forecast_body["series"]}
+    assert series_by_id[never_sold_id]["days_since_last_sale"] is None
+    assert series_by_id[never_sold_id]["warning"] is None
+    assert forecast_by_id[never_sold_id]["days_since_last_sale"] is None
+    assert forecast_by_id[never_sold_id]["warning"] is None
+    assert series_by_id[active_id]["days_since_last_sale"] == 27
+    assert forecast_by_id[active_id]["days_since_last_sale"] == 27
+
+
+def test_overview_ignores_null_days_and_returns_null_for_all_null_category(
+    artifacts_dir: Path, tmp_path: Path
+) -> None:
+    destination = _modified_artifacts_dir(
+        artifacts_dir,
+        tmp_path,
+        {
+            "FOODS_1_001": float("nan"),
+            "FOODS_2_001": 30,
+            "HOUSEHOLD_1_001": float("nan"),
+        },
+    )
+    response = None
+    startup_error = None
+
+    try:
+        with TestClient(create_app(destination)) as test_client:
+            response = test_client.get("/overview")
+    except Exception as error:
+        startup_error = error
+
+    assert startup_error is None, f"La app no arrancó con series sin ventas: {startup_error}"
+    assert response is not None
+    assert response.status_code == 200
+    categories = {item["cat_id"]: item for item in response.json()["categories"]}
+    assert categories["FOODS"]["avg_days_since_last_sale"] == 30.0
+    assert categories["HOUSEHOLD"]["avg_days_since_last_sale"] is None
+
+
+def test_openapi_declares_days_since_last_sale_as_nullable(client) -> None:
+    schemas = client.get("/openapi.json").json()["components"]["schemas"]
+    for model, field in (
+        ("SeriesListItem", "days_since_last_sale"),
+        ("ForecastSeriesItem", "days_since_last_sale"),
+        ("CategoryOverview", "avg_days_since_last_sale"),
+    ):
+        schema = schemas[model]["properties"][field]
+        assert any(option.get("type") == "null" for option in schema.get("anyOf", []))
+
+
+@pytest.mark.parametrize("seed", [17, 42])
+def test_random_metadata_responses_have_no_nan_and_correct_category_means(seed: int) -> None:
+    rng = np.random.default_rng(seed)
+    values = rng.integers(0, 100, size=20).astype(float)
+    values[rng.random(20) < 0.3] = np.nan
+    values[14:] = np.nan  # HOBBIES queda como categoría completamente nula en ambos seeds.
+    categories = ["FOODS"] * 8 + ["HOUSEHOLD"] * 6 + ["HOBBIES"] * 6
+    future_rows = pd.DataFrame(
+        {
+            "id": [f"SERIES_{index:02d}" for index in range(20)],
+            "item_id": [f"ITEM_{index:02d}" for index in range(20)],
+            "cat_id": categories,
+            "h": [1] * 20,
+            "days_since_last_sale": values,
+        }
+    )
+    _, meta = build_indexes(future_rows)
+    artifacts = SimpleNamespace(
+        tau_by_category={"FOODS": 0.75, "HOUSEHOLD": 0.921, "HOBBIES": 0.93},
+        metadata={"origin": "2016-05-22", "horizon": 28, "model_version": "test"},
+    )
+    series_response = None
+    overview_response = None
+    build_error = None
+
+    try:
+        series_response = build_series_list_response(meta)
+        overview_response = build_overview_response(artifacts, meta)
+    except Exception as error:
+        build_error = error
+
+    assert build_error is None, f"No se pudieron construir respuestas con nulos: {build_error}"
+    assert series_response is not None
+    assert overview_response is not None
+    json.dumps(series_response, allow_nan=False)
+    json.dumps(overview_response, allow_nan=False)
+    actual_means = {
+        category["cat_id"]: category["avg_days_since_last_sale"]
+        for category in overview_response["categories"]
+    }
+    for cat_id in sorted(set(categories)):
+        non_null = [
+            value
+            for value, item_category in zip(values, categories, strict=True)
+            if item_category == cat_id and not np.isnan(value)
+        ]
+        expected = round(float(np.mean(non_null)), 2) if non_null else None
+        assert actual_means[cat_id] == expected
 
 
 # --- Aviso -------------------------------------------------------------------------------------
