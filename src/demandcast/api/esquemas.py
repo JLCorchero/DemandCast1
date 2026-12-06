@@ -60,7 +60,7 @@ class SeriesListItem(BaseModel):
     id: str
     item_id: str
     cat_id: str
-    days_since_last_sale: int
+    days_since_last_sale: int | None  # None: nunca vendió hasta el origen
     warning: str | None
 
 
@@ -96,7 +96,7 @@ class ForecastSeriesItem(BaseModel):
     item_id: str
     cat_id: str
     tau: float
-    days_since_last_sale: int
+    days_since_last_sale: int | None  # None: nunca vendió hasta el origen
     warning: str | None
     forecast: list[ForecastPoint]
     history: list[HistoryPoint] | None
@@ -141,7 +141,7 @@ class CategoryOverview(BaseModel):
     tau: float
     stockout_margin: float
     overstock_rate: float
-    avg_days_since_last_sale: float
+    avg_days_since_last_sale: float | None  # None: ninguna serie de la categoría vendió
 
 
 class OverviewResponse(BaseModel):
