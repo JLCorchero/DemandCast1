@@ -65,7 +65,9 @@ Plantilla de origen: `~/Documents/Obsidian/Workflow/Workflow SDD + TDD multi-age
 - Esfuerzo: todos en `medium`; `high` solo por orden explícita del usuario.
 - Idioma: español en docs, comentarios, docstrings, logs, commits e informes; inglés en identificadores.
 - Comando de tests: `uv run ruff check . && uv run ruff format --check . && uv run pytest`; si el
-  ticket toca `frontend/`, además `cd frontend && npm run build`.
+  ticket toca `frontend/`, además `cd frontend && npm run build && node --test --experimental-strip-types
+  src/lib/contrato.test.ts`. Si toca `api/esquemas.py`, `types/api.ts`, `resumen_backtesting.json` o
+  `fallbackSummary.ts`, `tests/test_contrato_frontend.py` y `contrato.test.ts` deben seguir en verde.
 - Smoke real (lo ejecuta el Orquestador, en el worktree, sin escribir en `data/` ni `artifacts/`):
   regenerar `uv run python -m demandcast.evaluation.exportar_resumen` y los `informe_*` afectados, y
   `git diff --exit-code docs/resultados/` (salvo la línea de fecha de generación); si el ticket toca la
