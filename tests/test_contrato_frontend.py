@@ -37,19 +37,17 @@ OVERVIEW_TSX = RAIZ / "frontend/src/views/OverviewView.tsx"
 RESUMEN = RAIZ / "docs/resultados/resumen_backtesting.json"
 FIXTURE = RAIZ / "frontend/src/lib/policyCost.fixture.json"
 
-# Modelos de respuesta con interfaz homónima en `types/api.ts` (CA1).
+# Modelos de esquemas.py que NO son respuestas y, por tanto, no tienen interfaz en `types/api.ts`.
+# Todo modelo de respuesta nuevo entra solo en la comparación (CA1): si falta su interfaz, falla.
+MODELOS_EXCLUIDOS = {"ErrorResponse", "ForecastRequest"}
+
 MODELOS_COMPARADOS = {
-    "HealthResponse",
-    "SeriesListItem",
-    "SeriesListResponse",
-    "ForecastPoint",
-    "HistoryPoint",
-    "ForecastSeriesItem",
-    "ForecastResponse",
-    "ShapSummaryItem",
-    "ExplainResponse",
-    "CategoryOverview",
-    "OverviewResponse",
+    nombre
+    for nombre, clase in vars(esquemas).items()
+    if isinstance(clase, type)
+    and issubclass(clase, BaseModel)
+    and clase.__module__ == esquemas.__name__
+    and nombre not in MODELOS_EXCLUIDOS
 }
 
 # Tolerancia del coste en euros frente a C3 (CA4).
