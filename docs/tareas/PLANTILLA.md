@@ -23,6 +23,9 @@ Implementador: <A · Claude Haiku 5.5 | B · GPT-6 Luna> · Rama/worktree: <...>
 
 **Casos negativos y de borde obligatorios:** <...>
 
+**Test de propiedad** (obligatorio si toca `features/`, `models/`, `evaluation/` o `api/servicio.py`):
+<invariante + semilla fija; datos sintéticos, < 5 s>
+
 **Smoke real:** <qué regenera y compara el Orquestador; ver `AGENTS.md`>
 
 ## Dudas (worker → Orquestador/Usuario)
