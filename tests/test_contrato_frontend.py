@@ -103,10 +103,7 @@ def _campos_py(modelos: dict[str, type[BaseModel]] | None = None) -> dict[str, d
             and clase.__module__ == esquemas.__name__
         }
     return {
-        nombre: {
-            campo: _anulable_py(info.annotation)
-            for campo, info in clase.model_fields.items()
-        }
+        nombre: {campo: _anulable_py(info.annotation) for campo, info in clase.model_fields.items()}
         for nombre, clase in modelos.items()
         if nombre in MODELOS_COMPARADOS
     }
@@ -159,8 +156,10 @@ def test_anulabilidad_distinta_se_detecta(tmp_path: Path):
     texto = API_TS.read_text(encoding="utf-8")
     # `days_since_last_sale` es anulable en ambos lados; quitar `| null` en TS debe fallar.
     texto = texto.replace(
-        "days_since_last_sale: number | null;\n  warning: string | null;\n}\n\nexport interface SeriesListResponse",
-        "days_since_last_sale: number;\n  warning: string | null;\n}\n\nexport interface SeriesListResponse",
+        "days_since_last_sale: number | null;\n  warning: string | null;\n}\n\n"
+        "export interface SeriesListResponse",
+        "days_since_last_sale: number;\n  warning: string | null;\n}\n\n"
+        "export interface SeriesListResponse",
         1,
     )
     copia.write_text(texto, encoding="utf-8")
@@ -231,7 +230,7 @@ def test_fixture_sumas_del_sweep_salen_de_daily_cost():
     fixture = _fixture()
     coste = daily_cost(pd.DataFrame(fixture["filas"]))
     esperadas = {}
-    for (politica, nivel, cat, ventana), grupo in coste.groupby(
+    for (politica, _nivel, cat, ventana), grupo in coste.groupby(
         ["policy", "level", "cat_id", "backtest_window"], dropna=False
     ):
         clave = (politica, cat, ventana)
@@ -254,9 +253,19 @@ def test_fixture_coste_medio_coincide_con_c3():
     fixture = _fixture()
     coste = daily_cost(pd.DataFrame(fixture["filas"]))
     for esperado in fixture["esperado"]:
-        sub = coste[(coste["policy"] == esperado["policy"]) & (coste["cat_id"] == esperado["cat_id"])]
-        por_ventana = sub.groupby("backtest_window")[["stockout_cost", "overstock_cost", "cost"]].sum()
-        assert esperado["stockout"] == pytest.approx(por_ventana["stockout_cost"].mean(), abs=TOLERANCIA_EUR)
-        assert esperado["overstock"] == pytest.approx(por_ventana["overstock_cost"].mean(), abs=TOLERANCIA_EUR)
+        sub = coste[
+            (coste["policy"] == esperado["policy"]) & (coste["cat_id"] == esperado["cat_id"])
+        ]
+        por_ventana = sub.groupby("backtest_window")[
+            ["stockout_cost", "overstock_cost", "cost"]
+        ].sum()
+        assert esperado["stockout"] == pytest.approx(
+            por_ventana["stockout_cost"].mean(), abs=TOLERANCIA_EUR
+        )
+        assert esperado["overstock"] == pytest.approx(
+            por_ventana["overstock_cost"].mean(), abs=TOLERANCIA_EUR
+        )
         assert esperado["cost"] == pytest.approx(por_ventana["cost"].mean(), abs=TOLERANCIA_EUR)
-        assert esperado["cost"] == pytest.approx(esperado["stockout"] + esperado["overstock"], abs=1e-9)
+        assert esperado["cost"] == pytest.approx(
+            esperado["stockout"] + esperado["overstock"], abs=1e-9
+        )
