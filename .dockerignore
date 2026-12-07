@@ -21,12 +21,16 @@ dist/
 # Git, secretos y notas personales.
 .git/
 .env
+**/.env
+**/.env.*
+!**/.env.example
 kaggle.json
 docs/diario/
 
-# Notebooks y tests: no forman parte de la imagen.
+# Notebooks, tests y vídeo (repo privado aparte): no forman parte de la imagen.
 notebooks/
 tests/
+video/
 
 # Verificación de la 5.2: solo para la prueba de humo en el host, nunca dentro de una imagen.
 artifacts/forecast/reference_forecast.parquet
