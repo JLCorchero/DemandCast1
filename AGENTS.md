@@ -56,10 +56,12 @@ data/ (script de descarga; raw/ originales intactos, interim/ derivados; sin dat
 - Un bloque está cerrado cuando `MEMORY.md` lo refleja (fila en "Bloques cerrados", decisiones,
   estado, próximos pasos y fecha) y su ficha está en el diario.
 
-## Protocolo SDD + TDD (v2.1)
+## Protocolo SDD + TDD (v2.3.1)
 
 Plantilla de origen: `~/Documents/Obsidian/Workflow/Workflow SDD + TDD multi-agente (plantilla).md`
-(adoptada el 2026-12-05; sustituye al flujo Arquitecto/Ejecutor de la fase 1 a la 6.6).
+(Core v2.3.1, adoptado el 2026-12-07; la v2.1 se adoptó el 2026-12-05 y sustituyó al flujo
+Arquitecto/Ejecutor de la fase 1 a la 6.6). Las reglas propias de DemandCast (invariantes, rutas
+protegidas específicas, tests de propiedad, tests de contrato y carril rápido de ≤ 50 líneas) prevalecen.
 
 ### Parámetros
 - Esfuerzo: todos en `medium`; `high` solo por orden explícita del usuario.
@@ -93,25 +95,45 @@ Plantilla de origen: `~/Documents/Obsidian/Workflow/Workflow SDD + TDD multi-age
 ### Agentes
 | Rol | Modelo | Herramienta / lanzamiento | Responsabilidad |
 |---|---|---|---|
-| Orquestador | Claude Opus 5.5 (`claude-opus-5-5`, medium) | Claude Code | SPEC, CA, revisión de tests, enrutamiento, YAGNI, smoke, commits, merges, diario y `MEMORY.md` |
+| Orquestador | Claude Opus 5.5 (`claude-opus-5-5`, medium) | Claude Code | SPEC, CA, revisión de tests, enrutamiento, YAGNI, smoke, commits, merges, diario, `MEMORY.md` y notas de Obsidian |
 | Implementador A | Claude Haiku 5.5 (`claude-haiku-5-5`) | Subagente de Opus; worker de Orca (`--agent claude --model haiku`) si es largo o visible | 1–3 ficheros de un módulo, lógica pura, fixtures, docs acotadas |
-| Implementador B | GPT-6 Luna | OpenCode, worker de Orca (`--agent opencode`; verificar el id del modelo) | Multi-módulo, integraciones, esquemas complejos |
+| Implementador B | GPT-6 Luna | OpenCode, worker de Orca (`--agent opencode`; verificar el id del modelo) | Multi-módulo, integraciones, esquemas complejos, contexto >200 KB |
 | Documentador | GPT-6 Luna (o Haiku 5.5 si es corto) | Igual que el implementador | Docstrings y guías si cambia la API o el CLI; el README lo redacta Opus |
-| Auditor | Gemini 4 Neon (`gemini-4-neon-medium`; nunca high) | Antigravity CLI (`agy`), terminal interactiva fija o worker de Orca | Pre-revisión de planes y ADR + auditoría de cierre. Formato: Veredicto (APROBADO / APROBADO CON CONDICIONES / BLOQUEADO) + P0/P1/P2 + 2–3 preguntas de desafío. Nunca un "todo bien" sin mejoras |
-- Los workers no hacen commit ni merge, no hacen push y no tocan rutas protegidas. Trabajan en un
-  worktree propio, rellenan su sección del ticket e informan con `worker_done` (incluida la salida
-  real del comando de tests) o `ask`.
+| Auditor | Gemini 4 Neon (`gemini-4-neon-medium`; nunca high) | Antigravity CLI (`agy`), terminal interactiva fija o worker de Orca | Pre-revisión de planes y ADR + auditoría de cierre. Formato: Veredicto (APROBADO / APROBADO CON CONDICIONES / BLOQUEADO) + P0/P1/P2 × `aplicable-directo`/`escalar` + 2–3 preguntas de desafío. Nunca un "todo bien" sin mejoras |
+- Los workers no hacen commit ni merge, no hacen push, no tocan rutas protegidas y no escriben fuera
+  del repo. Trabajan en un worktree propio, rellenan su sección del ticket e informan con `worker_done`
+  (incluida la salida real del comando de tests) o `ask`.
 - No se envían follow-ups a un worker ocupado.
-- Cortafuegos: 2 rondas fallidas → cambiar A↔B y trocear el ticket → si vuelve a fallar, consultar
-  al usuario. No se cambia de implementador a mitad de fase salvo por el cortafuegos.
+- Cortafuegos: 2 rondas fallidas seguidas → cambiar A↔B y trocear el ticket → si vuelve a fallar,
+  consultar al usuario. No se cambia de implementador a mitad de fase salvo por el cortafuegos.
 
 ### Consulta obligatoria al usuario
 Cambio de spec no previsto · decisión crítica o irreversible (arquitectura, modelos, datos, métricas,
-umbrales, costes, nube, seguridad, borrados, pago, escritura fuera del repo) · ambigüedad con
-distinto impacto · alcance fuera de la sección «Alcance» · **cierre de cada bloque** (el Orquestador
-presenta el veredicto y los hallazgos y espera el visto bueno, aunque antes se haya pedido "revisa y cierra").
+umbrales, costes, nube, seguridad, borrados, pago, infraestructura, escritura fuera del repo salvo las
+2 notas del proyecto en Obsidian) · ambigüedad con distinto impacto · alcance fuera de la sección
+«Alcance» · **cierre de cada bloque** (el Orquestador presenta el veredicto y los hallazgos y espera el
+visto bueno, aunque antes se haya pedido "revisa y cierra").
+
+### Carriles
+- **Completo** (flujo de abajo): cambio de SPEC o de contrato, rutas protegidas, métricas, cifras de
+  `docs/resultados/` o alcance; ficheros críticos (despliegue y seguridad: `docker/`, `compose.yaml`,
+  `.github/workflows/`, `frontend/vercel.json` y el CORS de `api/app.py`); o > 50 líneas / > 2 ficheros.
+- **Rápido** (mantenimiento: `fix`/`refactor` de ≤ 50 líneas y ≤ 2 ficheros que no cumpla nada de lo
+  anterior):
+  - Se salta el ticket en `docs/tareas/`, el plan, la pre-revisión y la auditoría del Auditor.
+  - Se mantiene: test que reproduce el fallo + arreglo mínimo en una sola entrega. El Orquestador
+    comprueba que el test falla sin el arreglo (`git stash push -- <ficheros_de_producción>`), corre el
+    comando de tests + `git diff --stat` y hace un único commit `fix(...)`/`refactor(...)` en rama corta;
+    el merge sigue requiriendo visto bueno. **1 carril = 1 commit.**
+  - Smoke real solo si toca `features/`, `models/` o `evaluation/`; `docker/humo.py` solo al redesplegar.
+  - Se incrementa el contador de carriles en `MEMORY.md`; al llegar a 5 (o al abrir el siguiente bloque
+    completo), auditoría por lotes.
+  - **Escape:** si supera 50 líneas o 2 ficheros, o necesita tocar una ruta protegida o un contrato, se
+    detiene y pasa al carril completo.
 
 ### Flujo
+- **Regla de commits:** ningún commit sin lint + formato en verde (incluidos los `test` en rojo); todo
+  otro commit (`feat`, `fix`, `refactor`, `docs`, `chore`) pasa el comando de tests completo.
 0. Plan: el Orquestador trocea el bloque en tickets `T<N>` (criterios de aceptación, 200–400 líneas,
    skills indicadas) → pre-revisión del Auditor → aprobación del usuario → una rama por fase.
 1. Rojo: tests (≥1 por CA, con negativos y bordes; cifras calculadas a mano) + stubs mínimos → fallan
@@ -119,26 +141,33 @@ presenta el veredicto y los hallazgos y espera el visto bueno, aunque antes se h
    `features/`, `models/`, `evaluation/` o `api/servicio.py`: ≥1 test de propiedad con semilla fija
    (`numpy.random.default_rng(seed)` + `pytest.mark.parametrize`, sin `hypothesis`) sobre una
    invariante (no fuga, `lo_80 <= hi_80`, `order_qty >= 0`, coste ≥ 0, sin NaN) y datos sintéticos rápidos.
-2. Revisión de tests del Orquestador (rechaza tautologías, mocks que sustituyen la lógica, aserciones
-   débiles; en módulos críticos, propiedades con semilla fija) → commit `test(T<N>): tests en rojo (Entrega 1)`.
+2. Revisión de tests del Orquestador:
+   - Rechaza tautologías, mocks que sustituyen la lógica y aserciones débiles; en módulos críticos exige
+     propiedades con semilla fija.
+   - Todo límite, tope o valor derivado lleva un caso negativo de frontera que caería si se quitara el límite.
+   - Bordes parametrizados por rama lógica (sin producto cartesiano); fixtures positivos con señal real,
+     no degenerada.
+   - Si aprueba → commit `test(T<N>): tests en rojo (Entrega 1)`.
 3. Verde: implementación mínima hasta el comando de tests en verde. Cambiar un test exige `ask`. Los
    cambios solo de formato del linter se declaran.
 4. Salida: tests en verde + smoke real + `git diff --stat` sin rutas protegidas → commit `feat(T<N>): …`
    (o `fix`/`refactor`/`docs`), con la línea `Co-Authored-By` del implementador y la del Orquestador.
-5. Cierre de fase: entregable → auditoría (verificación TDD ticket a ticket: commit test → feat, tests
-   no relajados, ≥1 test por CA; severidad P0/P1/P2 × enrutamiento directo/escalar; 1 ronda, 2 si hubo
-   P0; con BLOQUEADO o P0 abierto no se avanza) → filtro YAGNI (P2 y mejoras solo si reducen un riesgo
-   real; si cambian la spec, al usuario) → consulta al usuario → diario, `MEMORY.md` y merge.
+5. Cierre de fase:
+   - Re-ejecutar el comando de tests + smoke real tras el último commit y redactar el entregable.
+   - Auditoría: verificación TDD ticket a ticket (commit test → feat, tests no relajados, ≥1 test por CA);
+     P0/P1/P2 × `aplicable-directo` (solo código no protegido, nunca relaja tests) / `escalar` (rutas
+     protegidas, SPEC o mejoras opcionales); 1 ronda (2 si hubo P0, **scope lock en ronda 2**: solo bugs
+     o regresiones); con BLOQUEADO o P0 abierto no se avanza.
+   - Filtro YAGNI (P2 y mejoras solo si reducen un riesgo real; si cambian la spec, al usuario) →
+     consulta al usuario → diario, `MEMORY.md` (podado: solo estado vivo y contador de carriles) y
+     notas de Obsidian → merge con visto bueno.
 
-### Carril rápido (mantenimiento)
-- **Cuándo:** `fix`/`refactor` de ≤ 50 líneas y ≤ 2 ficheros que no toque rutas protegidas, contratos,
-  métricas, cifras de `docs/resultados/` ni alcance.
-- **Qué se salta:** ticket en `docs/tareas/`, pre-revisión y auditoría del Auditor.
-- **Qué se mantiene:** test que reproduce el fallo (en rojo) → arreglo mínimo → comando de tests en verde
-  → un commit revisado por el Orquestador. Smoke real solo si toca `features/`, `models/` o
-  `evaluation/`; `docker/humo.py` solo al redesplegar. `MEMORY.md` solo si cambia el estado o los pendientes.
-- **Escape:** si supera 50 líneas o 2 ficheros, o necesita tocar una ruta protegida o un contrato, se
-  detiene y pasa a ticket normal.
+### Documentación del proyecto en Obsidian (solo Orquestador)
+Excepción autorizada de escritura fuera del repo (solo el Orquestador, nunca workers, y **nunca** editar
+la plantilla maestra de `Workflow/` sin permiso del usuario):
+- `~/Documents/Obsidian/Diarios de Proyectos/DemandCast — Diario técnico.md` (sigue `Estructura Diarios.md`).
+- `~/Documents/Obsidian/Stacks Proyectos/DemandCast — Stack y servicios.md` (sigue `Plantilla Stack y Servicios.md`).
+Se actualizan al cerrar cada bloque (paso 5).
 
 ### Skills
 - Instaladas en `.agents/skills/` (enlazadas desde `.claude/skills/`; versión fijada en `skills-lock.json`):
