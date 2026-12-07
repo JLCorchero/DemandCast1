@@ -168,6 +168,9 @@ la plantilla maestra de `Workflow/` sin permiso del usuario):
 - `~/Documents/Obsidian/Diarios de Proyectos/DemandCast — Diario técnico.md` (sigue `Estructura Diarios.md`).
 - `~/Documents/Obsidian/Stacks Proyectos/DemandCast — Stack y servicios.md` (sigue `Plantilla Stack y Servicios.md`).
 Se actualizan al cerrar cada bloque (paso 5).
+- **Solo lectura antes de proponer pagos o infraestructura:** `~/Documents/Obsidian/Stacks Proyectos/Pagos infraestructuras.md`
+  (priorizar suscripciones `Activas` compartibles a coste marginal 0 €; solo se actualiza cuando el usuario
+  confirme un alta, cambio o baja).
 
 ### Skills
 - Instaladas en `.agents/skills/` (enlazadas desde `.claude/skills/`; versión fijada en `skills-lock.json`):
