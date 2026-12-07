@@ -37,6 +37,14 @@ def test_dockerignore_excluye_datos_y_secretos() -> None:
         assert required in patterns, f"falta excluir {required!r} en .dockerignore"
 
 
+def test_dockerignore_excluye_env_con_variantes_y_video() -> None:
+    patterns = _patterns()
+    for required in (".env", "**/.env", "**/.env.*", "!**/.env.example", "video/"):
+        assert required in patterns, f"falta {required!r} en .dockerignore"
+    # Las negaciones de Docker dependen del orden: la excepción va después del patrón que excluye.
+    assert patterns.index("!**/.env.example") > patterns.index("**/.env.*")
+
+
 def test_dockerignore_no_excluye_los_artefactos() -> None:
     patterns = _patterns()
     whole_folder = (
