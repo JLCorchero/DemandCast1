@@ -270,7 +270,8 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
   days_since_last_sale, warning, forecast: [{date, h, mean, lo_80, hi_80, order_qty}]×28,
   history: [{date, sales}] | null}]}`. `GET /explain/{id}` → `ProductExplanation` en JSON (sin NaN).
   Ids: completo o `item_id` (1:1), deduplicados en orden; desconocidos → 404 «Series desconocidas:
-  A, B.»; 0 o > 100 ids → 422. Constantes `MAX_IDS_PER_REQUEST`, `STALE_SALES_DAYS` en `servicio`.
+  A, B.»; 0 o > 100 ids → 422; id vacío o de > 64 caracteres (en `/forecast` y `/explain`) → 422 estándar de
+  FastAPI (7.2). Constantes `MAX_IDS_PER_REQUEST`, `MAX_ID_LENGTH`, `STALE_SALES_DAYS` en `servicio`.
   Importar la API no carga shap/matplotlib/mlflow (test en subproceso). Tiempos reales: arranque
   0,7 s, una serie ~0,25 s, `/explain` ~0,35 s. `TestClient` avisa de que `httpx` está obsoleto.
 - **`days_since_last_sale` (bloque 7)**: `int | null` en `/series` y `/forecast` (`null` = nunca vendió
@@ -282,7 +283,8 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
   n_warnings, tau, stockout_margin, overstock_rate, avg_days_since_last_sale` con C1-C4 por clave
   estricta, y las 62 alertas ordenadas por días sin venta desc. + `item_id`); `GET /summary` sirve
   el JSON (`DEMANDCAST_SUMMARY_PATH`; 404 si falta); `build_history_index` en `lifespan`. CORS:
-  `DEMANDCAST_CORS_ORIGINS` (lista por comas; por defecto `*`), sin credenciales.
+  `DEMANDCAST_CORS_ORIGINS` (lista por comas; si falta o está vacía, solo `localhost:5173` y `:8501`;
+  `*` solo explícito; 7.2), sin credenciales.
 - **Dashboard (6.2c)**: `frontend/src/lib/api.ts` (URL: `window.__DEMANDCAST_CONFIG__` → `VITE_API_URL`
   → URL de Azure; `/health` con 60 s, resto 15-30 s; caché en memoria de `/forecast` y `/explain`;
   `Content-Type` solo con cuerpo para evitar el preflight en los GET). Conexión una vez al montar

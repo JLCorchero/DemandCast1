@@ -121,7 +121,8 @@ cd frontend && npm ci && VITE_API_URL=http://localhost:8000 npm run dev   # dash
 El dashboard toma la URL de la API de `VITE_API_URL` al compilar (en Docker, de
 `DEMANDCAST_API_URL` al arrancar). La API busca los artefactos en `DEMANDCAST_ARTIFACTS_DIR` (por
 defecto `artifacts/forecast`), el resumen en `DEMANDCAST_SUMMARY_PATH` y admite los orígenes de
-`DEMANDCAST_CORS_ORIGINS` (por defecto `*`).
+`DEMANDCAST_CORS_ORIGINS` (lista por comas; si falta, solo `http://localhost:5173` y
+`http://localhost:8501`; `*` hay que pedirlo explícitamente).
 
 ### De dónde salen los artefactos
 
