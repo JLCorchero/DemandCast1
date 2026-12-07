@@ -1,10 +1,10 @@
 # MEMORY — DemandCast
 
 Documento de traspaso: lo mínimo para retomar el proyecto sin contexto previo. Lo mantiene el
-Arquitecto al cerrar cada bloque (flujo en `AGENTS.md`). El detalle de cada bloque y las
+Orquestador al cerrar cada bloque (protocolo SDD + TDD v2.1 en `AGENTS.md`). El detalle de cada bloque y las
 preguntas de entrevista están en el diario privado (`docs/diario/`); los encargos, en `docs/tareas/`.
 
-**Última actualización:** 2026-12-06, bloque 7 (contratos frontend y `days_since_last_sale` nulo) cerrado. DemandCast terminado (2026-11-30).
+**Última actualización:** 2026-12-07, bloque 7 (contratos frontend y `days_since_last_sale` nulo) cerrado; retoques de proceso post-bloque 7. DemandCast terminado (2026-11-30).
 **Fase 6 CERRADA** (diseño en `docs/superpowers/specs/2026-11-25-fase6-design.md`): proyecto terminado. Repo **público** con licencia MIT. **Desplegado**: API en Azure, dashboard en Vercel
 (https://demand-cast1.vercel.app; ver §6). Ver §7.
 
@@ -83,8 +83,9 @@ preguntas de entrevista están en el diario privado (`docs/diario/`); los encarg
 - CA_1 + FOODS, HOUSEHOLD, HOBBIES; `sales_train_evaluation.csv` (d_1..d_1941). Cada serie empieza
   en su primera semana con precio. src layout, Python 3.12 + uv, DuckDB en archivo.
 - Todo en español (identificadores en inglés). Sin mini-retos.
-- Flujo Arquitecto (Claude Opus: planifica, revisa, cierra) / Ejecutor (OpenCode: implementa) vía
-  `docs/tareas/`; decisiones críticas y dudas, al usuario; cerrar solo con su visto bueno.
+- Protocolo SDD + TDD v2.1 (`AGENTS.md`; desde 2026-12-05, sustituye al flujo Arquitecto/Ejecutor):
+  Orquestador (Opus) + implementadores (Haiku, Luna) + auditor (Neon) vía `docs/tareas/`; decisiones
+  críticas y dudas, al usuario; cerrar solo con su visto bueno.
 - Diario privado en `docs/diario/` (repo `JLCorchero/DemandCast1-diario`, ignorado).
 
 **Fases 1-2**
@@ -297,7 +298,8 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
   `actions/checkout@v7`; `astral-sh/setup-uv` **no publica etiqueta mayor** desde la v8: fijar versión
   completa (`@v10.4.0`). Si se añade un extra o una dependencia opcional en tests: `importorskip`
   (dentro del test si en el archivo hay tests que no la necesitan) y probar en clon limpio solo con `dev`.
-  Job `frontend`: Node 22, `npm ci` + `npm run build` en `frontend/`.
+  Job `frontend`: Node 22, `npm ci` + `npm run build` + `node --test --experimental-strip-types
+  src/lib/contrato.test.ts` en `frontend/` (bloque 7).
 - **Docker (6.1)**: contexto = raíz; `.dockerignore` excluye `artifacts/forecast/reference_forecast.parquet`
   (un `RUN rm` lo dejaba en la capa del `COPY`: comprobar contenido con `docker save` + capas, no con
   `find`). `python:3.12-slim` + `uv:0.13.9`, `UV_NO_CACHE=1`, primero `uv sync --frozen --no-dev
@@ -338,7 +340,7 @@ LightGBM en el Mac Intel necesita `libomp` (MacPorts, instalado). En Windows, `u
 
 ## 7. Próximos pasos
 
-**DemandCast TERMINADO (2026-11-30).** Fase 6 cerrada con la pasada final (6.5a-c), la pasada con skills (6.6a-b) y el bloque 7 de contratos (2026-12-06, ver §2). API redesplegada el 2026-12-05 con la imagen `e6837f3` (revisión `demandcast-api--0000004`; humo «Todo correcto.»). **Pendiente de despliegue:** la API desplegada aún no tiene el contrato anulable del bloque 7 (compatible; redesplegar en la próxima ocasión). **Próximos bloques:** SDD + TDD v2.1 ya adaptado en `AGENTS.md`; mantenimiento pequeño por el carril rápido. Si se agota la cuota de OpenCode Go, Luna va por `github-copilot/gpt-6-luna`. Post
+**DemandCast TERMINADO (2026-11-30).** Fase 6 cerrada con la pasada final (6.5a-c), la pasada con skills (6.6a-b) y el bloque 7 de contratos (2026-12-06, ver §2). API redesplegada el 2026-12-05 con la imagen `e6837f3` (revisión `demandcast-api--0000004`; humo «Todo correcto.»). **Pendiente de despliegue:** la API desplegada aún no tiene el contrato anulable del bloque 7 (compatible; redesplegar en la próxima ocasión). **Próximos bloques:** SDD + TDD v2.1 ya adaptado en `AGENTS.md`; mantenimiento pequeño por el carril rápido. Si se agota la cuota de OpenCode Go, Luna va por `github-copilot/gpt-6-luna`. **Orca (operativo):** el `agy` interactivo de Neon no lee el buzón solo (avisar con `orca terminal send`); OpenCode con `--model` exige crear antes el worktree (`orca worktree create`); `--retry-of` exige `--task` (con `--spec` se rechaza). Post
 publicado (<https://lnkd.in/p/eRfTbwZa>, en el README). Vídeos en el repo privado `JLCorchero/video-DemandCast`.
 Herramientas del vídeo: plugin HyperFrames (si falla por recursos,
 `git -C ~/.claude/plugins/marketplaces/hyperframes lfs pull`); FFmpeg de 2018 en `~/.local/bin`.
