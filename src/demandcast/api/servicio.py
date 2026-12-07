@@ -17,6 +17,8 @@ from demandcast.models.lightgbm_direct import DIRECT_FEATURE_COLUMNS
 
 # Límite de ids por petición a /forecast (decisión del usuario, 2026-11-24).
 MAX_IDS_PER_REQUEST = 100
+# Longitud máxima de cada id (los de M5 miden unos 30 caracteres; AppSec, bloque 7.2).
+MAX_ID_LENGTH = 64
 # Umbral de días sin ventas a partir del cual se avisa (decisión del usuario, 2026-11-24).
 STALE_SALES_DAYS = 28
 # Nivel del intervalo que devuelve la API (el 80 % es el principal, I2).

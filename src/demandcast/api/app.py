@@ -53,12 +53,21 @@ def _resolve_summary_path(summary_path: str | Path | None) -> Path:
     return Path(os.environ.get("DEMANDCAST_SUMMARY_PATH", str(DEFAULT_SUMMARY_PATH)))
 
 
+# Sin `DEMANDCAST_CORS_ORIGINS`, solo el dashboard en local (Vite y compose).
+DEFAULT_CORS_ORIGINS = ["http://localhost:5173", "http://localhost:8501"]
+
+
 def _resolve_cors_origins() -> list[str]:
-    """Orígenes CORS permitidos desde `DEMANDCAST_CORS_ORIGINS` (por defecto `*`)."""
-    raw = os.environ.get("DEMANDCAST_CORS_ORIGINS", "*").strip()
-    if not raw or raw == "*":
+    """Orígenes CORS de `DEMANDCAST_CORS_ORIGINS`; si falta, los locales. `*` solo explícito."""
+    origins = [
+        origin.strip() for origin in os.environ.get("DEMANDCAST_CORS_ORIGINS", "").split(",")
+    ]
+    origins = [origin for origin in origins if origin]
+    if not origins:
+        return list(DEFAULT_CORS_ORIGINS)
+    if "*" in origins:
         return ["*"]
-    return [origin.strip() for origin in raw.split(",") if origin.strip()]
+    return origins
 
 
 def _load_artifacts(directory: Path):
@@ -181,7 +190,14 @@ def create_app(
         responses={404: {"model": esquemas.ErrorResponse, "description": _DESC_404_SERIES}},
     )
     def explain(
-        series_id: Annotated[str, PathParam(description="Id completo o item_id")],
+        series_id: Annotated[
+            str,
+            PathParam(
+                description="Id completo o item_id",
+                min_length=1,
+                max_length=servicio.MAX_ID_LENGTH,
+            ),
+        ],
         request: Request,
     ) -> dict:
         state = request.app.state

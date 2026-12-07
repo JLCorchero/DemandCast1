@@ -167,6 +167,64 @@ def test_openapi_explain_series_id_has_description(client) -> None:
     assert series_param["description"] == "Id completo o item_id"
 
 
+def test_forecast_rechaza_id_de_65_caracteres(client) -> None:
+    # Frontera: 64 caracteres pasan la validación; 65 no.
+    response = client.post("/forecast", json={"ids": ["X" * 65]})
+    assert response.status_code == 422
+    assert "ids" in response.json()["detail"][0]["loc"]
+
+
+def test_forecast_rechaza_id_vacio(client) -> None:
+    response = client.post("/forecast", json={"ids": [""]})
+    assert response.status_code == 422
+    assert "ids" in response.json()["detail"][0]["loc"]
+
+
+def test_forecast_lista_con_id_largo_rechaza_la_peticion_entera(
+    client, artifacts_dir: Path
+) -> None:
+    valid_id = _series_ids(artifacts_dir)[0]
+    response = client.post("/forecast", json={"ids": [valid_id, "X" * 65]})
+    assert response.status_code == 422
+    assert "ids" in response.json()["detail"][0]["loc"]
+    assert "series" not in response.json()
+
+
+def test_forecast_id_desconocido_de_64_caracteres_sigue_siendo_404(client) -> None:
+    # Frontera inferior: 64 caracteres superan la validación y llegan a la resolución (404).
+    unknown = "X" * 64
+    response = client.post("/forecast", json={"ids": [unknown]})
+    assert response.status_code == 404
+    assert response.json()["detail"] == f"Series desconocidas: {unknown}."
+
+
+def test_explain_rechaza_series_id_de_65_caracteres(client) -> None:
+    response = client.get(f"/explain/{'X' * 65}")
+    assert response.status_code == 422
+    assert "series_id" in response.json()["detail"][0]["loc"]
+
+
+def test_explain_desconocido_de_64_caracteres_devuelve_404(client) -> None:
+    unknown = "X" * 64
+    response = client.get(f"/explain/{unknown}")
+    assert response.status_code == 404
+    assert response.json()["detail"] == f"Series desconocidas: {unknown}."
+
+
+def test_openapi_limita_longitud_de_ids_del_forecast(client) -> None:
+    schemas = client.get("/openapi.json").json()["components"]["schemas"]
+    items_schema = schemas["ForecastRequest"]["properties"]["ids"]["items"]
+    assert items_schema.get("minLength") == 1
+    assert items_schema.get("maxLength") == 64
+
+
+def test_openapi_limita_longitud_del_series_id_de_explain(client) -> None:
+    parameters = client.get("/openapi.json").json()["paths"]["/explain/{series_id}"]["get"]
+    series_param = next(p for p in parameters["parameters"] if p["name"] == "series_id")
+    assert series_param["schema"].get("minLength") == 1
+    assert series_param["schema"].get("maxLength") == 64
+
+
 def test_include_history(client, artifacts_dir: Path) -> None:
     artifacts = load_artifacts(artifacts_dir)
     series_id = _series_ids(artifacts_dir)[0]
@@ -598,12 +656,45 @@ def test_summary_endpoint_and_missing_404(artifacts_dir: Path, tmp_path: Path) -
 
 
 def test_cors_headers_and_openapi_title(client) -> None:
-    response = client.get("/health", headers={"Origin": "https://demandcast.vercel.app"})
-    assert response.status_code == 200
-    assert response.headers.get("access-control-allow-origin") == "*"
-
+    # El comportamiento CORS por defecto (sin variable) se prueba en `test_cors_*_sin_variable`.
     schema = client.get("/openapi.json").json()
     assert schema["info"]["title"] == "DemandCast API"
+
+
+def _origin_header(artifacts_dir: Path, origin: str) -> str | None:
+    """Cabecera `access-control-allow-origin` de un GET /health con ese `Origin`."""
+    with TestClient(create_app(artifacts_dir)) as test_client:
+        response = test_client.get("/health", headers={"Origin": origin})
+        assert response.status_code == 200
+        return response.headers.get("access-control-allow-origin")
+
+
+def test_cors_sin_variable_permite_los_origenes_locales(artifacts_dir: Path, monkeypatch) -> None:
+    monkeypatch.delenv("DEMANDCAST_CORS_ORIGINS", raising=False)
+    assert _origin_header(artifacts_dir, "http://localhost:5173") == "http://localhost:5173"
+    assert _origin_header(artifacts_dir, "http://localhost:8501") == "http://localhost:8501"
+
+
+def test_cors_sin_variable_rechaza_el_origen_publico(artifacts_dir: Path, monkeypatch) -> None:
+    monkeypatch.delenv("DEMANDCAST_CORS_ORIGINS", raising=False)
+    assert _origin_header(artifacts_dir, "https://demandcast.vercel.app") is None
+
+
+@pytest.mark.parametrize("value", ["", "   ", ", "])
+def test_cors_variable_vacia_o_solo_separadores_equivale_a_no_definirla(
+    artifacts_dir: Path, monkeypatch, value: str
+) -> None:
+    monkeypatch.setenv("DEMANDCAST_CORS_ORIGINS", value)
+    assert _origin_header(artifacts_dir, "http://localhost:5173") == "http://localhost:5173"
+    assert _origin_header(artifacts_dir, "http://localhost:8501") == "http://localhost:8501"
+    assert _origin_header(artifacts_dir, "https://demandcast.vercel.app") is None
+
+
+def test_cors_asterisco_explicito_permite_cualquier_origen(
+    artifacts_dir: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("DEMANDCAST_CORS_ORIGINS", "*")
+    assert _origin_header(artifacts_dir, "https://demandcast.vercel.app") == "*"
 
 
 def test_cors_origins_from_environment(artifacts_dir: Path, monkeypatch) -> None:

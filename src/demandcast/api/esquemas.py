@@ -4,7 +4,7 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, Field, field_validator
 
-from demandcast.api.servicio import MAX_IDS_PER_REQUEST
+from demandcast.api.servicio import MAX_ID_LENGTH, MAX_IDS_PER_REQUEST
 
 
 class ErrorResponse(BaseModel):
@@ -18,7 +18,7 @@ class ForecastRequest(BaseModel):
 
     # Los límites solo se documentan en el OpenAPI; la validación real está en `_limitar_ids`.
     ids: Annotated[
-        list[str],
+        list[Annotated[str, Field(min_length=1, max_length=MAX_ID_LENGTH)]],
         Field(
             json_schema_extra={
                 "minItems": 1,
