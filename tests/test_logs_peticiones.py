@@ -75,7 +75,8 @@ def test_forecast_deja_un_registro_con_method_endpoint_status_y_n_ids(
 
 def test_explain_registra_la_plantilla_y_no_el_id(client, artifacts_dir: Path, caplog) -> None:
     series_id = _series_ids(artifacts_dir)[0]
-    item_id = load_artifacts(artifacts_dir).future_rows.set_index("id").loc[series_id, "item_id"]
+    future_rows = load_artifacts(artifacts_dir).future_rows
+    item_id = future_rows.loc[lambda d: d["id"] == series_id, "item_id"].iloc[0]
     caplog.clear()
 
     response = client.get(f"/explain/{series_id}")
