@@ -183,10 +183,9 @@ def test_redireccion_de_lfs_no_reenvia_token_e_ignora_metadatos(
     assert downloaded == ["model.bin"]
     assert (tmp_path / "model.bin").read_bytes() == b"pesos-lfs"
     assert destination_headers == [None]
-    assert [path.rsplit("/", maxsplit=1)[-1] for path, _ in hub_requests] == [
-        "tree/main",
-        "model.bin",
-    ]
+    assert len(hub_requests) == 2
+    assert hub_requests[0][0].endswith("/tree/main")
+    assert hub_requests[1][0].endswith("/resolve/main/model.bin")
     assert all(header == f"Bearer {TOKEN}" for _, header in hub_requests)
 
 

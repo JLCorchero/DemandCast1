@@ -24,7 +24,7 @@ from fastapi import Path as PathParam
 from fastapi.middleware.cors import CORSMiddleware
 
 from demandcast.api import esquemas, servicio
-from demandcast.api.descarga import ensure_artifacts  # noqa: F401
+from demandcast.api.descarga import ensure_artifacts
 from demandcast.models.explicacion import explain_from_artifacts
 from demandcast.models.inferencia import (
     MEAN_MODEL_FILE,
@@ -114,6 +114,11 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         directory = _resolve_artifacts_dir(artifacts_dir)
+        repo_id = os.environ.get("DEMANDCAST_ARTIFACTS_REPO")
+        if repo_id:
+            revision = os.environ.get("DEMANDCAST_ARTIFACTS_REVISION", "main")
+            token = os.environ.get("HF_TOKEN")
+            ensure_artifacts(directory, repo_id, revision, token)
         artifacts = _load_artifacts(directory)
         item_to_id, meta = servicio.build_indexes(artifacts.future_rows)
         app.state.artifacts = artifacts
