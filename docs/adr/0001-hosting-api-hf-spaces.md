@@ -58,6 +58,11 @@ imagen base que `docker/api.Dockerfile`. Detalles:
 - La región es EE. UU.: unos 100 ms más de latencia desde España, despreciables frente a los 25 s de hoy.
 - Dependemos de la política de Hugging Face sobre `cpu-basic` y la suspensión por inactividad. Si cambia,
   volvemos al plan B.
+- GitHub pausa los workflows programados de un repo público tras 60 días sin actividad. Si se pausa el de
+  uptime, el Space dormirá tras 48 h y la primera visita esperará el arranque (contenedor + descarga de
+  62 MB). Se reactiva a mano (`workflow_dispatch` o «Enable workflow»). Un monitor externo gratuito
+  queda como alternativa si se quiere cero mantenimiento.
+- El token de lectura no se reenvía en la redirección de LFS al CDN (`add_unredirected_header`).
 - Aparecen un secreto nuevo (el token de lectura del repo privado, solo en el Space) y un paso de
   publicación (subir los artefactos al repo privado y el código al Space).
 - `docker/humo.py` sigue valiendo contra el Space (`API_URL=…`).
