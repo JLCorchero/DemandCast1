@@ -24,6 +24,7 @@ from fastapi import Path as PathParam
 from fastapi.middleware.cors import CORSMiddleware
 
 from demandcast.api import esquemas, servicio
+from demandcast.api.descarga import ensure_artifacts  # noqa: F401
 from demandcast.models.explicacion import explain_from_artifacts
 from demandcast.models.inferencia import (
     MEAN_MODEL_FILE,

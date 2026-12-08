@@ -531,6 +531,56 @@ def test_startup_with_missing_artifacts(tmp_path: Path) -> None:
             pass
 
 
+def test_startup_sin_repo_no_llama_a_descarga(artifacts_dir: Path, monkeypatch) -> None:
+    import demandcast.api.app as api_app
+
+    monkeypatch.delenv("DEMANDCAST_ARTIFACTS_REPO", raising=False)
+
+    def fail_download(*args, **kwargs):
+        pytest.fail("No se debe intentar descargar si no se configura el repositorio")
+
+    monkeypatch.setattr(
+        api_app,
+        "ensure_artifacts",
+        fail_download,
+    )
+
+    with TestClient(create_app(artifacts_dir)):
+        pass
+
+
+def test_startup_repo_configurado_descarga_antes_de_cargar(
+    artifacts_dir: Path, monkeypatch
+) -> None:
+    import demandcast.api.app as api_app
+
+    events = []
+    load_artifacts = api_app._load_artifacts
+    monkeypatch.setenv("DEMANDCAST_ARTIFACTS_REPO", "cuenta/modelo")
+    monkeypatch.delenv("DEMANDCAST_ARTIFACTS_REVISION", raising=False)
+    monkeypatch.setenv("HF_TOKEN", "hf_secreto_de_prueba")
+
+    def record_download(*args, **kwargs):
+        events.append(("descarga", args, kwargs))
+
+    def record_load(directory):
+        events.append(("carga", directory))
+        return load_artifacts(directory)
+
+    monkeypatch.setattr(api_app, "ensure_artifacts", record_download)
+    monkeypatch.setattr(api_app, "_load_artifacts", record_load)
+
+    with TestClient(create_app(artifacts_dir)):
+        pass
+
+    assert events[0] == (
+        "descarga",
+        (artifacts_dir, "cuenta/modelo", "main", "hf_secreto_de_prueba"),
+        {},
+    )
+    assert events[1] == ("carga", artifacts_dir)
+
+
 def test_import_app_does_not_import_shap_matplotlib_mlflow() -> None:
     code = (
         "import sys\n"
