@@ -1,0 +1,22 @@
+# Mantiene caliente la API del Space y avisa si cae (bloque 8, ADR 0001).
+# Hugging Face duerme el Space tras 48 h sin visitas; una llamada cada hora lo evita. Si /health falla,
+# el workflow falla y GitHub avisa por correo. GitHub pausa los cron de repos públicos tras 60 días sin
+# actividad: se reactiva con «Enable workflow» o lanzándolo a mano (workflow_dispatch).
+name: Uptime de la API
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: GET /health del Space
+        env:
+          API_URL: https://jlcorchero-demandcast-api.hf.space
+        run: curl --fail --silent --show-error --max-time 60 --retry 2 --retry-delay 20 "$API_URL/health"

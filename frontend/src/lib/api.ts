@@ -15,8 +15,8 @@ declare global {
   }
 }
 
-const DEFAULT_API_URL =
-  "https://demandcast-api.blackocean-2254d834.spaincentral.azurecontainerapps.io";
+// API en Hugging Face Spaces (ADR 0001); el plan B en Azure se activa con VITE_API_URL.
+const DEFAULT_API_URL = "https://jlcorchero-demandcast-api.hf.space";
 
 export function getApiBaseUrl(): string {
   const runtimeUrl = window.__DEMANDCAST_CONFIG__?.API_URL;

@@ -1,5 +1,8 @@
 # Despliegue de DemandCast en Azure Container Apps
 
+> **Desde el bloque 8 (2026-12) la API se sirve desde Hugging Face Spaces** ([despliegue_hf.md](despliegue_hf.md),
+> [ADR 0001](adr/0001-hosting-api-hf-spaces.md)). Esta guía describe el **plan B** en Azure, que sigue a 0 €.
+
 Guía paso a paso para publicar la API en Azure y el dashboard en Vercel, pensada para alguien que
 no ha usado Azure. Objetivo: **0 €/mes** (escala a cero, dentro de la cuota gratuita) y una alerta de
 presupuesto de 5 €/mes.
