@@ -44,3 +44,6 @@ docs/diario/
 # Vídeo de la 6.4: se versiona en un repo privado aparte (JLCorchero/video-DemandCast)
 video/
 .claude/settings.local.json
+
+# Estado operativo interno de sesiones de agentes (archivado fuera del repo público)
+MEMORY.md
