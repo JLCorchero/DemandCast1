@@ -1,5 +1,7 @@
 # DemandCast
 
+[![CI](https://github.com/JLCorchero/DemandCast1/actions/workflows/ci.yml/badge.svg)](https://github.com/JLCorchero/DemandCast1/actions/workflows/ci.yml)
+
 Previsión de ventas diarias a 28 días para retail, con el error del modelo traducido a euros
 perdidos por roturas de stock y por sobrestock. Usa el subconjunto de M5 Forecasting (Walmart) de la
 tienda **CA_1** y las categorías **FOODS**, **HOUSEHOLD** y **HOBBIES**: 3.049 series diarias de
@@ -46,10 +48,7 @@ Política de pedido (cuantil de coste óptimo τ_c de LightGBM cuantílico + cal
     mejora real en € (853 €/ventana).
   - Pedir el cuantil τ_c frente al LightGBM directo: **mejora real** (19.852 €/ventana).
 
-Las cifras de la tabla salen de [`resumen_backtesting.json`](docs/resultados/resumen_backtesting.json);
-los euros de [coste](docs/resultados/coste.md), [intervalos](docs/resultados/intervalos.md) y
-[bootstrap](docs/resultados/bootstrap.md) pueden diferir unos € (hasta 3) por el equipo en que se
-entrenó LightGBM; el README usa siempre los del JSON.
+Cifras tomadas de [`resumen_backtesting.json`](docs/resultados/resumen_backtesting.json) *(los informes en Markdown pueden diferir en ≤ 3 € por plataforma de entrenamiento de LightGBM)*.
 
 ## Hallazgos
 
@@ -59,8 +58,11 @@ entrenó LightGBM; el README usa siempre los del JSON.
 - **El naive estacional gana en series de poca venta e intermitentes**, y no por la estacionalidad
   semanal: copia los ceros, que es la mediana de esas series y lo que premia el error absoluto
   ([naive estacional](docs/resultados/naive_estacional.md)).
-- **SHAP:** las ventas hasta el origen explican el 58,9 % de |φ| e `item_id` es la segunda
-  variable (16,4 %), porque memoriza el nivel de cada serie ([SHAP](docs/resultados/shap.md)).
+- **SHAP y detección de series obsoletas:** las ventas hasta el origen explican el 58,9 % de |φ| e
+  `item_id` es la segunda variable (16,4 %), porque memoriza el nivel histórico de cada serie
+  ([SHAP](docs/resultados/shap.md)). Este análisis destapó 62 series sin ventas durante ≥ 28 días
+  que seguían recibiendo previsión alta: la API emite una alerta (`warning`) explícita para que el
+  comprador decida, sin alterar a mano la política validada en el backtesting.
 
 ## Supuestos del coste
 
@@ -71,9 +73,14 @@ Los costes son supuestos documentados, no datos de Walmart. Rotura = margen brut
 
 ## Arquitectura
 
-```text
-M5 (Kaggle) -> DuckDB + SQL -> features -> backtesting y modelos -> MLflow -> artefactos
-artefactos -> API FastAPI (Azure) -> dashboard React (Vercel)
+```mermaid
+flowchart LR
+    M5[M5 Kaggle<br/>4,78M filas] --> DB[DuckDB + SQL<br/>features desde origen]
+    DB --> BT[Backtesting W1–W4<br/>baselines · LightGBM · CQR]
+    BT --> ML[MLflow + Informes<br/>WAPE · € · Bootstrap · SHAP]
+    DB --> TR[Entrenamiento final<br/>8 boosters · 65 MB]
+    TR --> API[API FastAPI<br/>Azure ACA · escala a 0]
+    API --> UI[Dashboard React + What-If<br/>Vercel]
 ```
 
 El dashboard es una SPA estática (React, TypeScript, Vite, Tailwind y Recharts) que llama a la API
