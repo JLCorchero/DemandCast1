@@ -15,6 +15,8 @@ backtesting temporal de origen móvil.
 - API (Swagger): <https://demandcast-api.blackocean-2254d834.spaincentral.azurecontainerapps.io/docs>
 - Vídeo de presentación (45 s, en LinkedIn): <https://lnkd.in/p/eRfTbwZa>
 
+![DemandCast — Resumen ejecutivo y política de inventario óptima](docs/assets/demandcast-dashboard.png)
+
 El dashboard (React) tiene cuatro vistas: resumen de la tienda con las alertas, producto con
 previsión, banda del 80 %, pedido y SHAP, simulador del cuantil de pedido y backtesting con el
 bootstrap. La API escala a cero para costar 0 €: tras un rato sin visitas, la primera petición
